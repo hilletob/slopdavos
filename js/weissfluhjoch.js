@@ -9,7 +9,7 @@ import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { BERGBAHNEN } from './bergbahnen-data.js';
 import { funicularTrack } from './funicular-track.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, rectMask, twoTones, worldNoise } from './building-kit.js';
-import { thinWall, tools } from './beiz-kit.js';
+import { thinWall } from './beiz-kit.js';
 import { windowDepth } from './window-depth.js';
 import {
   WEISSFLUHJOCH, footprints, skinOf, hallBoxes, onWall, outFrame, outwardRing, partAt, partById, roofAt, ropeCrossing, segmentInBox, wallFrame
@@ -21,7 +21,7 @@ export { WEISSFLUHJOCH };
 // The Weissfluhjoch rebuilt by hand (js/weissfluhjoch-data.js: what stands where, how high, after which photographs),
 // standing in for its swissBUILDINGS3D volumes. The walls' skins are drawn by one material from their uv (metres along the
 // wall from its middle; metres over y 1100 plus a thousand per skin), the windows in their bays; the piers of field stones, the
-// rails, the awning, the terrace with its tables and parasols, the Gipfelbahn's mouths and the masts are boxes in one
+// rails, the awning, the terrace's slab, the Gipfelbahn's mouths and the masts are boxes in one
 // vertex-coloured mesh, the lettering and the flags on one canvas atlas. Nothing stands in the funicular's hall
 // underground (js/bergbahnen.js undergroundEnds): the walls over it start above its ceiling.
 
@@ -220,7 +220,7 @@ function atlasTexture() {
 // --- Geometry ------------------------------------------------------------------------------------------------------------
 // The colours of the trim (linear)
 const C = {
-  coping: [0.13, 0.12, 0.11], timber: [0.085, 0.05, 0.03], steel: [0.2, 0.21, 0.22], rail: RED, galv: [0.42, 0.43, 0.44], slab: [0.2, 0.198, 0.19], board: [0.3, 0.21, 0.15], board2: [0.25, 0.175, 0.125],
+  coping: [0.13, 0.12, 0.11], timber: [0.085, 0.05, 0.03], steel: [0.2, 0.21, 0.22], rail: RED, galv: [0.42, 0.43, 0.44], slab: [0.2, 0.198, 0.19],
   dark: [0.015, 0.016, 0.02], mast: [0.5, 0.5, 0.52], oxblood: [0.12, 0.03, 0.022], ochre: [0.42, 0.25, 0.05], inside: [0.1, 0.1, 0.1], yellow: [0.5, 0.35, 0.06]
 };
 const COPING = { slf: C.coping, stone: C.timber, parsenn: C.timber, larch: C.coping, boards: C.coping, sheets: C.steel, panel: C.coping, plain: C.slab, yellow: C.coping, oxblood: C.oxblood, redblock: C.oxblood };
@@ -433,25 +433,18 @@ const over = (p, q) => Math.max(low, ...HALL_BOXES.filter((b) => segmentInBox(b,
   }
 }
 
-// The terrace: larch boards on a slab, posts where it stands over the slope, its rail, the tables and parasols, the flags
+// The terrace: its slab, grey as the weathered boards on it and under snow in winter, posts where it stands over the slope, its rail, the flags
+// (the boards, the rail's bars and all that stands there, close by: js/weissfluhjoch-terrace.js)
 function buildTerrace(B, colliders) {
-  const T = W.terrace, y = T.y, ring = outwardRing(T.ring), K = tools(B, null), F = outFrame(W.front.a, W.front.b, partById('restaurant').ring);
-  flatRoof(B, ring, y - 0.03, { bucket: 'trim', colour: C.slab });
+  const T = W.terrace, y = T.y, ring = outwardRing(T.ring);
+  flatRoof(B, ring, y - 0.03);
   for (let i = 0; i < ring.length; i++) { const E = wallFrame(ring[i], ring[(i + 1) % ring.length]), g = groundAlong(E).lo; if (g < y - 0.1) B.box('trim', E, 0, E.len, -0.2, 0, Math.max(g - 0.1, y - 0.42), y - 0.03, C.slab); }
-  // (the boards: strips along the front, each cut at the terrace's east edge)
-  for (let o = 0.6, k = 0; o < 11.1; o += 0.32, k++) B.box('trim', F, 7.2 - o * 0.05, F.len - 0.2 - o * 0.02, o, o + 0.29, y - 0.03, y + 0.012, k % 3 ? C.board : C.board2, { back: false, under: false });
   for (const [a, b] of T.rail) {
-    const E = wallFrame(a, b); railing(B, E, 0.05, E.len - 0.05, 0, y, C.galv, { every: 1.5, bars: 3 }); colliders.push(thinWall(a, b, y - 0.4, y + 1.1));
+    const E = wallFrame(a, b); railing(B, E, 0.05, E.len - 0.05, 0, y, C.galv, { every: 1.5, bars: 0 }); for (const h of [0.08, 0.9]) B.box('trim', E, 0.05, E.len - 0.05, -0.02, 0.02, y + h - 0.02, y + h + 0.02, C.galv); colliders.push(thinWall(a, b, y - 0.4, y + 1.1));
     for (let s = 0.4; s < E.len; s += 4.2) { const [x, z] = onWall(E, s, 0), g = groundHeight(x, z); if (g < y - 1 && !HALL_BOXES.some((b2) => segmentInBox(b2, x - 0.2, z, x + 0.2, z, 0.3) && b2.y1 > g - 0.5)) { B.box('trim', E, s - 0.12, s + 0.12, -0.12, 0.12, g - 0.4, y - 0.4, C.steel); colliders.push(box(x, z, 0.16, 0.16, 1, 0, g - 0.4, y - 0.4)); } }
   }
-  const turn = Math.atan2(F.u[1], F.u[0]);
-  for (let r = 0; r < 3; r++) for (let k = 0; k < 5; k++) {
-    const s = 9 + k * 3.1 + (r % 2) * 0.5, o = 2.9 + r * 2.9; if (s > F.len - 1.6 || (r === 0 && s > W.front.awning[0] - 1.2 && s < W.front.awning[1] + 1.2)) continue;
-    const [x, z] = onWall(F, s, o); K.table(x, z, y, turn, (k + r) % 3 ? null : RED, 0.95); colliders.push(box(x, z, 1, 0.8, F.u[0], -F.u[1], y, y + 0.8));
-    if ((k + r) % 2) { const [px, pz] = onWall(F, s + 1.35, o); K.parasol(px, pz, y, 1.5, [0.55, 0.03, 0.03], [0.5, 0.024, 0.026]); }
-  }
   T.flags.forEach(([x, z], i) => {
-    const E = wallFrame([x, z], [x + 0.95, z + 0.1]), g = Math.min(y, groundHeight(x, z)), key = ['house', 'gr', 'swiss'][i];
+    const E = wallFrame([x, z], [x + 0.95, z + 0.1]), g = Math.min(y, groundHeight(x, z)), key = ['swiss', 'gr', 'house'][i];
     B.box('trim', E, -0.05, 0.05, -0.05, 0.05, g - 0.3, y + 8.2, C.galv); B.box('trim', E, 0, 1.0, -0.025, 0.025, y + 8.05, y + 8.1, C.galv);
     B.decal(E, 0.08, 0.98, 0.01, y + 3.9, y + 8.05, key, { fly: 1, hang: true }); const back = wallFrame(onWall(E, 1.06), onWall(E, 0)); B.decal(back, 0.08, 0.98, 0.01, y + 3.9, y + 8.05, key, { fly: -1, hang: true, mirror: true });
     colliders.push(box(x, z, 0.1, 0.1, 1, 0, g, y + 3));
@@ -510,7 +503,7 @@ export function ownColliders() {
 
 /**
  * Builds the Weissfluhjoch into `scene`. Returns { group, colliders }: the walls of the parts on no footprint of OSM's
- * (the others are js/buildings.js' on the registered outlines), the piers, the rails and the terrace's tables, at world
+ * (the others are js/buildings.js' on the registered outlines), the piers, the rails and the flag poles, at world
  * heights (baseY set, so liftColliders leaves them be).
  */
 export function buildWeissfluhjoch(scene) {

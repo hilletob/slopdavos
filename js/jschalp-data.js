@@ -83,6 +83,12 @@ const P2 = (...pts) => planeThrough(...pts.map(([x, z, y]) => [...S2.world(x, z)
 // from `sill` to `head`, the hall's metal (`colour`). `trim`: the colour of the roof's edge and soffit.
 // The walls where a neighbour stands against them reach down only to its roof.
 export const STOREY = { yellow: 3.3, white: 3.2 };
+// The Sektion 1 hall's roof after a photograph (Wikimedia Commons) and SWISSIMAGE: red sheets between round shoulders in the
+// walls' green metal. The shoulders follow the red portal's corners, two planes each: [x, how far under the roof] at the wall,
+// a metre in and where they meet the sheets; `fall` the roof's height at the hall's two ends, `z` theirs
+const RED_ROOF = [0.46, 0.02, 0.016], HALL_GREEN = [0.085, 0.105, 0.066]; // (the green darker than the walls': these sheets are not metallic)
+const roundHall = (z0, y0, z1, y1) => [P1([-10.6, z0, y0], [7.4, z0, y0], [7.4, z1, y1]), ...[[-10.6, 1], [7.4, -1]].flatMap(([x, e]) => [[0, 1.5, 1, 0.52], [1, 0.52, 3, 0]].map(([a, da, b, db]) => (
+  { ...P1([x + e * a, z0, y0 - da], [x + e * b, z0, y0 - db], [x + e * a, z1, y1 - da]), colour: HALL_GREEN })))];
 export const JSCHALP = {
   osm: 'w117012254', // the restaurant (the module's own id); every footprint it rebuilds: FOOTPRINTS
   name: 'Jschalp',
@@ -90,16 +96,16 @@ export const JSCHALP = {
   exclude: [
     { x: 243.5, z: 1011.4, r: 3 }, { x: 246.2, z: 987.4, r: 3 }, { x: 273, z: 974.2, r: 3 }, { x: 253.4, z: 1009.6, r: 3 },
     { x: 270.1, z: 965.9, r: 3 }, { x: 254.7, z: 975.9, r: 3 }, { x: 233.3, z: 1018, r: 3 }, { x: 253.2, z: 1023.3, r: 3 },
-    { x: 304.9, z: 962.1, r: 3 }, { x: 283.8, z: 945, r: 3 }
+    { x: 304.9, z: 962.1, r: 3 }, { x: 283.8, z: 945, r: 3 }, { x: 303.1, z: 947.2, r: 3 }
   ],
   parts: [
     // The Sektion 1 hall (batches 5 and 8): the front block over the portal, flat at 389.5, the rear falling to 385.1
     // towards the south-east, grey-green metal on a concrete plinth. Its north-west face is the red frame (js/jschalp.js).
-    { id: 's1-front', osm: 'w117012185', floor: 367.6, portal: true,
-      ring: W1([[-10.6, 8.9], [7.4, 8.9], [7.4, 17.1], [-10.6, 17.1]]), planes: [flat(389.5)],
+    { id: 's1-front', osm: 'w117012185', floor: 367.6, portal: true, roof: RED_ROOF,
+      ring: W1([[-10.6, 8.9], [7.4, 8.9], [7.4, 17.1], [-10.6, 17.1]]), planes: roundHall(8.9, 389.5, 17.1, 389.5),
       bands: [{ skin: 'metal', to: 370.2, colour: [0.2, 0.2, 0.19] }, { skin: 'metal', to: Infinity, colour: [0.19, 0.23, 0.15] }], trim: [0.19, 0.23, 0.15] },
-    { id: 's1-rear', osm: 'w117012185', floor: 367.6,
-      ring: W1([[-10.6, -5.8], [7.4, -5.8], [7.4, 8.9], [-10.6, 8.9]]), planes: [P1([-10.6, 8.9, 389.5], [7.4, 8.9, 389.5], [7.4, -5.0, 385.1])],
+    { id: 's1-rear', osm: 'w117012185', floor: 367.6, roof: RED_ROOF,
+      ring: W1([[-10.6, -5.8], [7.4, -5.8], [7.4, 8.9], [-10.6, 8.9]]), planes: roundHall(8.9, 389.5, -5.0, 385.1),
       bands: [{ skin: 'metal', to: 374.4, colour: [0.2, 0.2, 0.19] }, { skin: 'metal', to: Infinity, colour: [0.19, 0.23, 0.15] }], trim: [0.19, 0.23, 0.15] },
     // The restaurant (batch 4): yellow plaster, three floors under a dark timber storey, the gable roof's ridge across
     // the middle (384.9), its eaves to the north-west (381.6) and the south-east (380.9)
@@ -139,17 +145,21 @@ export const JSCHALP = {
       eaves: W2([[-6.5, -13.8], [-6.5, -3.6], [-7.4, -3.6], [-7.4, 0.6], [-17.6, 0.78], [-18.66, -13.54]]),
       planes: [P2([-6.69, -13.82, 377.4], [-6.35, 0.42, 377.4], [-17.61, 0.78, 375.0])],
       bands: [{ skin: 'white', to: 373.2, line: 373.2 }, { skin: 'timber', to: Infinity, sill: 999, head: 1000 }], trim: [0.2, 0.1, 0.045] },
-    // The long white building north-east of the hall (11/1750 batch 3): two parts with flat roofs, white under a timber band
+    // The long white building north-east of the hall (11/1750 batch 3): two parts with flat roofs, white under a timber band (the
+    // roofs at swissSURFACE3D's heights, 2020)
     { id: 'long-west', osm: 'w117012247', floor: 367.1,
-      ring: [[270.6, 944.7], [277.0, 932.4], [291.9, 940.2], [288.4, 946.7], [285.7, 945.3], [282.6, 951.2]], planes: [flat(382.0)], overhang: 0.45,
-      bands: [{ skin: 'white', to: 379.6, line: 379.6 }, { skin: 'timber', to: Infinity, sill: 999, head: 1000 }], trim: [0.2, 0.1, 0.045] },
+      ring: [[270.6, 944.7], [277.0, 932.4], [291.9, 940.2], [288.4, 946.7], [285.7, 945.3], [282.6, 951.2]], planes: [flat(378.9)], overhang: 0.45,
+      bands: [{ skin: 'white', to: 376.5, line: 376.5 }, { skin: 'timber', to: Infinity, sill: 999, head: 1000 }], trim: [0.2, 0.1, 0.045] },
     { id: 'long-east', osm: 'w117012247', floor: 367.1,
-      ring: [[285.7, 945.3], [288.4, 946.7], [287.7, 948.1], [297.2, 953.2], [294.9, 957.6], [282.6, 951.2]], planes: [flat(385.6)], overhang: 0.45,
-      bands: [{ skin: 'white', to: 383.2, line: 383.2 }, { skin: 'timber', to: Infinity, sill: 999, head: 1000 }], trim: [0.2, 0.1, 0.045] },
-    // and the block behind it to the east (batch 4)
-    { id: 'long-back', osm: 'w117012247', floor: 375.0,
-      ring: [[312.6, 969.6], [315.3, 964.5], [297.1, 954.8], [294.4, 959.8]], planes: [flat(388.6)], overhang: 0.45,
-      bands: [{ skin: 'white', to: 386.2, line: 386.2 }, { skin: 'timber', to: Infinity, sill: 999, head: 1000 }], trim: [0.2, 0.1, 0.045] }
+      ring: [[285.7, 945.3], [288.4, 946.7], [287.7, 948.1], [297.2, 953.2], [294.9, 957.6], [282.6, 951.2]], planes: [flat(382.6)], overhang: 0.45,
+      bands: [{ skin: 'white', to: 380.2, line: 380.2 }, { skin: 'timber', to: Infinity, sill: 999, head: 1000 }], trim: [0.2, 0.1, 0.045] },
+    // and the big hall against them (batch 0, until 2027 a streamed house with rows of windows), its white roof a low slope to
+    // the north-east: outline and heights from swissSURFACE3D and the cadastral map. (Batch 4 beside it, which stood here as a
+    // house too, is the cover of the Bräma Jet's valley station: js/lift-stations.js draws it.) Its walls are guessed: plain
+    // and white as the others
+    { id: 'hall', osm: 'w117012247', floor: 371.4, roof: [0.66, 0.66, 0.64],
+      ring: [[287.7, 948.0], [311.1, 960.5], [319.2, 945.3], [295.8, 932.8]], planes: [planeThrough([287.8, 947.8, 383.25], [311.2, 960.3, 383.25], [309.8, 940.3, 382.35])], overhang: 0.3,
+      bands: [{ skin: 'white', to: Infinity, line: 381, closed: true }], trim: [0.5, 0.5, 0.48] }
   ],
   // The red portal on the Sektion 1 hall's north-west face, in the rope's frame: the frame's outline and the opening
   // (x across, y up), the collar's depth before the face (z), the reveals' depth into the hall

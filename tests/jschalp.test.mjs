@@ -189,3 +189,10 @@ test('the cabins run in and out clear of everything: 30 m of each rope\'s line t
     assert.equal(bad, 0, `${R.lift}: ${bad} points of the building in the cabins' way, first ${first}`);
   }
 });
+
+test('the Bräma Jet beside it: no house round its valley station, along its rope or where its chairs turn', () => {
+  const lift = BERGBAHNEN.ropeways.find((w) => w.name === 'Bräma Jet'), [a, b] = lift.supports, L = Math.hypot(b.x - a.x, b.z - a.z), ux = (b.x - a.x) / L, uz = (b.z - a.z) / L;
+  for (let s = -5; s <= L; s += 0.5) for (const e of [-4, -2, 0, 2, 4]) assert.equal(partAt(a.x + ux * s - uz * e, a.z + uz * s + ux * e)?.id, undefined, `${s} m along, ${e} m beside`);
+  // the big hall stands behind it, clear of the cover
+  assert.ok(ringArea2(part('hall').ring) !== 0 && partAt(a.x + uz * 14, a.z - ux * 14)?.id === 'hall');
+});

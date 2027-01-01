@@ -3,7 +3,7 @@ import { float, vec2, vec3, color, attribute, texture, time, userData, abs, atan
 import { cityUniforms } from './tsl-materials.js';
 import { QUALITY } from './quality.js';
 import { paintPlate, onPlateArms } from './plates.js';
-import { ROW, behindGlass, driverSeen } from './driver-glass.js';
+import { CAB_GLASS, ROW, behindGlass, driverSeen } from './driver-glass.js';
 import { mirrorsSurround, vehicleMaterial } from './surround-reflections.js';
 import { ARCH, HALF, PART, WHEEL_RADIUS, skin, toGeometry } from './citaro.js';
 import { cov, line, path, convex, curve } from './vehicle-kit.js';
@@ -195,11 +195,11 @@ export function createPostAutoMaterial() {
   col = mix(col, color(0x3a3000), max(louvres, rearLouvres));
   col = mix(col, dark, black);
   // (the driver behind the windscreen and their window)
-  const driver = driverSeen({ at: vec3(x, y, z), eye: [0.72, 2.06, 4.5], row: ROW.chauffeur, board: 0.62 }), lit = step(0.5, lampState.w);
+  const driver = driverSeen({ at: vec3(x, y, z), eye: [0.72, 2.06, 4.5], row: ROW.chauffeur, board: 0.42 }), lit = step(0.5, lampState.w);
   const panes = black.mul(isSide).mul(below(bandTop.sub(0.09))).mul(one.sub(max(jointLine, max(hinge, slide))));
   col = mix(col, glass, panes.mul(0.8));
-  col = behindGlass(col, driver, panes.mul(left).mul(step(3.6, z)).mul(lit));
-  col = mix(col, behindGlass(mix(color(0x10171b), color(0x1c262c), smoothstep(1.3, 2.5, y)), driver, lit), screen.mul(below(paneTop)));
+  col = behindGlass(col, driver, panes.mul(left).mul(step(3.6, z)).mul(lit), CAB_GLASS);
+  col = mix(col, behindGlass(mix(color(0x10171b), color(0x1c262c), smoothstep(1.3, 2.5, y)), driver, lit, CAB_GLASS), screen.mul(below(paneTop)));
   col = mix(col, color(0x11171b), rearPane);
   col = mix(col, color(0x2d3236), max(jointLine, max(hinge, slide)));
   col = mix(col, color(0x0b0d0f), max(max(sideDisplay, box), wipers));

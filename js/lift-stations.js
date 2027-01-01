@@ -237,16 +237,31 @@ function hutKit(k, s, side, G, ground, near) {
   k.box(0.5, 0.16, 0.2, x + f * (W / 2 + 0.2), top + 2.3, z - D * 0.3, paint(0xfff0d2, 0.4, 0, KIND.NIGHT));
 }
 // The valley end's gates: a lane a seat between posts with their flaps, a red and a green light over each, the mat to the
-// boarding line; the timetable on its posts; striped poles
+// boarding line; the timetable on its posts; striped poles. Where the slope falls away behind the station the gates stand on
+// it, each post down to its own ground, and the mat climbs from them in strips (it hung in the air at the Clavadeler Bubble
+// and over the Schatzalp)
 function entry(k, { G, seats, ground, side }) {
-  const z = -G / 2 - 6.2, n = Math.min(seats, 6), w = 0.62, x0 = -side * (G / 2 - 0.2), y = Math.max(0, Math.min(0.6, ground(x0, z)));
+  const z = -G / 2 - 6.2, n = Math.min(seats, 6), w = 0.62, x0 = -side * (G / 2 - 0.2), on = (x, a) => Math.max(-2.5, Math.min(0.6, ground(x, a)));
+  const top = (x) => Math.max(on(x, z - 0.37), on(x, z + 0.37)); // (the row steps down across the slope)
   for (let i = 0; i <= n; i++) {
-    const x = x0 + (i - n / 2) * w;
-    k.box(0.13, 1.05, 0.75, x, y + 0.5, z, STEEL.galv); k.box(0.16, 0.1, 0.8, x, y + 1.06, z, STEEL.dark);
-    if (i < n) { k.box(w - 0.18, 0.05, 0.04, x + w / 2, y + 0.82, z + 0.25, STEEL.red); k.box(0.08, 0.05, 0.06, x, y + 1.14, z + 0.2, paint(0x2fd15a, 0.4, 0, KIND.LAMP)); k.box(0.08, 0.05, 0.06, x, y + 1.14, z + 0.3, paint(0xe0261c, 0.4, 0, KIND.LAMP)); }
+    const x = x0 + (i - n / 2) * w, y = top(x), foot = Math.min(on(x, z - 0.37), on(x, z + 0.37)) - 0.05;
+    k.box(0.13, y + 1.02 - foot, 0.75, x, (y + 1.02 + foot) / 2, z, STEEL.galv); k.box(0.16, 0.1, 0.8, x, y + 1.06, z, STEEL.dark);
+    if (i < n) { k.box(w - 0.18, 0.05, 0.04, x + w / 2, (y + top(x + w)) / 2 + 0.82, z + 0.25, STEEL.red); k.box(0.08, 0.05, 0.06, x, y + 1.14, z + 0.2, paint(0x2fd15a, 0.4, 0, KIND.LAMP)); k.box(0.08, 0.05, 0.06, x, y + 1.14, z + 0.3, paint(0xe0261c, 0.4, 0, KIND.LAMP)); }
   }
-  for (const e of [-1, 1]) for (const d of [0.4, 0.85]) k.tube([[x0 + e * (n / 2 * w + 0.1), y + d, z], [x0 + e * (n / 2 * w + 0.1), y + d, z + 3.4]], 0.03, STEEL.galv, { sides: 5 });
-  k.box(n * w, 0.05, 4.6, x0, 0.07, z + 3.1, STEEL.rubber, { skip: 'b' });
+  for (const e of [-1, 1]) {
+    const x = x0 + e * (n / 2 * w + 0.1), y = top(x), g = on(x, z + 3.4), h = Math.max(y, g);
+    for (const d of [0.4, 0.85]) k.tube([[x, y + d, z], [x, h + d, z + 3.4]], 0.03, STEEL.galv, { sides: 5 });
+    k.bar([x, g - 0.3, z + 3.4], [x, h + 0.85, z + 3.4], 0.06, 0.06, STEEL.galv);
+  }
+  const mat = Array.from({ length: 6 }, (_, i) => { const a = z + 0.8 + (i * 4.6) / 5, h = [-1, 0, 1].map((e) => on(x0 + (e * n * w) / 2, a)); return { a, l: Math.max(h[0], (h[0] + h[1]) / 2) + 0.07, r: Math.max(h[2], (h[1] + h[2]) / 2) + 0.07 }; });
+  const x1 = x0 - (n * w) / 2, x2 = x0 + (n * w) / 2;
+  for (let i = 1; i < mat.length; i++) {
+    const p = mat[i - 1], q = mat[i];
+    k.face([[x1, p.l, p.a], [x1, q.l, q.a], [x2, q.r, q.a], [x2, p.r, p.a]], STEEL.rubber);
+    k.face([[x1, p.l - 0.25, p.a], [x1, q.l - 0.25, q.a], [x1, q.l, q.a], [x1, p.l, p.a]], STEEL.rubber);
+    k.face([[x2, q.r - 0.25, q.a], [x2, p.r - 0.25, p.a], [x2, p.r, p.a], [x2, q.r, q.a]], STEEL.rubber);
+  }
+  k.face([[x1, mat[0].l - 0.25, mat[0].a], [x1, mat[0].l, mat[0].a], [x2, mat[0].r, mat[0].a], [x2, mat[0].r - 0.25, mat[0].a]], STEEL.rubber);
   const bx = x0 + side * (n / 2 * w + 1.9), by = Math.min(ground(bx, z), 0.3) - 0.5;
   for (const e of [-1, 1]) k.tube([[bx + e * 1.47, by, z], [bx + e * 1.47, 3.6, z]], 0.06, STEEL.mast, { sides: 7 });
   k.box(2.8, 1.4, 0.08, bx, 2.85, z, paint(0x26365c, 0.5));

@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BERGBAHNEN } from './bergbahnen-data.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { inFlatRing } from './ring.js';
-import { groundHeight } from './terrain.js';
+import { groundHeight, trodHeight } from './terrain.js';
 import { nightGlow } from './building-kit.js';
 import { isWinter, onSeasonChange } from './season.js';
 import { liftOpen } from './lift-hours.js';
@@ -44,7 +44,7 @@ const allYear = (r) => /Jakobshornbahn|Rinerhornbahn/.test(r.name);
 const isTbar = (r) => !/chair_lift|gondola|mixed_lift|cable_car/.test(r.kind);
 
 // --- The lines as built ---------------------------------------------------------------------------------------------------------
-const heightAt = (x, z, near) => { const g = groundHeight(x, z); return Number.isFinite(g) && Math.abs(g - near) < 12 ? g : near; }; // (beyond the terrain grid the relief is coarser)
+const heightAt = (x, z, near, height = groundHeight) => { const g = height(x, z); return Number.isFinite(g) && Math.abs(g - near) < 12 ? g : near; }; // (beyond the terrain grid the relief is coarser)
 /** A T-bar's mast reaches from the rope down to its place's ground */
 const tall = (kind, s) => { if (PYLONS[kind].gauge > 3 && kind !== 'portal') return kind; const h = Math.ceil((s.y - Math.min(groundHeight(s.x, s.z), s.twin ? groundHeight(s.twin.x, s.twin.z) : Infinity)) * 2 - 0.05) / 2; return h > 3 && h !== PYLONS[kind].h ? `${kind}@${h}` : kind; };
 /** A T-bar's rope runs clear of the snow with its bars wound up: another tower on every hump it would come too near to, or the
@@ -309,7 +309,7 @@ export function buildRopeways(group, { supportsOf, gaugeOf, sags, terminals, rop
     });
     // The chair lifts' stations
     for (const e of line.ends) {
-      const cos = Math.cos(e.yaw), sin = Math.sin(e.yaw), ground = (x, z) => heightAt(e.x + x * cos + z * sin, e.z - x * sin + z * cos, e.ground) - e.ground;
+      const cos = Math.cos(e.yaw), sin = Math.sin(e.yaw), ground = (x, z) => heightAt(e.x + x * cos + z * sin, e.z - x * sin + z * cos, e.ground, trodHeight) - e.ground; // (on a path's bench: its tread)
       // (the hut on the side where the ground is more level, and none at the second of two stations back to back)
       const free = (x, z) => !walls.some((b) => inFlatRing(b.ring, e.x + x * cos + z * sin, e.z - x * sin + z * cos)), room = (x, z, a, b) => [[0, 0], [-a, -b], [a, -b], [-a, b], [a, b]].every(([p, q]) => free(x + p, z + q));
       const beside = (d) => Math.abs(ground(d * (half + 5), -half)) + (room(d * (half + 5), -half - 0.6, 2.2, 1.8) ? 0 : 50), second = meets(e.valley ? r.supports[0] : r.supports.at(-1)) && e.valley;

@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { settled } from './house-settle.js';
-import { abs, attribute, float, floor, fract, hash, mix, smoothstep, step, uv, vec3, vertexColor } from 'three/tsl';
+import { abs, attribute, float, floor, fract, hash, mix, normalWorld, smoothstep, step, uv, vec3, vertexColor } from 'three/tsl';
 import { groundHeight } from './terrain.js';
+import { snowLies } from './season.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
 import { excludeBuildings } from './swissbuildings3d.js';
 import { SHOP_EXCLUSIONS } from './shops.js';
@@ -22,7 +23,7 @@ export { JSCHALP };
 // Jschalp with its timber storey and pitched roof, the terrace block with the name on its fascia, the deck with its
 // railing, tables and loungers, the old Sektion 2 station in white under its timber band and the deep roof rising to the
 // exit hall (brown boards, the opening the cabins leave by, lined inside), the long white building under its timber
-// band. Walls carry their windows in the materials (uv: metres along the wall from its middle, metres up the floors'
+// band and the big white hall behind the Bräma Jet's station. Walls carry their windows in the materials (uv: metres along the wall from its middle, metres up the floors'
 // grid; the timber's row of windows from sill to head). Eight meshes: three wall skins with windows, the metal, the
 // roofs, the trim (one vertex-coloured mesh: the portal, the eaves, railings, furniture, the stations' insides), the
 // lettering and the lamps.
@@ -46,7 +47,7 @@ const CLOSED = (skin) => 300 * STOREY[skin];
 const BASE = 4; // how far under its survey's floor a volume's walls reach
 
 // --- Materials (linear colours) ----------------------------------------------------------------------------------------
-const YELLOW = [0.5, 0.4, 0.045], WHITE = [0.58, 0.58, 0.56], TIMBER_C = [0.2, 0.1, 0.045];
+const ROOF = [0.27, 0.27, 0.26], YELLOW = [0.5, 0.4, 0.045], WHITE = [0.58, 0.58, 0.56], TIMBER_C = [0.2, 0.1, 0.045];
 function plasterMaterial(skin, base) {
   const W = WIN[skin], shutters = skin === 'yellow';
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
@@ -84,7 +85,9 @@ const rectMask2 = (x, y, hw, lo, hi, e = 0.012) => smoothstep(hw + e, hw - e, ab
 
 function materials() {
   const M = {};
-  M.roof = SIMPLE_SKINS.snowRoof([0.27, 0.27, 0.26], 0.9);
+  // (each part's own colour per vertex, under the winter's snow)
+  M.roof = SIMPLE_SKINS.plain([1, 1, 1], 0.9);
+  M.roof.colorNode = mix(attribute('color', 'vec3'), vec3(0.84, 0.86, 0.9), smoothstep(0.35, 0.6, normalWorld.y).mul(snowLies()));
   M.trim = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.1 });
   M.lamp = SIMPLE_SKINS.glow([0.75, 0.7, 0.6], 0.5, 0, [1.0, 0.76, 0.48], 3.0);
   if (QUALITY.simpleMaterials) {
@@ -335,7 +338,7 @@ function buildRoof(B, p) {
       const t = [poly[a], poly[b], poly[c]].map((q) => [q[0], y(q), q[1]]);
       const up = (t[1][2] - t[0][2]) * (t[2][0] - t[0][0]) - (t[1][0] - t[0][0]) * (t[2][2] - t[0][2]) > 0;
       const tri = up ? t : [t[0], t[2], t[1]];
-      B.tri('roof', tri[0], tri[1], tri[2], tri.map((q) => [q[0], q[2]]));
+      B.tri('roof', tri[0], tri[1], tri[2], tri.map((q) => [q[0], q[2]]), { colour: pl.colour || p.roof || ROOF });
       if (p.eaves || p.overhang) {
         const d = tri.map((q) => [q[0], q[1] - 0.22, q[2]]);
         B.tri('trim', d[0], d[2], d[1], undefined, { colour: p.trim });
@@ -408,16 +411,15 @@ function buildPortal(B) {
   const rev = new THREE.ExtrudeGeometry(reveal, { depth: P.z0 - P.reveal, bevelEnabled: false, curveSegments: 6 });
   rev.translate(0, 0, P.reveal);
   addLocal(B, 'trim', S1, rev, C.redDark);
-  // The lining: the back wall, the sides, the ceilings over the front block and the rear (under its falling roof)
+  // The lining: the back wall, the sides, the ceiling 20 cm under the roof and its round shoulders, falling with it to the rear
   const xa = -10.4, xb = 7.2, zb = -5.6, zf = P.reveal, low = 365.0;
-  localBox(B, S1, xa, xb, zb, zb + 0.2, low, 384.65, C.lining);
-  for (const [x0, x1] of [[xa, xa + 0.2], [xb - 0.2, xb]]) {
-    localBox(B, S1, x0, x1, zb, 8.9, low, 384.65, C.lining);
-    localBox(B, S1, x0, x1, 8.9, zf, low, 389.15, C.lining);
+  const under = (x, z) => { const [wx, wz] = S1.world(x, z); return topAt(part(z < 8.9 ? 's1-rear' : 's1-front'), wx, wz) - 0.2; };
+  const across = [xa, -9.6, -7.6, 4.4, 6.4, xb];
+  for (const [z0, z1] of [[zb + 0.2, 8.9], [8.9, zf]]) {
+    for (let i = 1; i < across.length; i++) localQuad(B, S1, [[across[i - 1], under(across[i - 1], z0), z0], [across[i], under(across[i], z0), z0], [across[i], under(across[i], z1), z1], [across[i - 1], under(across[i - 1], z1), z1]], [0, -1, 0], C.lining);
+    for (const [x, e] of [[xa + 0.02, 1], [xb - 0.02, -1]]) localQuad(B, S1, [[x, low, z0], [x, low, z1], [x, under(x, z1), z1], [x, under(x, z0), z0]], [e, 0, 0], C.lining);
   }
-  localBox(B, S1, xa, xb, 8.9, zf, 388.9, 389.15, C.lining);
-  localBox(B, S1, xa, xb, zb, 8.9, 384.45, 384.65, C.lining);
-  localBox(B, S1, xa, xb, 8.7, 8.9, 384.45, 389.15, C.lining);
+  for (let i = 1; i < across.length; i++) localQuad(B, S1, [[across[i - 1], low, zb + 0.2], [across[i], low, zb + 0.2], [across[i], under(across[i], zb + 0.2), zb + 0.2], [across[i - 1], under(across[i - 1], zb + 0.2), zb + 0.2]], [0, 0, 1], C.lining);
   // The floor under the tracks: just under the cabins' bellies (they hang level from the rope), down to the
   // frame's sill at the portal, its front face to the ground
   const belly = (z) => bellyY(r, z) - 0.2;
@@ -428,11 +430,11 @@ function buildPortal(B) {
   const floorY = r.node.y - 8.75, gap = 5 - r.cabin.w / 2 - 0.35;
   localBox(B, S1, -gap, gap, zb + 0.2, 5.5, belly(0), floorY, C.concrete);
   for (const x of [-gap + 0.05, gap - 0.05]) localBox(B, S1, x - 0.04, x + 0.04, zb + 0.2, 5.5, floorY + 0.95, floorY + 1.05, C.rail);
-  for (const x of [0, -9.6]) localBox(B, S1, x - 0.25, x + 0.25, -5.3, -4.8, belly(-5), r.node.y + 1.2, C.steel);
-  localBox(B, S1, -9.8, 0.25, -5.35, -4.75, r.node.y + 0.9, r.node.y + 1.5, C.steel);
-  localBox(B, S1, -gap, gap, -5.35, -4.75, r.node.y + 0.9, r.node.y + 1.5, C.steel);
+  for (const x of [0, -9.1]) localBox(B, S1, x - 0.25, x + 0.25, -5.3, -4.8, belly(-5), r.node.y + 0.3, C.steel);
+  localBox(B, S1, -9.35, 0.25, -5.35, -4.75, r.node.y, r.node.y + 0.5, C.steel);
+  localBox(B, S1, -gap, gap, -5.35, -4.75, r.node.y, r.node.y + 0.5, C.steel);
   // lamps under the ceilings
-  for (const z of [-2, 4, 10, 14]) localBox(B, S1, -2.5, 2.5, z - 0.2, z + 0.2, z > 8.8 ? 388.7 : 384.25, z > 8.8 ? 388.85 : 384.4, null, 'lamp');
+  for (const z of [-2, 4, 10, 14]) localBox(B, S1, -2.5, 2.5, z - 0.2, z + 0.2, under(0, z - 0.2) - 0.2, under(0, z - 0.2) - 0.05, null, 'lamp');
 }
 
 // The Sektion 2 exit hall's inside: the lining, the floor under the tracks to the opening's sill, the platform
