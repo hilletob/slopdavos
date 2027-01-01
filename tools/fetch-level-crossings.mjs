@@ -28,7 +28,7 @@ if (process.argv.includes('--refresh') || !fs.existsSync(CACHE)) {
   execFileSync('bash', [path.join(DIR, 'overpass.sh'), CACHE, QUERY, '6'], { stdio: 'inherit' });
 }
 const osm = JSON.parse(fs.readFileSync(CACHE, 'utf8'));
-const line = buildLine(DAVOS_DATA.railways, DAVOS_DATA.stations || [], DAVOS_DATA.meta.bounds);
+const line = buildLine(DAVOS_DATA.railways, DAVOS_DATA.stations || []);
 if (!line) throw new Error('no RhB line in js/davos-geodata.js');
 
 const DRIVABLE = /^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(_link)?$/;

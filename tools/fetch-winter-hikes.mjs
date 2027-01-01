@@ -13,7 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FRAME, WORLD_BOUNDS, lv95ToWorld } from '../js/davos-frame.js';
+import { FRAME, wellInMap, lv95ToWorld } from '../js/davos-frame.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { rdp, flat } from './osm-geometry.mjs';
 
@@ -37,9 +37,8 @@ if (process.argv.includes('--refresh') || !fs.existsSync(CACHE)) {
 }
 const { results } = JSON.parse(fs.readFileSync(CACHE, 'utf8'));
 
-const [MIN_X, MIN_Z, MAX_X, MAX_Z] = WORLD_BOUNDS;
 const INSET = 10;
-const inside = ([x, z]) => x >= MIN_X + INSET && x <= MAX_X - INSET && z >= MIN_Z + INSET && z <= MAX_Z - INSET;
+const inside = ([x, z]) => wellInMap(x, z, INSET);
 const pathLength = (p) => { let s = 0; for (let i = 1; i < p.length; i++) s += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return s; };
 
 // The stretches of a line inside the map (crossings found by bisection)

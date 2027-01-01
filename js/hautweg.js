@@ -6,10 +6,9 @@ export { HOUSES, BURIED } from './hautweg-data.js';
 /** The camera spots for a look at the houses */
 export { VIEWS } from './hautweg-data.js';
 
-// The houses of Sapün up the Hautweg and the buildings on the Weissfluh and the Parsenn rebuilt by hand
-// (js/hautweg-data.js), grouped by hamlet or alp: the farmhouses, barns and stables of the lower Hautweg (17–23) with the
-// new house at 21; the Berggasthaus Heimeli and its neighbours (29–35); the houses, huts, barns and stables of the upper
-// Hautweg (77–88) and of the Hautweg 42–68; the alp huts above; on the Weissfluhgipfel the round station with its mast, the
+// The houses on the upper Hautweg below the Strelapass and the buildings on the Weissfluh and the Parsenn rebuilt by hand
+// (js/hautweg-data.js), grouped by hamlet or alp: the houses at 21 and 23 with their barn and shed; the Berggasthaus Heimeli
+// and its neighbours (29–35); the house at 42 and its barn; an alp hut above; on the Weissfluhgipfel the round station with its mast, the
 // building on the summit ridge and the restaurant Der Gipfel; on the Parsenn the hut in the Hauptertäli, the building at
 // Totalpweg 21 and the stable at Dorftälliweg 10.1; in place of their swissBUILDINGS3D volumes, which the streamed tiles drew
 // as generic houses: each building's surveyed volumes and its pitched roofs as the survey has them (grey slabs or dark

@@ -62,8 +62,7 @@ test('the road is the Prättigauerstrasse from the Seegalerie to the Wolfgang Pa
   // the gallery's north portal at the start (the end of OSM's tunnel along the lake), the Stützalpstrasse at the end
   const tunnel = DAVOS_DATA.roads.find((r) => r.id === 'w30419867');
   assert.ok(tunnel.tunnel && Math.hypot(tunnel.pts.at(-2) - WOLFGANG_ROAD[0], tunnel.pts.at(-1) - WOLFGANG_ROAD[1]) < 0.2);
-  const stuetz = DAVOS_DATA.roads.find((r) => r.name === 'Stützalpstrasse');
-  assert.ok(Math.hypot(stuetz.pts[0] - WOLFGANG_ROAD.at(-2), stuetz.pts[1] - WOLFGANG_ROAD.at(-1)) < 0.2);
+  assert.ok(DAVOS_DATA.roads.some((r) => r.name === 'Stützalpstrasse' && Math.hypot(r.pts[0] - WOLFGANG_ROAD.at(-2), r.pts[1] - WOLFGANG_ROAD.at(-1)) < 0.2));
   // the start on the right lane, facing up the road, in no building
   const s = PLOUGH_MISSION.start, pose = roadPose(route, s.x, s.z, s.heading);
   assert.ok(Math.abs(pose.d - PLOUGH.startD) < 0.05 && Math.abs(pose.a) < 1e-6 && pose.up);

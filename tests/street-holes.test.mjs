@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { parseTerrain, gridHeight } from '../js/terrain-grid.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { brokenAcross, fillStreetHoles } from '../tools/street-holes.mjs';
+import { terrainBytes } from '../tools/terrain-file.mjs';
 
 const file = fs.readFileSync(new URL('../data/davos-terrain.bin', import.meta.url));
 const bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
@@ -24,7 +25,9 @@ test('the hairpin of the Tanzbühlstrasse has no pit at the house below it: leve
 });
 
 test('the terrain file has been through the step: nothing is left for it to do', () => {
-  const { spots, moved } = fillStreetHoles(bytes);
+  const g = parseTerrain(bytes);
+  g.fields = null; // (the step works on the file of the whole rectangle)
+  const whole = terrainBytes(Buffer.from(bytes), g, null), { spots, moved } = fillStreetHoles(whole.buffer.slice(whole.byteOffset, whole.byteOffset + whole.byteLength));
   assert.deepEqual([spots, moved], [[], 0]);
 });
 

@@ -20,7 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { lonLatToWorld, WORLD_BOUNDS } from '../js/davos-frame.js';
+import { lonLatToWorld, inMap } from '../js/davos-frame.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -91,7 +91,7 @@ for (const t of bIndex.tiles) {
   const bt = JSON.parse(buf.toString('utf8', 28 + ftj + ftb, 28 + ftj + ftb + btj));
   (bt.Latitude || []).forEach((lat, i) => {
     const lon = bt.Longitude[i], w = lonLatToWorld(lon, lat);
-    if (w.x < WORLD_BOUNDS[0] || w.x > WORLD_BOUNDS[2] || w.z < WORLD_BOUNDS[1] || w.z > WORLD_BOUNDS[3]) return;
+    if (!inMap(w.x, w.z)) return;
     buildings.push({ key: `${lat.toFixed(6)},${lon.toFixed(6)}`, x: w.x, z: w.z, h: bt.Height?.[i] || 9 });
   });
 }

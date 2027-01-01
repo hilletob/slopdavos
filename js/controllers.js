@@ -6,8 +6,7 @@ import { surfaceHeight, groundHeight, deckHeight, streamAt, ROAD_TOP, SIDEWALK_T
 import { loadYards, softSnow, standLift } from './drawn-ground.js';
 import { isWinter } from './season.js';
 import {
-  TOWN_BOUNDS,
-  getTownBoundsAtZ,
+  clampToMap,
   isTypingInField,
   defaultSpawn,
   waterAt
@@ -917,7 +916,6 @@ class ThirdPersonControllerManager {
     const sinH = Math.sin(heading), cosH = Math.cos(heading);
     const shape = collisionBody(this.activeMode, radius, heading, 0.1, this.getActiveEntity()?.dims);
     const reach = Math.max(shape.extX, shape.extZ);
-    const margin = heli ? 6000 : 0;
     const entity = this.getActiveEntity();
     // Conservative body cylinders, including the van's corners, bicycle wheels and helicopter tail/rotor.
     const body = { person: [0.48, 1.9], car: [2.55, 2.0], cyclist: [1.0, 1.9], cargobike: [1.45, 1.9], helicopter: [8.2, 3.4], snowcat: [4.25, 3.3], rhb: [0.1, 0.1], lift: [0.1, 0.1] };
@@ -927,17 +925,7 @@ class ThirdPersonControllerManager {
     }));
     const cameraBack = Math.cos(0.09) * entity.chaseDistance;
     const cameraUp = entity.chaseHeight + Math.sin(0.09) * entity.chaseDistance * 0.85;
-    const clampPoint = (px, pz) => {
-      pz = Math.max(TOWN_BOUNDS.minZ + (heli ? -6000 : 30), Math.min(TOWN_BOUNDS.maxZ + margin, pz));
-      px = Math.max(TOWN_BOUNDS.minX - margin, Math.min(TOWN_BOUNDS.maxX + margin, px));
-      if (!heli && getTownBoundsAtZ) {
-        const shore = getTownBoundsAtZ(pz);
-        const west = shore.westX + 8, east = shore.eastX - 8;
-        if (west > east) return null;
-        px = Math.max(west, Math.min(east, px));
-      }
-      return { x: px, z: pz };
-    };
+    const clampPoint = (px, pz) => clampToMap(px, pz, heli ? -6000 : 8);
     const clear = (p) => {
       if (!p) return false;
       if (!heli && this.isUnbridgedWater(p.x, p.z)) return false;
@@ -965,8 +953,7 @@ class ThirdPersonControllerManager {
     const origin = clampPoint(x, z);
     if (clear(origin)) return origin;
     // Four-metre rings cover nearby streets and courtyards, with bounded work even for a click inside a large block.
-    const cx = origin ? origin.x : Math.max(TOWN_BOUNDS.minX, Math.min(TOWN_BOUNDS.maxX, x));
-    const cz = origin ? origin.z : Math.max(TOWN_BOUNDS.minZ + 30, Math.min(TOWN_BOUNDS.maxZ, z));
+    const cx = origin.x, cz = origin.z;
     for (let distance = 4; distance <= 256; distance += 4) {
       for (let i = 0; i < 32; i++) {
         const angle = i * Math.PI / 16;
@@ -1757,20 +1744,11 @@ class ThirdPersonControllerManager {
       entity._lastDryPosition ??= {x: pos.x, z: pos.z};
       entity._lastDryPosition.x = pos.x; entity._lastDryPosition.z = pos.z;
     }
-    const m = heli ? 1200 : 0;
-    pos.x = Math.max(TOWN_BOUNDS.minX - m, Math.min(TOWN_BOUNDS.maxX + m, pos.x));
-    pos.z = Math.max(TOWN_BOUNDS.minZ + (heli ? -6000 : 30), Math.min(TOWN_BOUNDS.maxZ + m, pos.z));
-    if (this.activeMode !== 'helicopter' && getTownBoundsAtZ) {
-      const shore = getTownBoundsAtZ(pos.z);
-      const minShoreX = shore.westX + 8.0;
-      const maxShoreX = shore.eastX - 8.0;
-      if (pos.x < minShoreX) {
-        pos.x = minShoreX;
-        if (carEntity && carEntity.speed) carEntity.speed *= 0.4;
-      } else if (pos.x > maxShoreX) {
-        pos.x = maxShoreX;
-        if (carEntity && carEntity.speed) carEntity.speed *= 0.4;
-      }
+    // The map's edge: on the ground nobody leaves the mapped area (js/davos-frame.js), the helicopter flies some way out over the relief
+    const edge = clampToMap(pos.x, pos.z, heli ? -1200 : 8);
+    if (edge.x !== pos.x || edge.z !== pos.z) {
+      pos.x = edge.x; pos.z = edge.z;
+      if (!heli && carEntity && carEntity.speed) carEntity.speed *= 0.4;
     }
 
     const collisionEntity = entity || this.entities?.[this.activeMode];

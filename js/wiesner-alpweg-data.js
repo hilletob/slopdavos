@@ -1898,7 +1898,7 @@ export const HOUSES = [
     // huts: batch 1 of 11/1690/924, 36 m², ridge 379.8). No photograph shows it (Mapillary has no views here; no web
     // search for an unnamed building): the huts of the Wiesner Alp (about 1925–1940 m) in the web's pictures: log huts of
     // dark weathered logs on low rubble feet, small windows with shutters, grey roofs of sheet metal, all guessed.
-    id: null, name: 'the hut west of Wiesner Alpweg 21',
+    id: 'w215646924', name: 'the hut west of Wiesner Alpweg 21',
     exclude: [{ x: -9521.6, z: 9464.8, r: 3 }],
     floor: 372.66, storey: 2.76, base: 371.61, colour: C.stone, shutters: SHUTTERS.green, bay: 0.85, plinth: 0.35,
     timber: { from: 372.66, colour: C.greyLogs },
@@ -1931,7 +1931,7 @@ export const HOUSES = [
     // here; no web search for an unnamed building): grey weathered boards over a rubble foot and a hay door are guessed
     // after the huts of the Wiesner Alp (about 1925–1940 m) in the web's pictures: log huts of dark weathered logs on low
     // rubble feet, small windows with shutters, grey roofs of sheet metal.
-    id: null, name: 'the stable at the alp\'s west end',
+    id: 'w215646940', name: 'the stable at the alp\'s west end',
     exclude: [{ x: -9534.2, z: 9418.7, r: 3 }],
     floor: 371.19, storey: 2.98, base: 370.14, colour: C.stone, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
     timber: { from: 374.17, colour: C.greyLogs },
@@ -1964,7 +1964,7 @@ export const HOUSES = [
     // search for an unnamed building): dark weathered logs on a low rubble foot after the huts of the Wiesner Alp (about
     // 1925–1940 m) in the web's pictures: log huts of dark weathered logs on low rubble feet, small windows with shutters,
     // grey roofs of sheet metal, all guessed.
-    id: null, name: 'the hut north of Wiesner Alpweg 20',
+    id: 'w215646892', name: 'the hut north of Wiesner Alpweg 20',
     exclude: [{ x: -9515.1, z: 9447.1, r: 3 }],
     floor: 373.06, storey: 3.03, base: 372.01, colour: C.stone, shutters: SHUTTERS.none, bay: 0.85, plinth: 0.35,
     timber: { from: 373.06, colour: C.logs },
@@ -2000,7 +2000,7 @@ export const HOUSES = [
     // huts: batch 12 of 11/1690/924, 51 m², ridge 380.8). No photograph shows it (Mapillary has no views here; no web
     // search for an unnamed building): the huts of the Wiesner Alp (about 1925–1940 m) in the web's pictures: log huts of
     // dark weathered logs on low rubble feet, small windows with shutters, grey roofs of sheet metal, all guessed.
-    id: null, name: 'the hut west of Wiesner Alpweg 30',
+    id: 'w215646919', name: 'the hut west of Wiesner Alpweg 30',
     exclude: [{ x: -9512.5, z: 9432.4, r: 3 }],
     floor: 372.25, storey: 3.29, base: 371.2, colour: C.stone, shutters: SHUTTERS.brown, bay: 0.85, plinth: 0.35,
     timber: { from: 372.25, colour: C.greyLogs },
@@ -2033,7 +2033,7 @@ export const HOUSES = [
     // search for an unnamed building): grey weathered boards over a rubble foot and a hay door are guessed after the huts
     // of the Wiesner Alp (about 1925–1940 m) in the web's pictures: log huts of dark weathered logs on low rubble feet,
     // small windows with shutters, grey roofs of sheet metal.
-    id: null, name: 'the stable west of Wiesner Alpweg 30',
+    id: 'w215646978', name: 'the stable west of Wiesner Alpweg 30',
     exclude: [{ x: -9525.7, z: 9433.2, r: 3 }],
     floor: 372.25, storey: 3.04, base: 371.2, colour: C.stone, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
     timber: { from: 375.29, colour: C.greyLogs },
@@ -2065,7 +2065,7 @@ export const HOUSES = [
     // huts: batch 14 of 11/1690/924, 46 m², ridge 377.8). No photograph shows it (Mapillary has no views here; no web
     // search for an unnamed building): the huts of the Wiesner Alp (about 1925–1940 m) in the web's pictures: log huts of
     // dark weathered logs on low rubble feet, small windows with shutters, grey roofs of sheet metal, all guessed.
-    id: null, name: 'the hut west of Wiesner Alpweg 32',
+    id: 'w215646967', name: 'the hut west of Wiesner Alpweg 32',
     exclude: [{ x: -9515.2, z: 9405.2, r: 3 }],
     floor: 370.05, storey: 3.11, base: 369, colour: C.stone, shutters: SHUTTERS.green, bay: 0.85, plinth: 0.35,
     timber: { from: 370.05, colour: C.greyLogs },
@@ -2098,7 +2098,7 @@ export const HOUSES = [
     // views here; no web search for an unnamed building): grey weathered boards over a rubble foot and a hay door are
     // guessed after the huts of the Wiesner Alp (about 1925–1940 m) in the web's pictures: log huts of dark weathered logs
     // on low rubble feet, small windows with shutters, grey roofs of sheet metal.
-    id: null, name: 'the stable at the alp\'s south-west corner',
+    id: 'w215646930', name: 'the stable at the alp\'s south-west corner',
     exclude: [{ x: -9520.7, z: 9393.5, r: 3 }],
     floor: 369.46, storey: 3.27, base: 368.41, colour: C.stone, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
     timber: { from: 372.73, colour: C.greyLogs },
@@ -2168,7 +2168,7 @@ export const HOUSES = [
     // no views here; no web search for an unnamed building): dark weathered logs on a low rubble foot after the huts of
     // the Wiesner Alp (about 1925–1940 m) in the web's pictures: log huts of dark weathered logs on low rubble feet, small
     // windows with shutters, grey roofs of sheet metal, all guessed.
-    id: null, name: 'the hut west of Wiesner Alpweg 32',
+    id: 'w215646987', name: 'the hut west of Wiesner Alpweg 32',
     exclude: [{ x: -9519.7, z: 9421, r: 3 }],
     floor: 371.45, storey: 3.28, base: 370.4, colour: C.stone, shutters: SHUTTERS.none, bay: 0.85, plinth: 0.35,
     timber: { from: 371.45, colour: C.logs },
@@ -2201,7 +2201,7 @@ export const HOUSES = [
     // search for an unnamed building): grey weathered boards over a rubble foot and a door are guessed after the huts of
     // the Wiesner Alp (about 1925–1940 m) in the web's pictures: log huts of dark weathered logs on low rubble feet, small
     // windows with shutters, grey roofs of sheet metal.
-    id: null, name: 'the shed west of Wiesner Alpweg 21',
+    id: 'w215646957', name: 'the shed west of Wiesner Alpweg 21',
     exclude: [{ x: -9509.9, z: 9470.1, r: 3 }],
     floor: 372.65, storey: 2.65, base: 371.6, colour: C.stone, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
     timber: { from: 375.3, colour: C.greyLogs },

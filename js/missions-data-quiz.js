@@ -82,30 +82,30 @@ const gauss = (random) => {
 //  - year: shown without a thousands separator.
 export const QUIZ_QUESTIONS = [
   // --- counted and measured in the game -----------------------------------------------------------------------------
-  { id: 'buildings', kind: 'world', topic: 'count', text: 'How many buildings stand in this valley, every barn and garage counted?', unit: 'buildings', answer: 5897, tol: 0.4 },
-  { id: 'trees', kind: 'world', topic: 'count', text: 'How many single trees stand on the map of this valley, the forests not counted?', unit: 'trees', answer: 60161, tol: 0.5 },
-  { id: 'restaurants', kind: 'world', topic: 'count', text: 'How many restaurants does Davos have?', unit: 'restaurants', answer: 79, tol: 0.3 },
-  { id: 'hotels', kind: 'world', topic: 'count', text: 'How many hotels does Davos have?', unit: 'hotels', answer: 52, tol: 0.3 },
+  { id: 'buildings', kind: 'world', topic: 'count', text: 'How many buildings stand in this valley, every barn and garage counted?', unit: 'buildings', answer: 6250, tol: 0.4 },
+  { id: 'trees', kind: 'world', topic: 'count', text: 'How many single trees stand on the map of this valley, the forests not counted?', unit: 'trees', answer: 56310, tol: 0.5 },
+  { id: 'restaurants', kind: 'world', topic: 'count', text: 'How many restaurants does Davos have?', unit: 'restaurants', answer: 86, tol: 0.3 },
+  { id: 'hotels', kind: 'world', topic: 'count', text: 'How many hotels does Davos have?', unit: 'hotels', answer: 55, tol: 0.3 },
   { id: 'bars', kind: 'world', topic: 'count', text: 'How many bars does Davos have, the pubs and this umbrella not counted?', unit: 'bars', answer: 11, tol: 0.35 },
-  { id: 'fountains', kind: 'world', topic: 'count', text: 'How many fountains splash in Davos?', unit: 'fountains', answer: 15, tol: 0.35 },
-  { id: 'piste-km', kind: 'world', topic: 'distance', text: 'All the ski runs around Davos laid end to end: how many kilometres?', unit: 'km', answer: 91 },
-  { id: 'piste-count', kind: 'world', topic: 'count', text: 'How many ski runs are marked around Davos?', unit: 'runs', answer: 168, tol: 0.35 },
-  { id: 'loipen-km', kind: 'world', topic: 'distance', text: 'How many kilometres of cross-country tracks are groomed in the valley?', unit: 'km', answer: 52 },
+  { id: 'fountains', kind: 'world', topic: 'count', text: 'How many fountains splash in Davos?', unit: 'fountains', answer: 16, tol: 0.35 },
+  { id: 'piste-km', kind: 'world', topic: 'distance', text: 'All the ski runs around Davos laid end to end: how many kilometres?', unit: 'km', answer: 118 },
+  { id: 'piste-count', kind: 'world', topic: 'count', text: 'How many ski runs are marked around Davos?', unit: 'runs', answer: 196, tol: 0.35 },
+  { id: 'loipen-km', kind: 'world', topic: 'distance', text: 'How many kilometres of cross-country tracks are groomed in the valley?', unit: 'km', answer: 53 },
   { id: 'schatzalp-length', kind: 'world', topic: 'distance', text: 'How many metres of track has the Schatzalpbahn, from Davos Platz to the top?', unit: 'm', answer: 714 },
   { id: 'schatzalp-rise', kind: 'world', topic: 'height', text: 'How many metres does the Schatzalpbahn climb?', unit: 'm', answer: 292 },
   { id: 'parsenn-capacity', kind: 'world', topic: 'count', text: 'How many people an hour does the Parsennbahn carry from Davos Dorf up to the Höhenweg?', unit: 'people an hour', answer: 2200, tol: 0.35 },
   { id: 'parsenn-rise', kind: 'world', topic: 'height', text: 'How many metres does the Parsennbahn climb from Davos Dorf to the Höhenweg?', unit: 'm', answer: 657 },
-  { id: 'jakobshorn-rise', kind: 'world', topic: 'height', text: 'The two sections of the Jakobshornbahn right behind me: how many metres do they climb together?', unit: 'm', answer: 1030 },
-  { id: 'lifts', kind: 'world', topic: 'count', text: 'How many cable cars, chairlifts and drag lifts run around Davos, the funiculars not counted?', unit: 'lifts', answer: 33, tol: 0.3 },
+  { id: 'jakobshorn-rise', kind: 'world', topic: 'height', text: 'The two sections of the Jakobshornbahn right behind me: how many metres do they climb together?', unit: 'm', answer: 1031 },
+  { id: 'lifts', kind: 'world', topic: 'count', text: 'How many cable cars, chairlifts and drag lifts run around Davos, the funiculars not counted?', unit: 'lifts', answer: 36, tol: 0.3 },
   { id: 'oldest-house', kind: 'world', topic: 'year', text: 'In which year was the oldest building still standing in Davos built?', unit: '', answer: 1280, half: 120, year: true },
   { id: 'floors', kind: 'world', topic: 'count', text: 'How many floors has the tallest house in Davos?', unit: 'floors', answer: 11, tol: 0.3 },
   { id: 'kongress-area', kind: 'world', topic: 'size', text: 'How many square metres of ground does the Kongresszentrum cover?', unit: 'm²', answer: 6475, tol: 0.4 },
   { id: 'stadium-area', kind: 'world', topic: 'size', text: 'How many square metres of ground does the Eisstadion cover?', unit: 'm²', answer: 5683, tol: 0.4 },
   { id: 'bus-lines', kind: 'world', topic: 'count', text: 'How many bus lines does the Verkehrsbetrieb Davos run?', unit: 'lines', answer: 6, tol: 0.35 },
-  { id: 'map-names', kind: 'world', topic: 'count', text: 'Peaks, huts, streams, meadows: how many names are written on the map around Davos?', unit: 'names', answer: 1631, tol: 0.5 },
+  { id: 'map-names', kind: 'world', topic: 'count', text: 'Peaks, huts, streams, meadows: how many names are written on the map around Davos?', unit: 'names', answer: 1408, tol: 0.5 },
   { id: 'highest-peak', kind: 'world', topic: 'height', text: 'How high is the highest peak on the map of this game, the Piz Vadret?', unit: 'm above sea level', answer: 3228, half: 250 },
   { id: 'flueela', kind: 'world', topic: 'height', text: 'How high is the Flüelapass?', unit: 'm above sea level', answer: 2383, half: 250 },
-  { id: 'car-parks', kind: 'world', topic: 'count', text: 'How many car parks are there in the valley, from the big ones down to the yard behind the hotel?', unit: 'car parks', answer: 144, tol: 0.4 },
+  { id: 'car-parks', kind: 'world', topic: 'count', text: 'How many car parks are there in the valley, from the big ones down to the yard behind the hotel?', unit: 'car parks', answer: 149, tol: 0.4 },
   { id: 'lake-distance', kind: 'world', topic: 'distance', text: 'As the crow flies from this table to the shore of the Davosersee: how many metres?', unit: 'm', answer: 3221 },
   { id: 'joch-distance', kind: 'world', topic: 'distance', text: 'As the crow flies from this table up to the Weissfluhjoch: how many metres?', unit: 'm', answer: 4879 },
   // --- the real Davos ---------------------------------------------------------------------------------------------
@@ -127,7 +127,7 @@ export const QUIZ_QUESTIONS = [
   // (the Promenade: 3704 m in the game's roads; ÷ 4 m)
   { id: 'zambonis', kind: 'absurd', topic: 'count', text: 'A Zamboni is 4 metres long. How many fit nose to tail on the Promenade, from one end to the other?', unit: 'Zambonis', answer: 926, tol: 0.35 },
   // (the Jakobshornbahn's 1030 m ÷ 0.1 m)
-  { id: 'kafi-glasses', kind: 'absurd', topic: 'count', text: 'A Kafi Lutz glass is 10 centimetres tall. How many do you stack from the valley station to the top of the Jakobshornbahn?', unit: 'glasses', answer: 10300, tol: 0.35 },
+  { id: 'kafi-glasses', kind: 'absurd', topic: 'count', text: 'A Kafi Lutz glass is 10 centimetres tall. How many do you stack from the valley station to the top of the Jakobshornbahn?', unit: 'glasses', answer: 10310, tol: 0.35 },
   // (the lake's 574 285 m² ÷ the Eisstadion's 5683 m²)
   { id: 'stadiums-in-lake', kind: 'absurd', topic: 'count', text: 'How many times does the Eisstadion fit onto the Davosersee?', unit: 'times', answer: 101, tol: 0.4 },
   // (60 161 trees × 10 s ÷ 86 400 s)

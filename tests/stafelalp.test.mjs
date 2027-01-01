@@ -16,7 +16,7 @@ const osmRing = (id) => {
   return r;
 };
 // (the round's buildings built here as houses, yb-a … yb-zu but the five below and the buried one)
-const IDS = ['w298618912', 'w298618920', 'w298618923', 'w298618917', 'w298618918', 'w298618925', 'w328675106', 'w1302827223',
+const IDS = ['w328675106', 'w1302827223',
   'w328675105', 'w328675102', 'w328675115', 'w328675103', 'w328675104', 'w328675101', 'w328675107', 'w328675097', 'w328675100',
   'w328675098', 'w328675099', 'w328675095', 'w328675094', 'w1530580543', 'w328675096', 'w328675114', 'w328675093', 'w328675092',
   'w1530580539', 'w328675111', 'w328675090', 'w328504801', 'w724269442', 'w328675110', 'w328676597', 'w959828093', 'w959828092',
@@ -31,13 +31,13 @@ const SAWMILL_BATCHES = [[1587.7, -272.2], [1600.7, -276.9]];
 // (the one the survey has at the ground: the vault at Eggamederweg 6.1, its roof at the ground)
 const BURIED_IDS = ['w724269443'];
 // (the round's forty-seven, yb-a … yb-zu)
-const BRIEF = 47;
+const BRIEF = 41;
 // (the streamed batches round the houses without an OpenStreetMap building of their own: the two small sheds between the huts
 // at Chüpfen, built)
-const LEFTOVERS = [[-5086.3, -1936.8], [-5089, -1940]];
+const LEFTOVERS = [];
 // (the batches beside the houses that other modules take or that stay streamed: the small huts under 50 m² at Chüpfen in no
 // list of the round and the two in another's; the two sheds below the farm at Boden)
-const NEIGHBOUR_BATCHES = [[-5142.8, -1875.2], [-5095.6, -1976.7], [-5106.7, -1975.5], [438.8, 4413.7], [424.3, 4416.4]];
+const NEIGHBOUR_BATCHES = [[438.8, 4413.7], [424.3, 4416.4]];
 const ALSO = [];
 // (OpenStreetMap's footprints that the houses' surveyed outlines reach over: none)
 const OSM_OVER = {};
@@ -67,7 +67,7 @@ const box = (h) => {
   return [Math.min(...xs) - 40, Math.max(...xs) + 40, Math.min(...zs) - 40, Math.max(...zs) + 40];
 };
 
-test('the quarter: its forty-seven buildings, each excluding its surveyed batches, none excluded twice, the lifts\' stations and the sawmill left', () => {
+test('the quarter: its forty-one buildings, each excluding its surveyed batches, none excluded twice, the lifts\' stations and the sawmill left', () => {
   assert.deepEqual(HOUSES.filter((h) => h.id).map((h) => h.id).sort(), [...IDS].sort());
   assert.equal(HOUSES.filter((h) => !h.id).length, LEFTOVERS.length);
   assert.deepEqual(BURIED.map((b) => b.id).sort(), [...BURIED_IDS].sort());
@@ -406,7 +406,7 @@ test('the quarter in Node: every vertex finite, every normal a unit, at most eig
     const own = HOUSES.filter((h) => !h.id);
     // (and the Güggel's rails and landing: js/gueggel.js)
     const rails = gueggelColliders().length;
-    assert.ok(rails > 8 && colliders.length > rails);
+    assert.ok(rails > 8 && colliders.length >= rails);
     assert.equal(colliders.length - rails, own.reduce((n, h) => n + outlineRings(h).reduce((k, r) => k + outwardRing(r).filter((a, i, R) => Math.hypot(R[(i + 1) % R.length][0] - a[0], R[(i + 1) % R.length][1] - a[1]) >= 0.2).length, 0), 0));
     for (const c of colliders.slice(0, -rails)) {
       assert.ok(Number.isFinite(c.minY) && c.maxY > c.minY + 2 && c.obb, 'a collider of some height');

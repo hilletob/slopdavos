@@ -525,7 +525,7 @@ test('a street\'s class: the main axes, the roads into the side valleys, the qua
     ['Promenade', 6.5, 0], ['Talstrasse', 6.5, 0], ['Prättigauerstrasse', 10, 0], ['Landwasserstrasse', 6.7, 0],
     ['Landwassertunnel', 8, 0], ['Hauptstrasse', 6, 0], ['Bahnhofstrasse', 10, 0],
     ['Flüelapassstrasse', 10, 1], ['Dischmastrasse', 7, 1], ['Sertigerstrasse', 7, 1], ['Monsteinerstrasse', 6, 1],
-    ['Arosastrasse', 8, 1], ['Lengmattastrasse', 7, 1],
+    ['Lengmattastrasse', 7, 1],
     ['Mattastrasse', 6, 2], ['Bahnhofstrasse', 6, 2], ['', 6, 2], ['Obergasse', 3, 2]
   ]) assert.equal(roadClass(name, width), cls, `${name} ${width}`);
 });

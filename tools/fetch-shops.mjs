@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { WORLD_BOUNDS, lonLatToWorld, lv95ToWorld } from '../js/davos-frame.js';
+import { inMap, lonLatToWorld, lv95ToWorld } from '../js/davos-frame.js';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const CACHE = path.join(DIR, 'data', 'cache', 'osm_davos_shops.json');
@@ -22,7 +22,6 @@ if (!fs.existsSync(CACHE)) {
 const osm = JSON.parse(fs.readFileSync(CACHE, 'utf8'));
 const { brands, kinds, extra } = JSON.parse(fs.readFileSync(path.join(DIR, 'data', 'brands.json'), 'utf8'));
 const patterns = brands.map((b) => ({ ...b, re: new RegExp(b.match, 'i') }));
-const [minX, minZ, maxX, maxZ] = WORLD_BOUNDS;
 const r1 = (v) => Math.round(v * 10) / 10;
 
 function styleFor(name, brand, kind) {
@@ -44,7 +43,7 @@ for (const e of osm.elements) {
   const lat = e.lat ?? e.center?.lat, lon = e.lon ?? e.center?.lon;
   if (lat == null || !t.name) continue;
   const { x, z } = lonLatToWorld(lon, lat);
-  if (x < minX || x > maxX || z < minZ || z > maxZ) continue;
+  if (!inMap(x, z)) continue;
   const kind = t.shop || t.amenity || t.tourism || 'default';
   const key = `${t.name}@${Math.round(x / 5)},${Math.round(z / 5)}`;
   if (seen.has(key)) continue;

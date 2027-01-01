@@ -29,6 +29,7 @@ import { LOIPEN } from '../js/loipe-paths.js';
 import { SKI_PISTES } from '../js/ski-pistes-data.js';
 import { encodeSurveyWalls } from '../js/survey-walls-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
+import { wellInMap } from '../js/davos-frame.js';
 import { inParkingBay } from '../js/ground-markings-area.js';
 import { wef } from '../js/event-wef.js';
 import { COURSE } from '../js/event-xtrails.js';
@@ -41,11 +42,11 @@ import { TOUR_ROUTES } from '../js/tour-routes-data.js';
 import { WINTER_HIKES } from '../js/winter-hikes-data.js';
 import { loadModel, model } from './terrain-file.mjs';
 
-const [X0, Z0, X1, Z1] = DAVOS_DATA.meta.bounds, EDGE = 60; // (nothing at the map's very edge)
+const EDGE = 60; // (nothing at the map's very edge)
 const PARAPET = 1.1, LOW = 0.25, PIECE = 3, STEP = 0.32, ALONE = 4;
 const DIR = path.dirname(fileURLToPath(import.meta.url)), log = (...a) => console.log('[survey-walls]', ...a);
 const read = (l) => JSON.parse(fs.readFileSync(path.join(DIR, 'data', 'cache', `av_${l}.json`), 'utf8'));
-const inQuarter = (x, z) => x > X0 + EDGE && z > Z0 + EDGE && x < X1 - EDGE && z < Z1 - EDGE;
+const inQuarter = (x, z) => wellInMap(x, z, EDGE);
 /** Things by the cells of 32 m their boxes touch: near(x, z) → those of the cell */
 const indexed = () => {
   const cells = new Map(), C = 32;

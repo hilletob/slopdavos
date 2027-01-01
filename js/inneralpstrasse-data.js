@@ -53,38 +53,6 @@ export const SHUTTERS = { none: 0, green: 1, white: 2, brown: 3, red: 4, dark: 5
 const C = COLOURS;
 export const HOUSES = [
   {
-    // An alp hut of before 1919 at Alteinweg 2 high above Wiesen (about 2495 m; one storey in the GWR, Swiss building
-    // register) under a shallow roof falling to the north (ridge 944.3; batch 0 of 11/1696/957, 60 m²). No photograph
-    // shows it (Mapillary has no views here; no web search for an unnamed building): grey weathered logs over a rubble
-    // ground floor and a row of small windows are guessed after the alp huts round Davos.
-    id: 'w422901543', name: 'the hut on the Alteinweg',
-    exclude: [{ x: -8608.8, z: 5900.9, r: 3 }],
-    floor: 937.31, storey: 3.3, base: 936.26, colour: C.stone, shutters: SHUTTERS.none, bay: 1, plinth: 0.35,
-    timber: { from: 940.61, colour: C.greyLogs },
-    winUpTo: 940.61,
-    parts: [
-      { ring: [[-8605.81, 5899.74], [-8606.1, 5899.74], [-8606.1, 5899.24], [-8611.2, 5899.26], [-8611.2, 5899.76], [-8611.7, 5899.76], [-8611.71, 5896.54], [-8605.61, 5896.52], [-8605.6, 5900.52], [-8605.81, 5900.52]], roof: 0 },
-      { ring: [[-8605.31, 5899.24], [-8612.22, 5899.26], [-8612.2, 5905.43], [-8605.3, 5905.41]], top: 944.28 }
-    ],
-    roofs: [{
-      skin: 'slate',
-      tris: [
-        [-8606.1, 943.4, 5899.74, -8605.81, 943.4, 5899.74, -8606.1, 943.32, 5899.24],
-        [-8611.2, 943.4, 5899.76, -8611.2, 943.32, 5899.26, -8611.7, 943.4, 5899.76],
-        [-8611.7, 943.4, 5899.76, -8611.2, 943.32, 5899.26, -8611.71, 942.9, 5896.54],
-        [-8611.71, 942.9, 5896.54, -8611.2, 943.32, 5899.26, -8605.61, 942.9, 5896.52],
-        [-8611.2, 943.32, 5899.26, -8606.1, 943.32, 5899.24, -8605.61, 942.9, 5896.52],
-        [-8606.1, 943.32, 5899.24, -8605.81, 943.4, 5899.74, -8605.61, 942.9, 5896.52],
-        [-8605.61, 942.9, 5896.52, -8605.81, 943.4, 5899.74, -8605.6, 943.52, 5900.52],
-        [-8605.6, 943.52, 5900.52, -8605.81, 943.4, 5899.74, -8605.81, 943.52, 5900.52]
-      ]
-    }],
-    outline: [[-8605.31, 5899.24], [-8605.6, 5899.24], [-8605.61, 5896.52], [-8611.71, 5896.54], [-8611.7, 5899.26], [-8612.22, 5899.26], [-8612.2, 5905.43], [-8605.3, 5905.41]],
-    doors: [
-      { on: [[-8611.71, 5896.54], [-8611.7, 5899.76]], s: 1.61, w: 1.1, colour: [0.22, 0.11, 0.05] }
-    ]
-  },
-  {
     // A house of before 1919 at Bahnhofstrasse 12 by the station of Davos Wiesen (two storeys in the register) under a
     // saddle roof (ridge -351.1; batch 1 of 11/1697/906, 96 m²). No photograph shows it (Mapillary has no views here; no
     // web search for an unnamed building): a whitewashed stone ground floor under dark logs, green shutters and a carved

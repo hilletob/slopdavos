@@ -11,8 +11,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { FRAME, WORLD_BOUNDS, lonLatToWorld } from '../js/davos-frame.js';
-import { parseTerrain, gridHeight } from '../js/terrain-grid.js';
+import { FRAME, inMap, nearMap, lonLatToWorld } from '../js/davos-frame.js';
+import { gridHeight } from '../js/terrain-grid.js';
+import { gameGround } from './terrain-file.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const CACHE = path.join(DIR, 'data', 'cache');
@@ -39,14 +40,10 @@ const osm = JSON.parse(fs.readFileSync(RAW, 'utf8'));
 const nodeTags = new Map();
 for (const e of osm.elements) if (e.type === 'node') nodeTags.set(e.id, e.tags || {});
 
-// --- Heights: the terrain inside the map, the surroundings' 50 m ring beyond --------------------------------------------------
-const readBin = (file) => { const b = fs.readFileSync(path.join(DIR, '..', 'data', file)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
-const TERRAIN = parseTerrain(readBin('davos-terrain.bin'));
-const ringsBuf = readBin('davos-surroundings.bin');
-const MID = parseTerrain(ringsBuf.slice(0, 24 + new DataView(ringsBuf).getUint16(4, true) * new DataView(ringsBuf).getUint16(6, true) * 2));
-const [minX, minZ, maxX, maxZ] = WORLD_BOUNDS;
-const inside = (x, z, pad = 0) => x >= minX - pad && x <= maxX + pad && z >= minZ - pad && z <= maxZ + pad;
-const ground = (x, z) => (inside(x, z) ? gridHeight(TERRAIN, x, z) : gridHeight(MID, x, z));
+// --- Heights: the terrain inside the map, the relief round it beyond ------------------------------------------------------------
+const TERRAIN = gameGround();
+const inside = (x, z, pad = 0) => (pad ? nearMap(x, z, pad) : inMap(x, z));
+const ground = (x, z) => gridHeight(TERRAIN, x, z);
 const r1 = (v) => Math.round(v * 10) / 10;
 
 // --- Facts per line (OSM gives the geometry, names, occupancy and capacity) -------------------------------------------------
@@ -157,7 +154,7 @@ for (const e of osm.elements) {
     const height = end ? spec.station : parseFloat(nt.height) || spec.pylon;
     return { x: r1(p.x), z: r1(p.z), ground: r1(g), y: r1(g + height), kind: end ? 'station' : 'pylon' };
   });
-  if (!supports.some((s) => inside(s.x, s.z, 200))) continue;
+  if (!supports.every((s) => inside(s.x, s.z))) continue; // (a ropeway one can ride from end to end: those to Klosters and over the Gruobenalp go on off the map)
   // The lower end first: everything runs up from there
   if (supports[0].ground > supports[supports.length - 1].ground) supports.reverse();
   let length = 0;

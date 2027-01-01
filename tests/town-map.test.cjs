@@ -99,7 +99,7 @@ function mapHarness() {
   const config = {
     ROADS: [], BLOCKS: [], TOWN_LANDMARKS: [],
     TOWN_BOUNDS: { minX: -10000, maxX: 10000, minZ: -10000, maxZ: 10000 },
-    getTownBoundsAtZ: () => ({ westX: -10000, eastX: 10000 }),
+    clampToMap: (x, z, inset = 0) => ({ x: Math.max(-10000 + inset, Math.min(10000 - inset, x)), z: Math.max(-10000 + inset, Math.min(10000 - inset, z)) }),
     getLocationLabel: (x, z) => `${x}, ${z}`,
     isTypingInField: () => false
   };

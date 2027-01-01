@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { TRAFFIC_SIGNS } from '../js/traffic-signs-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
-import { WORLD_BOUNDS } from '../js/davos-frame.js';
+import { inMap } from '../js/davos-frame.js';
 
 const signs = TRAFFIC_SIGNS.signs;
 const KINDS = new Set(['stop', 'giveway', 'noentry', 'nomotor', 'exceptbus', 'oneway', 'crosswalk', 'parking', 'busstop', 'zone30', 'gen50', 'city', 'citylocal']);
@@ -24,10 +24,9 @@ function nearest(roads, x, z) {
 
 test('the signs: known SSV plates on posts inside the map, a sensible number of each', () => {
   assert.ok(signs.length > 150 && signs.length < 800, `${signs.length} posts`);
-  const [minX, minZ, maxX, maxZ] = WORLD_BOUNDS;
   const count = {};
   for (const s of signs) {
-    assert.ok(s.x > minX && s.x < maxX && s.z > minZ && s.z < maxZ, `post ${s.x}, ${s.z} in the map`);
+    assert.ok(inMap(s.x, s.z), `post ${s.x}, ${s.z} in the map`);
     assert.ok(Number.isFinite(s.yaw) && Math.abs(s.yaw) <= Math.PI + 1e-3, 'yaw');
     assert.ok(s.plates.length >= 1 && s.plates.length <= 2 && s.t === s.plates[0]);
     for (const p of s.plates) { assert.ok(KINDS.has(p), p); count[p] = (count[p] || 0) + 1; }

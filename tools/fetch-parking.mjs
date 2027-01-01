@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { WORLD_BOUNDS, lonLatToWorld } from '../js/davos-frame.js';
+import { inMap, lonLatToWorld } from '../js/davos-frame.js';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const CACHE = path.join(DIR, 'data', 'cache', 'osm_davos_parking.json');
@@ -20,7 +20,6 @@ if (!fs.existsSync(CACHE)) {
   execFileSync('bash', [path.join(DIR, 'overpass.sh'), CACHE, path.join(DIR, 'data', 'q_davos_parking.overpassql')], { stdio: 'inherit' });
 }
 const osm = JSON.parse(fs.readFileSync(CACHE, 'utf8'));
-const [minX, minZ, maxX, maxZ] = WORLD_BOUNDS;
 const r1 = (v) => Math.round(v * 10) / 10;
 const HIDDEN = /^(underground|multi-storey|garage_boxes|rooftop|carports?)$/;
 
@@ -40,8 +39,7 @@ for (const e of osm.elements) {
   for (const g of rings(e)) {
     const pts = g.map((p) => lonLatToWorld(p.lon, p.lat));
     if (pts.length < 4) continue;
-    const xs = pts.map((p) => p.x), zs = pts.map((p) => p.z);
-    if (Math.max(...xs) < minX || Math.min(...xs) > maxX || Math.max(...zs) < minZ || Math.min(...zs) > maxZ) continue;
+    if (!pts.some((p) => inMap(p.x, p.z))) continue;
     lots.push({
       id: `${e.type[0]}${e.id}`,
       kind: space ? 'space' : t.parking === 'street_side' || t.parking === 'lane' ? 'street' : 'surface',

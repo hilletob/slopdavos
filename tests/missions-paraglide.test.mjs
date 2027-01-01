@@ -7,13 +7,13 @@ import {
 } from '../js/missions-data-paraglide.js';
 import { MISSIONS, getMission } from '../js/missions-data.js';
 import { missionMedals, missionPin, medalFor } from '../js/missions-progress.js';
-import { WORLD_BOUNDS } from '../js/davos-frame.js';
+import { wellInMap } from '../js/davos-frame.js';
 import { loadI18n } from './helpers/dom-stub.mjs';
 
 // (js/missions-data-paraglide.js is three.js-free: the polar and the air on their own, the flights on the real terrain)
 
 const flat = (y = 0) => () => y;
-const inside = (x, z, m = 0) => x > WORLD_BOUNDS[0] + m && x < WORLD_BOUNDS[2] - m && z > WORLD_BOUNDS[1] + m && z < WORLD_BOUNDS[3] - m;
+const inside = (x, z, m = 0) => wellInMap(x, z, m);
 
 test('the flight from the Rinerhorn is listed, in summer, on foot, with its pin, icon and medals', () => {
   const m = PARAGLIDE_MISSION;
@@ -26,7 +26,6 @@ test('the flight from the Rinerhorn is listed, in summer, on foot, with its pin,
   assert.ok(l.gold > l.silver && l.silver > l.bronze);
   assert.equal(m.score(m.createState()), 0, 'nothing flown, nothing scored');
   assert.match(readFileSync(new URL('../js/missions-world.js', import.meta.url), 'utf8'), /case 'paraglider'/);
-  assert.deepEqual(PG.bounds, WORLD_BOUNDS);
   const pins = MISSIONS.map((d) => ({ id: d.id, ...missionPin(d) }));
   const me = pins.find((p) => p.id === m.id);
   for (const p of pins) if (p.id !== m.id) assert.ok(Math.hypot(p.x - me.x, p.z - me.z) > 30, p.id);
@@ -34,7 +33,7 @@ test('the flight from the Rinerhorn is listed, in summer, on foot, with its pin,
 
 test('the launch, the landing field and every thermal lie well inside the map, in the right heights', async () => {
   const { groundHeight } = await import('../js/terrain.js');
-  for (const p of [LAUNCH, FIELD, ...THERMALS]) assert.ok(inside(p.x, p.z, 1500), p.name);
+  for (const p of [LAUNCH, FIELD, ...THERMALS]) assert.ok(inside(p.x, p.z, 800), p.name);
   const launch = groundHeight(LAUNCH.x, LAUNCH.z) + H0, field = groundHeight(FIELD.x, FIELD.z) + H0;
   assert.ok(launch > 2400 && launch < 2600, `launch ${launch}`);
   assert.ok(field > 1400 && field < 1500, `field ${field}`);

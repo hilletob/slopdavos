@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { inMap } from '../js/davos-frame.js';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import {
@@ -103,10 +104,9 @@ test('the way down is OpenStreetMap\'s: Jakobshorn Nord, the Bräma, the Travers
   assert.deepEqual(names, ['Jakobshorn Nord', 'Jakobshorn Nord', 'Bräma (rot)', 'Bräma (rot)', 'Traverse']);
   assert.equal(SKI_PISTES.runs.find((r) => r.id === SOS_CASUALTY_RUN).d, 'intermediate', 'the casualty lies on the red part');
   assert.ok(course.length > 2300 && course.length < 2500, `${course.length.toFixed(0)} m`);
-  const [x0, z0, x1, z1] = DAVOS_DATA.meta.bounds;
   for (let i = 0; i < course.pts.length; i += 2) {
     const x = course.pts[i], z = course.pts[i + 1];
-    assert.ok(x > x0 && x < x1 && z > z0 && z < z1, `node ${i / 2} on the map`);
+    assert.ok(inMap(x, z), `node ${i / 2} on the map`);
     // (the ridge track's second node lies under the summit station's terrace, OSM w328492013: the piste passes below it)
     if (i / 2 === 1) assert.equal(buildingAt(x, z)?.id, 'w328492013');
     else assert.ok(!inBuilding(x, z), `node ${i / 2} outside every building`);

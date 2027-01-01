@@ -1,6 +1,7 @@
 // tools/geoadmin.mjs — every feature of a geo.admin.ch layer inside an LV95 box, through api3's identify service.
 // identify answers with at most 200 features, so a box that comes back full is split in four and asked again
 // (features are deduplicated by their id). The answer is cached in tools/data/cache/<name>.json.
+import { FRAME, nearMap } from '../js/davos-frame.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,15 +28,29 @@ async function ask(layer, box) {
   }
 }
 
+/** What `box` has over `old` (both [minE, minN, maxE, maxN]): the strips round it with mapped fields (js/davos-frame.js) in them */
+export function grown(old, box) {
+  const [e0, n0, e1, n1] = box, a = Math.max(e0, old[0]), b = Math.min(e1, old[2]), c = Math.max(n0, old[1]), d = Math.min(n1, old[3]), out = [];
+  for (const s of [[e0, d, e1, n1], [e0, n0, e1, c], [e0, c, a, d], [b, c, e1, d]]) {
+    // (each cut down to its mapped part, in squares of 1 km)
+    for (let E = s[0]; E < s[2]; E += 1000) for (let N = s[1]; N < s[3]; N += 1000) {
+      const q = [E, N, Math.min(E + 1000, s[2]), Math.min(N + 1000, s[3])], mE = (q[0] + q[2]) / 2, mN = (q[1] + q[3]) / 2;
+      if (nearMap(mE - FRAME.E0, FRAME.N0 - mN, Math.max(q[2] - q[0], q[3] - q[1]) / 2)) out.push(q);
+    }
+  }
+  return out;
+}
+
 /**
  * The features (GeoJSON geometry in LV95, `properties`, `id`) of `layer` in `box` [minE, minN, maxE, maxN].
+ * With a cache of a smaller box (the map has grown) only what the new one has over it is asked for.
  * `minSize`: boxes are not split below this edge length (m); a full box that small is taken as it is.
  */
 export async function layerFeatures(layer, box, { cache, refresh = false, minSize = 250, log = () => {} } = {}) {
   const file = cache && path.join(DIR, 'data', 'cache', `${cache}.json`);
-  if (file && !refresh && fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8')).results;
-  const byId = new Map();
-  const queue = [box];
+  const had = file && !refresh && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null, queue = had ? grown(had.box, box) : [box];
+  if (had && !queue.length) return had.results;
+  const byId = new Map((had?.results || []).map((f) => [String(f.id ?? f.featureId), f]));
   let asked = 0, full = 0;
   while (queue.length) {
     const b = queue.pop();

@@ -9,7 +9,7 @@ import {
 import { createRider, stepRider, riderSpeed, updateCheckpoints, lineLength, TOUR_BOARD_PARAMS } from '../js/missions-data-snow.js';
 import { MISSIONS, getMission } from '../js/missions-data.js';
 import { medalFor } from '../js/missions-progress.js';
-import { WORLD_BOUNDS } from '../js/davos-frame.js';
+import { inMap } from '../js/davos-frame.js';
 import { loadI18n } from './helpers/dom-stub.mjs';
 import { frameWith } from './helpers/frames.mjs';
 
@@ -27,8 +27,7 @@ test('the tour is listed, in winter, on foot, its lines within the map, from the
   assert.equal(m.mode, 'person'); assert.equal(m.season, 'winter'); assert.deepEqual(m.features, ['splitboard']);
   assert.ok(m.medals.gold < m.medals.silver && m.medals.silver < m.medals.bronze);
   assert.equal(m.icon, 'splitboard');
-  const [x0, z0, x1, z1] = WORLD_BOUNDS;
-  for (const line of [ASCENT_ROUTE, DESCENT_ROUTE]) for (let i = 0; i < line.length; i += 2) assert.ok(line[i] > x0 && line[i] < x1 && line[i + 1] > z0 && line[i + 1] < z1);
+  for (const line of [ASCENT_ROUTE, DESCENT_ROUTE]) for (let i = 0; i < line.length; i += 2) assert.ok(inMap(line[i], line[i + 1]));
   const S = SPLIT_PLACES.summit;
   assert.ok(Math.hypot(ASCENT_ROUTE.at(-2) - S.x, ASCENT_ROUTE.at(-1) - S.z) < 5, 'the skin track ends on the summit');
   assert.ok(Math.hypot(DESCENT_ROUTE[0] - S.x, DESCENT_ROUTE[1] - S.z) < 6, 'the descent begins there');

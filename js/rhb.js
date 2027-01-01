@@ -37,7 +37,7 @@ export function buildRhB(scene) {
   group.userData.terrain = 'absolute';
   scene.add(group);
   buildOverheadLine(group);
-  const line = buildLine(DAVOS_DATA.railways, DAVOS_DATA.stations || [], DAVOS_DATA.meta.bounds);
+  const line = buildLine(DAVOS_DATA.railways, DAVOS_DATA.stations || []);
   const idle = { group, update() {}, collidePlayer() {}, bodies: [], trains: [], takeOver: () => null, setControls() {}, cab: () => null,
     board: () => null, seat: () => null, boardable: () => null, alightSpots: () => [], stationOf: () => null, isTerminus: () => false };
   if (!line || line.stations.length < 2) return idle;

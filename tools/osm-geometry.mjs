@@ -1,6 +1,6 @@
 // tools/osm-geometry.mjs — OpenStreetMap geometry in the world frame (js/davos-frame.js), shared by the data tools:
 // projection of Overpass `out geom` coordinates, ring simplification, multipolygon assembly and clipping to the frame.
-import { WORLD_BOUNDS, lonLatToWorld } from '../js/davos-frame.js';
+import { WORLD_BOUNDS, lonLatToWorld, inMap, wellInMap, nearMap } from '../js/davos-frame.js';
 
 const [MIN_X, MIN_Z, MAX_X, MAX_Z] = WORLD_BOUNDS;
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -8,7 +8,14 @@ const r1 = (v) => Math.round(v * 10) / 10;
 export const toWorld = (lon, lat) => { const p = lonLatToWorld(lon, lat); return [p.x, p.z]; };
 export const flat = (pts) => pts.flatMap(([x, z]) => [r1(x), r1(z)]);
 export const geomPts = (g) => (g || []).map((p) => toWorld(p.lon, p.lat));
-export const inFrame = (x, z, margin = 0) => x >= MIN_X - margin && x <= MAX_X + margin && z >= MIN_Z - margin && z <= MAX_Z + margin;
+// (the mapped fields of js/davos-frame.js, `margin` m round them, or with a negative one that far inside them)
+export const inFrame = (x, z, margin = 0) => (margin > 0 ? nearMap(x, z, margin) : margin < 0 ? wellInMap(x, z, -margin) : inMap(x, z));
+/** Whether a line or a ring comes into the frame: its corners, and a point every 50 m between them */
+export const lineInFrame = (pts, margin = 0) => pts.some(([x, z], i) => {
+  const [px, pz] = pts[i - 1] || [x, z], n = Math.max(1, Math.ceil(Math.hypot(x - px, z - pz) / 50));
+  for (let k = 1; k <= n; k++) if (inFrame(px + ((x - px) * k) / n, pz + ((z - pz) * k) / n, margin)) return true;
+  return false;
+});
 
 export function ringArea(r) {
   let a = 0;
@@ -20,7 +27,6 @@ export function bbox(pts) {
   for (const [x, z] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
   return { x0, x1, z0, z1 };
 }
-export const bboxInFrame = (b, margin = 0) => b.x1 >= MIN_X - margin && b.x0 <= MAX_X + margin && b.z1 >= MIN_Z - margin && b.z0 <= MAX_Z + margin;
 export function rdp(pts, eps) {
   if (pts.length < 3) return pts.slice();
   const keep = new Uint8Array(pts.length);
@@ -78,7 +84,7 @@ export function polygons(e) {
     return { ring, holes };
   });
 }
-// Clips a ring to the frame (plus a margin): the lake, the woods and some parks reach far beyond the mapped city
+// Clips a ring to the rectangle round the frame (plus a margin): the lake, the woods and some parks reach far beyond the mapped city
 export function clipToFrame(ring, margin = 20) {
   const edges = [[1, 0, -(MIN_X - margin)], [-1, 0, MAX_X + margin], [0, 1, -(MIN_Z - margin)], [0, -1, MAX_Z + margin]];
   let out = ring;

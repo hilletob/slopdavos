@@ -26,7 +26,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { lonLatToWorld, WORLD_BOUNDS } from '../js/davos-frame.js';
+import { lonLatToWorld, wellInMap } from '../js/davos-frame.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { VBD_DATA } from '../js/vbd-data.js';
 import { PARKING_DATA } from '../js/parking-data.js';
@@ -47,8 +47,7 @@ const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 
 const CURB = 0.5; // the post stands this far beyond the carriageway's edge
 const RANK = { primary: 3, secondary: 2, tertiary: 1 }; // the rest: 0
 const DRIVABLE = /^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)(_link)?$/;
-const [minX, minZ, maxX, maxZ] = WORLD_BOUNDS;
-const inMap = (x, z) => x > minX + 50 && x < maxX - 50 && z > minZ + 50 && z < maxZ - 50;
+const inMap = (x, z) => wellInMap(x, z, 50);
 
 // --- The street network ----------------------------------------------------------------------------------------------
 const roads = DAVOS_DATA.roads.filter((r) => DRIVABLE.test(r.kind) && !r.tunnel);

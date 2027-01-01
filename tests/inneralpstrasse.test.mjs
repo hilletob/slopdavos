@@ -15,7 +15,7 @@ const osmRing = (id) => {
   return r;
 };
 // (the round's buildings built here, yc-a … yc-zu: the Alp Nova's huts and stable, which OpenStreetMap draws twice, once each)
-const IDS = ['w422901543', 'w221135862', 'w1531327361', 'w326840542', 'w326840543', 'w314232845', 'w314231657', 'w314231654',
+const IDS = ['w221135862', 'w1531327361', 'w326840542', 'w326840543', 'w314232845', 'w314231657', 'w314231654',
   'w314231656', 'w314231658', 'w314231653', 'w1531635209', 'w314231650', 'w314231649', 'w314231644', 'w314230239', 'w314230238',
   'w314230237', 'w314230235', 'w328682501', 'w328504826', 'w328504810', 'w328504820', 'w328504807', 'w328504805', 'w328504808',
   'w328504799', 'w328504806', 'w328504824', 'w328504800', 'w328504822', 'w328504797', 'w328504823', 'w328504803', 'w328504794',
@@ -39,7 +39,7 @@ const ALSO_LISTED = ['w1531327360', 'w1531327364'];
 // lowest volume of the alp on the Sältenüebweg, in no list, which their batches hold)
 const ALSO = [...ALSO_LISTED, 'w326840541', 'w1531327363', 'w1531635210', 'w1530560905'];
 // (the round's forty-seven, yc-a … yc-zu)
-const BRIEF = 47;
+const BRIEF = 46;
 // (the streamed batches round the houses without an OpenStreetMap building of their own that the houses take: the slabs at
 // the ground by the stable at Wytiweg 7.1 and the stable and dairy at Inneralpstrasse 15a)
 const LEFTOVERS = [[492.8, 5050.1], [494.6, 5045.3], [-3111.2, 11391.7]];
@@ -81,7 +81,7 @@ const box = (h) => {
   return [Math.min(...xs) - 40, Math.max(...xs) + 40, Math.min(...zs) - 40, Math.max(...zs) + 40];
 };
 
-test('the quarter: its thirty-nine buildings, each excluding its surveyed batches, none excluded twice, the lifts\' stations left', async () => {
+test('the quarter: its thirty-eight buildings, each excluding its surveyed batches, none excluded twice, the lifts\' stations left', async () => {
   assert.deepEqual(HOUSES.filter((h) => h.id).map((h) => h.id).sort(), [...IDS].sort());
   assert.equal(HOUSES.filter((h) => !h.id).length, 0);
   assert.deepEqual(BURIED.map((b) => b.id).sort(), [...BURIED_IDS].sort());

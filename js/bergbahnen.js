@@ -471,9 +471,13 @@ export const LIFT_PORTALS = {
   'Juonli II|valley': { d: 5.59, left: 10.75, right: 1.25, top: 11, foot0: -2.75, footL: -2.75, footR: -2.75, osm: 6.75 },
   'Nüllisch I|valley': { d: 7, left: 4, right: 11.75, top: 12.75, foot0: -3, footL: -3, footR: -3, osm: 7.25 },
   'Nüllisch II|valley': { d: 7.05, left: 12.25, right: 3.5, top: 12.75, foot0: -3.25, footL: -3.25, footR: -3.25, osm: 6.75 },
-  'Juonlimeder|valley': { d: 4.54, left: 3.75, right: 2, top: 9.75, foot0: -1, footL: -1, footR: -1, osm: 5 },
+  'Juonlimeder Trainer|valley': { d: 4.54, left: 3.75, right: 2, top: 9.75, foot0: -1, footL: -1, footR: -1, osm: 5 },
   'Bünda|valley': { d: 0.2, left: 9, right: 0.5, top: 8, foot0: -0.5, footL: -0.5, footR: -0.5, osm: 2 },
-  'Strelaberg-Strelapass|valley': { d: 6.37, left: 3.5, right: 2.5, top: 11.5, foot0: -0.75, footL: -0.75, footR: -0.75, osm: 6.5 }
+  'Strelaberg-Strelapass|valley': { d: 6.37, left: 3.5, right: 2.5, top: 11.5, foot0: -0.75, footL: -0.75, footR: -0.75, osm: 6.5 },
+  'Schiferbahn 2|valley': { d: 24.71, left: 2.75, right: 5.75, top: 10, foot0: -3.25, footL: -3.25, footR: -3.25, osm: 27.75 },
+  'Parsennhüttenbahn|valley': { d: 1.05, left: 4.5, right: 4, top: 11.5, foot0: -6.25, footL: -6.25, footR: -6.25, osm: 9.5 },
+  'Seetäli|top': { d: 2.4, left: 4.75, right: 1, top: 5.25, foot0: -4.5, footL: -4.5, footR: -4.5, osm: 3.25 },
+  'Kreuzweg|top': { d: 2.96, left: 1.5, right: 5.5, top: 7.25, foot0: -4, footL: -4, footR: -4, osm: 3.5 }
 };
 // </lift-portals>
 const LIFT_TYPE = { 't-bar': 'tbar', drag_lift: 'tbar', platter: 'tbar', gondola: 'aerial', mixed_lift: 'aerial', cable_car: 'aerial' };

@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { FRAME, lv95ToWorld } from '../js/davos-frame.js';
+import { FRAME, lv95ToWorld, nearMap } from '../js/davos-frame.js';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(DIR, '..', 'js', 'names-data.js');
@@ -70,6 +70,7 @@ const names = [];
 for (const r of all) {
   const [kind, rank] = OBJEKTART[r.art];
   const { x, z } = lv95ToWorld(r.E, r.N);
+  if (!nearMap(x, z, kind === 'peak' ? 1500 : 0)) continue; // (the summits round the map too)
   const k = KINDS.indexOf(kind);
   if (names.some((n) => n[4] === k && (Math.hypot(n[1] - x, n[2] - z) < 5 || (n[0] === r.name && Math.hypot(n[1] - x, n[2] - z) < 400)))) continue;
   names.push([r.name, Math.round(x), Math.round(z), Math.round(r.H || r.Z || 0), k, rank]);

@@ -1601,38 +1601,6 @@ export const HOUSES = [
     chimneys: [[5456.54, -1733.8, 589.8]]
   },
   {
-    // The Hirtenhütte, the herdsmen's hut of 1996–2000 at Mönchalpweg 6 on the Mönchalp (Klosters; one storey in the Swiss
-    // building register; ridge 241.9; batch 0 of 11/1779/1046, 73 m²). No photograph shows it (Mapillary has no views
-    // here; no web search could be made this round): larch boards over a rubble ground floor and a row of small windows
-    // are guessed.
-    id: 'w328277979', name: 'the Hirtenhütte on the Mönchalp',
-    exclude: [{ x: 5088.7, z: -4185.1, r: 3 }],
-    floor: 235.72, storey: 3.3, base: 234.67, colour: C.stone, shutters: SHUTTERS.none, bay: 1, plinth: 0.35,
-    timber: { from: 239.02, colour: C.larch },
-    winUpTo: 239.02,
-    parts: [
-      { ring: [[5088.56, -4179.01], [5094.69, -4186.18], [5088.82, -4191.2], [5082.68, -4184.03]], roof: 0 }
-    ],
-    roofs: [{
-      skin: 'slate',
-      tris: [
-        [5092.23, 241.89, -4188.94, 5091.91, 241.89, -4188.56, 5095.4, 239.8, -4186.23],
-        [5091.91, 241.89, -4188.56, 5085.77, 241.89, -4181.39, 5095.4, 239.8, -4186.23],
-        [5095.4, 239.8, -4186.23, 5085.77, 241.89, -4181.39, 5088.61, 239.8, -4178.3],
-        [5088.61, 239.8, -4178.3, 5085.77, 241.89, -4181.39, 5085.45, 241.89, -4181.01],
-        [5085.45, 241.89, -4181.01, 5085.77, 241.89, -4181.39, 5081.98, 239.75, -4183.98],
-        [5085.77, 241.89, -4181.39, 5091.91, 241.89, -4188.56, 5081.98, 239.75, -4183.98],
-        [5081.98, 239.75, -4183.98, 5091.91, 241.89, -4188.56, 5088.76, 239.75, -4191.91],
-        [5091.91, 241.89, -4188.56, 5092.23, 241.89, -4188.94, 5088.76, 239.75, -4191.91]
-      ]
-    }],
-    outline: [[5088.56, -4179.01], [5094.69, -4186.18], [5088.82, -4191.2], [5082.68, -4184.03]],
-    doors: [
-      { on: [[5088.82, -4191.2], [5082.68, -4184.03]], s: 4.72, w: 1.1, colour: [0.22, 0.11, 0.05] }
-    ],
-    chimneys: [[5089.17, -4186.75, 242.79]]
-  },
-  {
     // An alp hut of 1919–45 at Mönchalpweg 8 on the Mönchalp (Klosters; one storey in the Swiss building register; ridge
     // 440.8; batch 0 of 11/1785/1037, 45 m²). No photograph shows it (Mapillary has no views here; no web search could be
     // made this round): grey weathered logs over a rubble foot and a row of small windows are guessed after the alp huts
@@ -1707,74 +1675,6 @@ export const HOUSES = [
     outline: [[6940.79, -1733.56], [6945.12, -1730.5], [6949.81, -1737.12], [6945.47, -1740.19], [6943.16, -1736.92], [6938.5, -1740.22], [6936.29, -1737.09], [6940.95, -1733.79]],
     doors: [
       { on: [[6938.5, -1740.22], [6936.29, -1737.09]], s: 1.92, w: 2.6, colour: [0.2, 0.11, 0.055], garage: true }
-    ]
-  },
-  {
-    // An alp hut of before 1919 at Vereina 7 in the Vereina valley (Klosters; one storey in the Swiss building register;
-    // ridge 287.5; batch 0 of 11/1812/1041, 43 m²). No photograph shows it (Mapillary has no views here; no web search
-    // could be made this round): grey weathered logs over a rubble ground floor and a row of small windows are guessed
-    // after the alp huts and stables round Davos (grey weathered logs and boards on rubble feet, small windows, roofs of
-    // grey slabs).
-    id: 'w328303247', name: 'the hut at Vereina 7',
-    exclude: [{ x: 10699.5, z: -3825.4, r: 3 }],
-    floor: 280.38, storey: 2.68, base: 279.33, colour: C.stone, shutters: SHUTTERS.none, bay: 1, plinth: 0.35,
-    timber: { from: 283.06, colour: C.greyLogs },
-    winUpTo: 283.06,
-    parts: [
-      { ring: [[10697.89, -3820.82], [10704.28, -3825.63], [10701.05, -3829.92], [10694.66, -3825.12]], roof: 0 }
-    ],
-    roofs: [{
-      skin: 'slate',
-      tris: [
-        [10702.99, 287.46, -3828.18, 10702.59, 287.46, -3827.88, 10704.98, 286, -3825.53],
-        [10704.98, 286, -3825.53, 10702.59, 287.46, -3827.88, 10697.79, 286, -3820.12],
-        [10702.59, 287.46, -3827.88, 10696.2, 287.46, -3823.07, 10697.79, 286, -3820.12],
-        [10697.79, 286, -3820.12, 10696.2, 287.46, -3823.07, 10695.8, 287.46, -3822.77],
-        [10695.8, 287.46, -3822.77, 10696.2, 287.46, -3823.07, 10693.96, 285.85, -3825.21],
-        [10693.96, 285.85, -3825.21, 10696.2, 287.46, -3823.07, 10701.15, 285.85, -3830.62],
-        [10696.2, 287.46, -3823.07, 10702.59, 287.46, -3827.88, 10701.15, 285.85, -3830.62],
-        [10702.59, 287.46, -3827.88, 10702.99, 287.46, -3828.18, 10701.15, 285.85, -3830.62]
-      ]
-    }],
-    outline: [[10697.89, -3820.82], [10704.28, -3825.63], [10701.05, -3829.92], [10694.66, -3825.12]],
-    doors: [
-      { on: [[10697.89, -3820.82], [10704.28, -3825.63]], s: 4, w: 1.1, colour: [0.22, 0.11, 0.05] }
-    ],
-    chimneys: [[10699.93, -3827.01, 288.36]]
-  },
-  {
-    // The stable of the Alp Vereina at Jöriseenweg 2 (1919–45, one storey in the Swiss building register; ridge 421.1;
-    // batch 0 of 11/1816/1020, 105 m²). No photograph shows it (Mapillary has no views here; no web search could be made
-    // this round): grey weathered boards over a rubble foot, a row of small windows and stable doors are guessed after the
-    // alp huts and stables round Davos (grey weathered logs and boards on rubble feet, small windows, roofs of grey
-    // slabs).
-    id: 'w328300525', name: 'the Alp Vereina',
-    exclude: [{ x: 11474.9, z: -1527.9, r: 3 }],
-    floor: 413.22, storey: 3.3, base: 412.17, colour: C.stone, shutters: SHUTTERS.none, bay: 1.6, plinth: 0.35,
-    timber: { from: 416.52, colour: C.greyLogs },
-    winUpTo: 416.52,
-    parts: [
-      { ring: [[11480.92, -1530.33], [11477.02, -1531.95], [11477.84, -1534.01], [11473.73, -1535.65], [11468.8, -1523.34], [11476.84, -1520.12]], roof: 0 }
-    ],
-    roofs: [{
-      skin: 'slate',
-      tris: [
-        [11480.38, 421.12, -1526.95, 11479.68, 421.12, -1527.22, 11477.26, 417.46, -1519.15],
-        [11479.68, 421.12, -1527.22, 11471.64, 421.12, -1530.44, 11477.26, 417.46, -1519.15],
-        [11477.26, 417.46, -1519.15, 11471.64, 421.12, -1530.44, 11467.82, 417.46, -1522.92],
-        [11467.82, 417.46, -1522.92, 11471.64, 421.12, -1530.44, 11470.95, 421.12, -1530.72],
-        [11470.95, 421.12, -1530.72, 11471.64, 421.12, -1530.44, 11473.31, 417.78, -1536.63],
-        [11478.82, 417.78, -1534.42, 11473.31, 417.78, -1536.63, 11477.99, 418.95, -1532.36],
-        [11473.31, 417.78, -1536.63, 11471.64, 421.12, -1530.44, 11477.99, 418.95, -1532.36],
-        [11471.64, 421.12, -1530.44, 11479.68, 421.12, -1527.22, 11477.99, 418.95, -1532.36],
-        [11477.99, 418.95, -1532.36, 11479.68, 421.12, -1527.22, 11481.89, 418.97, -1530.74],
-        [11479.68, 421.12, -1527.22, 11480.38, 421.12, -1526.95, 11481.89, 418.97, -1530.74]
-      ]
-    }],
-    outline: [[11480.92, -1530.33], [11477.02, -1531.95], [11477.84, -1534.01], [11473.73, -1535.65], [11468.8, -1523.34], [11476.84, -1520.12]],
-    doors: [
-      { on: [[11476.84, -1520.12], [11480.92, -1530.33]], s: 5.5, w: 3, colour: [0.16, 0.085, 0.045], garage: true, barn: true },
-      { on: [[11473.73, -1535.65], [11468.8, -1523.34]], s: 6.63, w: 3, colour: [0.16, 0.085, 0.045], garage: true, barn: true }
     ]
   }
 ];

@@ -3,10 +3,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
+import { wellInMap } from '../js/davos-frame.js';
 import { TERRAIN, deckHeight, groundHeight } from '../js/terrain.js';
 import { buildTrackBed } from '../js/trams.js';
 
-const inside = (x, z, by = 16) => x > TERRAIN.minX + by && z > TERRAIN.minZ + by && x < TERRAIN.maxX - by && z < TERRAIN.maxZ - by;
+const inside = (x, z, by = 16) => wellInMap(x, z, by);
 
 test('the ground under the tracks lies level across', () => {
   let metres = 0, aslant = 0;

@@ -8,7 +8,7 @@ import { crossingFrame, crossingTracks } from '../js/level-crossings.js';
 test('the level crossings lie on the RhB line, with a road direction across it', () => {
   const list = LEVEL_CROSSINGS.crossings;
   assert.ok(list.length >= 10, `${list.length} crossings`);
-  const line = buildLine(DAVOS_DATA.railways, DAVOS_DATA.stations, DAVOS_DATA.meta.bounds);
+  const line = buildLine(DAVOS_DATA.railways, DAVOS_DATA.stations);
   for (const c of list) {
     const p = routePoint(line.south, c.south, {});
     assert.ok(Math.hypot(p.x - c.x, p.z - c.z) < 1, `${c.id} on the southbound route`);

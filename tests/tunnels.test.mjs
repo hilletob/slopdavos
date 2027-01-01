@@ -12,7 +12,7 @@ test('the tunnels stay a few draw calls and a modest number of triangles', () =>
   // piece per terrain chunk; the Seehorn gallery's concrete and its meadow; and the meadow over the cut-and-cover boxes of the short road tunnels, likewise per chunk)
   assert.ok(group.children.length <= 19, `${group.children.length} meshes`);
   const total = group.children.reduce((sum, m) => sum + triangles(m), 0);
-  assert.ok(total < 33000, `${total} triangles`);
+  assert.ok(total < 39000, `${total} triangles`);
 });
 
 test('the bore is lit without a single real light', () => {

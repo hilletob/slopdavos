@@ -10,8 +10,7 @@ export { HOUSES, BURIED } from './stafelalp-data.js';
 export { VIEWS } from './stafelalp-data.js';
 
 // The alp buildings and the hamlets' houses round the Stafelalp above Frauenkirch and Clavadel rebuilt by hand
-// (js/stafelalp-data.js), grouped by hamlet: the shepherd's hut, the huts and stables of Chüpfen in Sapün (the Langwies side
-// of the Strela) with the two small sheds between them that no map has; the barns and the pumping station of Stadel on the
+// (js/stafelalp-data.js), grouped by hamlet: the barns and the pumping station of Stadel on the
 // Sertigerstrasse; the farmhouse, the houses and the barns of Teufi; the chalets, the house and the stable of Eggali and the
 // farmhouse of Wyti; the old and the new farm of Boden and its shed; the barns and the alp huts up the Stadleralpaweg with the
 // hunting hut at Gämpemeder; the hall, the stable and the alp huts of the Eggameder; the Restaurant Güggel below the

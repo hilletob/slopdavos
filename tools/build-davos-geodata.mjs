@@ -14,13 +14,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FRAME, WORLD_BOUNDS, lonLatToWorld, lv95ToWorld, worldToLonLat } from '../js/davos-frame.js';
-import { parseTerrain, gridHeight } from '../js/terrain-grid.js';
+import { gridHeight } from '../js/terrain-grid.js';
+import { gameGround } from './terrain-file.mjs';
 import { findUnderpasses, openCorner } from './underpass.mjs';
 import { passagesInMap } from './ways-under-bridges.mjs';
 import { isDrivableTunnel } from '../js/tunnel-profile.js';
 import { STREET_WIDTH, STREET_LANES } from './road-widths.mjs';
 import { tlmRoadWidths } from './tlm-road-widths.mjs';
-import { toWorld, flat, geomPts, inFrame, ringArea, bbox, bboxInFrame, rdp, cleanRing, polygons, clipToFrame } from './osm-geometry.mjs';
+import { toWorld, flat, geomPts, inFrame, ringArea, bbox, lineInFrame, rdp, cleanRing, polygons, clipToFrame } from './osm-geometry.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const OUT = process.argv[2] || path.join(DIR, '..', 'js', 'davos-geodata.js');
@@ -43,8 +44,7 @@ for (const e of osm.elements) {
   if (at) { e.nodes.splice(at, 0, ...bends.pts.map((_, i) => -(e.id * 10 + i))); e.geometry.splice(at, 0, ...bends.pts.map((q) => worldToLonLat(...q))); }
 }
 const log = (...a) => console.log('[davos-geodata]', ...a);
-const terrainFile = fs.readFileSync(path.join(DIR, '..', 'data', 'davos-terrain.bin'));
-const TERRAIN = parseTerrain(terrainFile.buffer.slice(terrainFile.byteOffset, terrainFile.byteOffset + terrainFile.byteLength));
+const TERRAIN = gameGround();
 const r2 = (v) => Math.round(v * 100) / 100;
 
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -59,7 +59,7 @@ for (const e of osm.elements) {
   if (t.location === 'underground' || (num(t.layer) ?? 0) < 0) continue;
   for (const [i, p] of polygons(e).entries()) {
     const ring = cleanRing(p.ring);
-    if (ring.length < 3 || Math.abs(ringArea(ring)) < 6 || !bboxInFrame(bbox(ring))) continue;
+    if (ring.length < 3 || Math.abs(ringArea(ring)) < 6 || !lineInFrame(ring)) continue;
     const levels = num(t['building:levels']);
     let h = num(t.height), src = 'height';
     if (h == null && levels != null) { h = levels * 3.2 + (t['roof:shape'] && t['roof:shape'] !== 'flat' ? 3 : 1); src = 'building:levels'; }
@@ -383,7 +383,7 @@ for (const e of osm.elements) {
   }
   if (e.type !== 'way' || !e.geometry || LEFT_OUT.has(e.id)) continue;
   const pts = geomPts(e.geometry);
-  if (!bboxInFrame(bbox(pts), 50)) continue;
+  if (!lineInFrame(pts, 50)) continue;
   const culvert = sidewalkCulverts.has(e.id);
   const bridge = isBridgeTag(t) && !culvert;
   // Below ground counts as a tunnel: the engine has no underground, and the terrain tool fills the open cuts leading

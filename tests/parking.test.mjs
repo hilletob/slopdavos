@@ -1,17 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PARKING_DATA } from '../js/parking-data.js';
-import { WORLD_BOUNDS } from '../js/davos-frame.js';
+import { inMap } from '../js/davos-frame.js';
 import { lotPaint, lotRowsOf, rowBays } from '../js/ground-markings-area.js';
 
 test('the car parks of Davos: surface lots and street-side parking with closed rings in the map', () => {
   assert.ok(PARKING_DATA.length > 50, `${PARKING_DATA.length} lots`);
   assert.ok(PARKING_DATA.some((l) => l.kind === 'surface') && PARKING_DATA.some((l) => l.kind === 'street'));
-  const [minX, minZ, maxX, maxZ] = WORLD_BOUNDS;
   for (const lot of PARKING_DATA) {
     assert.ok(lot.ring.length >= 8 && lot.ring.length % 2 === 0, lot.id);
     const xs = lot.ring.filter((_, i) => i % 2 === 0), zs = lot.ring.filter((_, i) => i % 2 === 1);
-    assert.ok(Math.max(...xs) >= minX && Math.min(...xs) <= maxX && Math.max(...zs) >= minZ && Math.min(...zs) <= maxZ, `${lot.id} in the map`);
+    assert.ok(xs.some((x, i) => inMap(x, zs[i])), `${lot.id} in the map`);
   }
 });
 

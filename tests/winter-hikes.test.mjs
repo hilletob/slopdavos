@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { WINTER_HIKES } from '../js/winter-hikes-data.js';
-import { WORLD_BOUNDS } from '../js/davos-frame.js';
+import { inMap } from '../js/davos-frame.js';
 
-const [minX, minZ, maxX, maxZ] = WORLD_BOUNDS;
-const inMap = (x, z) => x >= minX && x <= maxX && z >= minZ && z <= maxZ;
 
 test('the signposted winter hiking trails of Davos (ASTRA ch.astra.winterwanderwege), inside the map', () => {
   const { trails, source } = WINTER_HIKES;

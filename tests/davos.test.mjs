@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 import { register } from 'node:module';
 import { wgs84ToLv95, lv95ToWgs84 } from '../js/swiss-projection.js';
-import { FRAME, WORLD_BOUNDS, lv95ToWorld } from '../js/davos-frame.js';
+import { FRAME, WORLD_BOUNDS, inMap, lv95ToWorld } from '../js/davos-frame.js';
 import { parseTerrain, gridHeight } from '../js/terrain-grid.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 
@@ -57,7 +57,7 @@ test('every bridge has a deck height per point, never below the terrain it spans
     if (!r.bridge) continue;
     assert.equal(r.ys?.length, r.pts.length / 2, `${r.id} ${r.name}`);
     // (points are rounded to 0.1 m, so the terrain is sampled a few centimetres off on slopes)
-    r.ys.forEach((y, i) => assert.ok(y >= gridHeight(TERRAIN, r.pts[i * 2], r.pts[i * 2 + 1]) - 0.1, `${r.id} ${r.name} point ${i}`));
+    r.ys.forEach((y, i) => assert.ok(!inMap(r.pts[i * 2], r.pts[i * 2 + 1]) || y >= gridHeight(TERRAIN, r.pts[i * 2], r.pts[i * 2 + 1]) - 0.1, `${r.id} ${r.name} point ${i}`));
   }
 });
 
@@ -171,12 +171,12 @@ test('the swissBUILDINGS3D tiles are stored in the repository, complete', () => 
   }
 });
 
-test('the RhB line runs Wolfgang – Dorf – Platz – Monstein – Wiesen, with passing loops', async () => {
+test('the RhB line runs Wolfgang – Dorf – Platz – Monstein – Wiesen – Filisur, with passing loops', async () => {
   const { buildLine, routePoint } = await import('../js/rhb-route.js');
-  const line = buildLine(DAVOS_DATA.railways, DAVOS_DATA.stations, DAVOS_DATA.meta.bounds);
+  const line = buildLine(DAVOS_DATA.railways, DAVOS_DATA.stations);
   assert.ok(line, 'a route between the two ends of the line');
   assert.ok(line.south.len > 20000 && Math.abs(line.south.len - line.north.len) < 50, `${line.south.len.toFixed(0)} m`);
-  assert.deepEqual(line.stations.map((s) => s.name), ['Davos Wolfgang', 'Davos Dorf', 'Davos Kongress/Eisstadion', 'Davos Platz', 'Davos Frauenkirch', 'Davos Glaris', 'Davos Monstein', 'Davos Wiesen']);
+  assert.deepEqual(line.stations.map((s) => s.name), ['Davos Wolfgang', 'Davos Dorf', 'Davos Kongress/Eisstadion', 'Davos Platz', 'Davos Frauenkirch', 'Davos Glaris', 'Davos Monstein', 'Davos Wiesen', 'Filisur']);
   assert.deepEqual(line.stations.filter((s) => s.loop).map((s) => s.name), ['Davos Wolfgang', 'Davos Dorf', 'Davos Platz', 'Davos Frauenkirch', 'Davos Glaris', 'Davos Monstein', 'Davos Wiesen']);
   // Northbound, the stations come in the reverse order; on the loops the two directions stand on parallel tracks
   for (let i = 1; i < line.stations.length; i++) assert.ok(line.stations[i].north < line.stations[i - 1].north);

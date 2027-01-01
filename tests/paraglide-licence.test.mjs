@@ -11,7 +11,7 @@ import {
 import { mergeProgress, cleanProgress, canonical } from '../js/account-merge.js';
 import { travelKind } from '../js/play-stats.js';
 import { MissionManager } from '../js/missions-manager.js';
-import { WORLD_BOUNDS } from '../js/davos-frame.js';
+import { wellInMap } from '../js/davos-frame.js';
 import { loadI18n } from './helpers/dom-stub.mjs';
 
 // The paragliding licence: the mission paraglider-rinerhorn is its exam, the progress keeps it (and the cloud save), and with
@@ -112,7 +112,7 @@ test('the free flight\'s thermals: the mission\'s and more over the valley, on s
   assert.ok(FREE_THERMALS.length >= THERMALS.length + 4);
   assert.equal(new Set(FREE_THERMALS.map((t) => t.id)).size, FREE_THERMALS.length);
   for (const th of FREE_THERMALS) {
-    assert.ok(th.x > WORLD_BOUNDS[0] + 1500 && th.x < WORLD_BOUNDS[2] - 1500 && th.z > WORLD_BOUNDS[1] + 1500 && th.z < WORLD_BOUNDS[3] - 1500, th.id);
+    assert.ok(wellInMap(th.x, th.z, 800), th.id);
     assert.ok(PG.cloudBase - groundHeight(th.x, th.z) > 450, `${th.id}: room to climb`);
     assert.ok(th.w >= 2.5 && th.w <= 5.5 && th.r >= 40 && th.r <= 80, th.id);
     if (!THERMALS.includes(th)) for (const o of FREE_THERMALS) if (o !== th) assert.ok(Math.hypot(o.x - th.x, o.z - th.z) > 1500, `${th.id} / ${o.id}`);

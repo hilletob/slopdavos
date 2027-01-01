@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { FRAME, lv95ToWorld } from '../js/davos-frame.js';
+import { FRAME, lv95ToWorld, inMap } from '../js/davos-frame.js';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(DIR, '..');
@@ -51,8 +51,9 @@ for (let l = 1; l < lines.length; l++) {
   const c = lines[l].split('\t');
   const E = Number(c[col.GKODE]), N = Number(c[col.GKODN]);
   if (!(E >= minE && E <= maxE && N >= minN && N <= maxN)) continue;
-  if (c[col.GSTAT] !== '1004') { other++; continue; }
   const { x, z } = lv95ToWorld(E, N);
+  if (!inMap(x, z)) continue;
+  if (c[col.GSTAT] !== '1004') { other++; continue; }
   const cls = Number(c[col.GKLAS]) || Number(c[col.GKAT]) || 0;
   // (+1000: a building of mixed use, GKAT 1030/1040 — homes over shops, restaurants, offices)
   const mixed = c[col.GKAT] === '1030' || c[col.GKAT] === '1040' ? 1000 : 0;

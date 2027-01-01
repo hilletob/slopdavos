@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FRAME, WORLD_BOUNDS, lonLatToWorld } from '../js/davos-frame.js';
+import { FRAME, WORLD_BOUNDS, inMap, nearMap, lonLatToWorld } from '../js/davos-frame.js';
 import { lv95ToWgs84 } from '../js/swiss-projection.js';
 import { decodeTile } from './mvt.mjs';
 
@@ -23,8 +23,7 @@ const IDENTIFY = 'https://api3.geo.admin.ch/rest/services/api/MapServer/identify
 const Z = 14, CONCURRENCY = 6;
 const log = (...a) => console.log('[tlm-trees]', ...a);
 fs.mkdirSync(CACHE, { recursive: true });
-const [minX, minZ, maxX, maxZ] = WORLD_BOUNDS;
-const inFrame = (x, z) => x >= minX && x <= maxX && z >= minZ && z <= maxZ;
+const inFrame = inMap;
 const r1 = (v) => Math.round(v * 10) / 10;
 
 async function fetchRetry(url, as = 'buffer') {
@@ -104,7 +103,7 @@ log(`swissTLM3D: ${tlmTrees.size} single trees, ${woods.length} wooded ring piec
 // identify returns at most 200 features a call: 500 m squares, paged with offset
 const bafu = new Map();
 const squares = [];
-for (let e = FRAME.lv95[0]; e < FRAME.lv95[2]; e += 500) for (let nn = FRAME.lv95[1]; nn < FRAME.lv95[3]; nn += 500) squares.push([e, nn, e + 500, nn + 500]);
+for (let e = FRAME.lv95[0]; e < FRAME.lv95[2]; e += 500) for (let nn = FRAME.lv95[1]; nn < FRAME.lv95[3]; nn += 500) if (nearMap(e + 250 - FRAME.E0, FRAME.N0 - nn - 250, 250)) squares.push([e, nn, e + 500, nn + 500]);
 await pool(squares, async (b) => {
   const file = path.join(CACHE, `gehoelze-${b[0]}-${b[1]}.json`);
   let features = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;

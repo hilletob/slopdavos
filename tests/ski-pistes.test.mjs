@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SKI_PISTES } from '../js/ski-pistes-data.js';
-import { WORLD_BOUNDS } from '../js/davos-frame.js';
+import { inMap, nearMap } from '../js/davos-frame.js';
 
-const [minX, minZ, maxX, maxZ] = WORLD_BOUNDS;
-const inMap = (x, z) => x >= minX && x <= maxX && z >= minZ && z <= maxZ;
 
 test('the downhill runs of Davos: Parsenn, Jakobshorn, Schatzalp and Rinerhorn, all difficulties, inside the map', () => {
   const { runs, areas, difficulties } = SKI_PISTES;
@@ -28,7 +26,7 @@ test('the downhill runs of Davos: Parsenn, Jakobshorn, Schatzalp and Rinerhorn, 
   assert.ok(km > 60 && km < 150, `${km} km`);
   for (const a of areas) {
     assert.ok(a.ring.length >= 6 && a.ring.length % 2 === 0, a.id);
-    for (let i = 0; i < a.ring.length; i += 2) assert.ok(inMap(a.ring[i], a.ring[i + 1]), `${a.id} inside the map`);
+    for (let i = 0; i < a.ring.length; i += 2) assert.ok(nearMap(a.ring[i], a.ring[i + 1], 1000), `${a.id} by the map`);
   }
   // Named runs as known: the Jakobshorn's Standard (8), the Parsenn's Weissfluhjoch - Parsennhütte (15)
   assert.ok(runs.some((r) => r.region === 'jakobshorn' && r.ref === '8' && r.d === 'easy'));

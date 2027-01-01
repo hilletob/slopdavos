@@ -13,20 +13,21 @@
 // (tools/roof-ground.py: mostly meadow, garden or trees inside the OSM footprint the building's centre stands in, else a
 // disc of GROUND_DISC m round it): buildings newer than the photo, or ones it misses. Their roofs keep the procedural
 // roof colour instead of a lawn (js/swissbuildings3d.js).
-// usage: node tools/build-roof-atlases.mjs [--hires] [--ground]   (needs python3 with PIL)
+// usage: node tools/build-roof-atlases.mjs [--hires] [--ground] [--missing]   (needs python3 with PIL)
+// --missing: only the tiles the index does not have yet (the map grew); those off it are dropped, the others stay as they are
 // --hires: 0.1 m crops into data/hires/roofs/ (not committed; the browser prefers them when present, js/swissbuildings3d.js)
 // --ground: only (re)computes `ground` from the cached images into the existing index.json (no download, no atlases)
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { WORLD_BOUNDS, worldToLv95, lonLatToWorld } from '../js/davos-frame.js';
+import { WORLD_BOUNDS, inMap, worldToLv95, lonLatToWorld } from '../js/davos-frame.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(DIR, '..');
 const BUILDINGS = path.join(ROOT, 'data', 'swissbuildings3d');
-const HIRES = process.argv.includes('--hires'), GROUND_ONLY = process.argv.includes('--ground');
+const HIRES = process.argv.includes('--hires'), GROUND_ONLY = process.argv.includes('--ground'), MISSING = process.argv.includes('--missing');
 const OUT = path.join(ROOT, 'data', ...(HIRES ? ['hires', 'roofs'] : ['roofs']));
 const CACHE = path.join(DIR, 'data', 'cache', 'roofs');
 const WMS = 'https://wms.geo.admin.ch/';
@@ -76,6 +77,8 @@ const [minX, minZ, maxX, maxZ] = WORLD_BOUNDS;
 const overlap = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 
 const index = JSON.parse(fs.readFileSync(path.join(BUILDINGS, 'index.json'), 'utf8'));
+const had = MISSING ? JSON.parse(fs.readFileSync(path.join(OUT, 'index.json'), 'utf8')) : null;
+if (had) { const u = new Set(index.tiles.map((t) => t.u)); for (const part of [had.tiles, had.ground]) for (const k of Object.keys(part)) if (!u.has(k)) delete part[k]; index.tiles = index.tiles.filter((t) => !had.tiles[t.u]); }
 const jobs = [], patches = []; // patches: { u, b, x, z, ring } (world), for the ground test
 let buildings = 0, skipped = 0;
 for (const t of index.tiles) {
@@ -86,6 +89,7 @@ for (const t of index.tiles) {
   for (let i = 0; i < lat.length; i++) {
     if (!Number.isFinite(lat[i]) || !Number.isFinite(lon[i])) continue;
     const { x, z } = lonLatToWorld(lon[i], lat[i]);
+    if (!inMap(x, z)) continue;
     const hit = footprintBox(x, z);
     const [x0, z0, x1, z1] = hit ? hit.box : [x - DEFAULT / 2, z - DEFAULT / 2, x + DEFAULT / 2, z + DEFAULT / 2];
     const disc = [];
@@ -198,6 +202,7 @@ log(`${requests.length} WMS images`);
 // --- Shelf packing into pages ---------------------------------------------------------------------------------------------------
 const staging = `${OUT}.staging`;
 fs.rmSync(staging, { recursive: true, force: true });
+if (had) { fs.mkdirSync(staging, { recursive: true }); for (const list of Object.values(had.tiles)) for (const a of list) fs.copyFileSync(path.join(OUT, a.f), path.join(staging, a.f)); }
 fs.mkdirSync(staging, { recursive: true });
 const tiles = {}, composeJobs = [];
 let pages = 0, shrunk = 0;
@@ -246,7 +251,7 @@ for (let i = 0; i < composeJobs.length; i += 100) {
   log(`composed ${Math.min(i + 100, composeJobs.length)}/${composeJobs.length} pages`);
 }
 fs.writeFileSync(path.join(staging, 'index.json'), JSON.stringify({
-  source: 'swisstopo SWISSIMAGE (WMS), roof crops', res: RES, fetched: new Date().toISOString().slice(0, 10), tiles, ground: groundTest()
+  source: 'swisstopo SWISSIMAGE (WMS), roof crops', res: RES, fetched: new Date().toISOString().slice(0, 10), tiles: { ...had?.tiles, ...tiles }, ground: { ...had?.ground, ...groundTest() }
 }));
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.renameSync(staging, OUT);

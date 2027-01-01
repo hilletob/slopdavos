@@ -16,7 +16,9 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { fromArrayBuffer } from 'geotiff';
-import { FRAME, WORLD_BOUNDS, worldToLv95, lonLatToWorld } from '../js/davos-frame.js';
+import { FRAME, WORLD_BOUNDS, worldToLv95, lonLatToWorld, inMap } from '../js/davos-frame.js';
+import { parseTerrain, gridHeight } from '../js/terrain-grid.js';
+import { readTerrain, terrainBytes, keepFields } from './terrain-file.mjs';
 import { polygons, bbox as ringBox } from './osm-geometry.mjs';
 import { lv95ToWgs84 } from '../js/swiss-projection.js';
 import { buildLine, routePoint } from '../js/rhb-route.js';
@@ -92,12 +94,20 @@ function sample2m(e, n) {
   return v === t.nodata || v < -1000 ? NaN : v;
 }
 // Bilinear between the four nearest 2 m pixel centres
-function heightAt(e, n) {
+function modelAt(e, n) {
   const fe = e - 1, fn = n - 1;
   const e0 = Math.floor(fe / 2) * 2 + 1, n0 = Math.floor(fn / 2) * 2 + 1;
   const te = (e - e0) / 2, tn = (n - n0) / 2;
   const h00 = sample2m(e0, n0), h10 = sample2m(e0 + 2, n0), h01 = sample2m(e0, n0 + 2), h11 = sample2m(e0 + 2, n0 + 2);
   return (h00 * (1 - te) + h10 * te) * (1 - tn) + (h01 * (1 - te) + h11 * te) * tn;
+}
+
+// (past the tiles, off the mapped fields of js/davos-frame.js: the relief round the map, tools/build-davos-surroundings.mjs, which
+// is run first; it only carries the ways that leave the map on)
+const AROUND = (() => { const b = fs.readFileSync(path.join(DIR, '..', 'data', 'davos-surroundings.bin')), n = 24 + b.readUInt16LE(4) * b.readUInt16LE(6) * 2; return parseTerrain(b.buffer.slice(b.byteOffset, b.byteOffset + n)); })();
+function heightAt(e, n) {
+  const h = modelAt(e, n);
+  return Number.isFinite(h) ? h : FRAME.H0 + gridHeight(AROUND, e - FRAME.E0, FRAME.N0 - n);
 }
 
 // --- Resample onto the world grid ----------------------------------------------------------------------------------------
@@ -109,8 +119,8 @@ let lo = Infinity, hi = -Infinity, missing = 0;
 for (let j = 0; j < rows; j++) {
   for (let i = 0; i < cols; i++) {
     const { E, N } = worldToLv95(minX + i * cell, minZ + j * cell);
-    let h = heightAt(E, N);
-    if (!Number.isFinite(h)) { missing++; h = FRAME.H0; }
+    const h = heightAt(E, N);
+    if (inMap(minX + i * cell, minZ + j * cell) && !Number.isFinite(modelAt(E, N))) missing++;
     lo = Math.min(lo, h); hi = Math.max(hi, h);
     H[j * cols + i] = h;
   }
@@ -434,7 +444,7 @@ const TRACK_SEGS = new Map(); // (the tracks laid on the ground, per 8 m cell of
   });
   const groundAt = (x, z) => { const { E, N } = worldToLv95(x, z); return heightAt(E, N); };
   // The line's profile
-  const line = buildLine(railways, stations, WORLD_BOUNDS);
+  const line = buildLine(railways, stations);
   const lineSamples = [];
   if (line) for (let s = 0; s <= line.south.len; s += STEP) {
     const p = routePoint(line.south, s);
@@ -910,6 +920,8 @@ if (process.env.TERRAIN_TRACKS !== '0') execFileSync(process.execPath, [path.joi
 if (process.env.TERRAIN_PARTED !== '0') execFileSync(process.execPath, [path.join(DIR, 'part-streets.mjs'), OUT, OUT], { stdio: 'inherit' });
 // (and the ways under the bridges at Islen clear of the railway's bank, tools/ways-under-bridges.mjs)
 if (process.env.TERRAIN_PASSAGES !== '0') execFileSync(process.execPath, [path.join(DIR, 'ways-under-bridges.mjs'), OUT, OUT], { stdio: 'inherit' });
+// (and of all that the mapped fields only)
+if (process.env.TERRAIN_WHOLE !== '1') { const { raw, grid } = readTerrain(OUT), channels = keepFields(grid, grid.channels?.list); fs.writeFileSync(OUT, terrainBytes(raw, grid, channels)); }
 log(`wrote ${OUT}: ${cols}x${rows} @ ${cell} m, ${(fs.statSync(OUT).size / 1048576).toFixed(2)} MB, ` +
   `heights ${lo.toFixed(1)}..${hi.toFixed(1)} m a.s.l., ${missing} missing`);
 

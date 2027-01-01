@@ -5,11 +5,11 @@
 // Writes data/swissbuildings3d/index.json ({ release, base, tiles: [{ u, x, z }] }, tile centres in world coordinates
 // so that the browser loads the nearest first) and data/swissbuildings3d/tiles/<z>/<x>/<y>.b3dm. Every tile is
 // checked (b3dm header and length) before the previous copy is replaced; nothing changes if any download fails.
-// usage: node tools/update-swissbuildings3d.mjs
+// usage: node tools/update-swissbuildings3d.mjs [--release=20260520]
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FRAME, lonLatToWorld } from '../js/davos-frame.js';
+import { FRAME, lonLatToWorld, WORLD_BOUNDS, inMap } from '../js/davos-frame.js';
 import { lv95ToWgs84 } from '../js/swiss-projection.js';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -23,7 +23,14 @@ const [minE, minN, maxE, maxN] = FRAME.lv95;
 const corners = [[minE, minN], [maxE, minN], [minE, maxN], [maxE, maxN]].map(([e, n]) => lv95ToWgs84(e, n));
 const W = Math.min(...corners.map((c) => c.lon)), E = Math.max(...corners.map((c) => c.lon));
 const S = Math.min(...corners.map((c) => c.lat)), N = Math.max(...corners.map((c) => c.lat));
-const overlaps = (r) => deg(r[2]) >= W && deg(r[0]) <= E && deg(r[3]) >= S && deg(r[1]) <= N;
+const inRect = (r) => deg(r[2]) >= W && deg(r[0]) <= E && deg(r[3]) >= S && deg(r[1]) <= N;
+// (a tile of the map: a point of it, every 100 m, lies in a field)
+const overlaps = (r) => {
+  if (!inRect(r)) return false;
+  const a = lonLatToWorld(deg(r[0]), deg(r[3])), b = lonLatToWorld(deg(r[2]), deg(r[1])), x0 = Math.max(a.x, WORLD_BOUNDS[0]), x1 = Math.min(b.x, WORLD_BOUNDS[2]), z0 = Math.max(a.z, WORLD_BOUNDS[1]), z1 = Math.min(b.z, WORLD_BOUNDS[3]);
+  for (let x = x0; ; x = Math.min(x + 100, x1)) { for (let z = z0; ; z = Math.min(z + 100, z1)) { if (inMap(x, z)) return true; if (z >= z1) break; } if (x >= x1) break; }
+  return false;
+};
 
 async function fetchRetry(url) {
   for (let attempt = 1; ; attempt++) {
@@ -41,7 +48,9 @@ const releases = [];
   if (node.content?.uri) releases.push(node.content.uri);
   for (const c of node.children || []) collect(c);
 })((await getJson(ROOT)).root);
-const release = releases.sort().at(-1);
+// (--release=<name>: that one instead of the newest, as when only the map has grown: every house set by hand knows its tiles'
+// numbers. The root lists the newest only, the older ones stay where they are)
+const wanted = process.argv.find((a) => a.startsWith('--release='))?.slice(10), release = wanted ? `${wanted}/tileset.json` : releases.sort().at(-1);
 const base = new URL(release, ROOT).href;
 const releaseDir = new URL('.', base).href;
 const releaseName = release.split('/')[0];
@@ -69,11 +78,11 @@ log(`${tiles.length} tiles overlap the city`);
 // Download into a staging directory, check every tile, then swap it in
 const staging = `${OUT}.staging`;
 fs.rmSync(staging, { recursive: true, force: true });
-let next = 0, bytes = 0;
+let next = 0, bytes = 0, fetched = 0;
 await Promise.all(Array.from({ length: CONCURRENCY }, async () => {
   while (next < tiles.length) {
     const t = tiles[next++];
-    const buf = Buffer.from(await (await fetchRetry(releaseDir + t.u)).arrayBuffer());
+    const had = previous === releaseName && path.join(OUT, 'tiles', t.u), buf = had && fs.existsSync(had) ? fs.readFileSync(had) : (fetched++, Buffer.from(await (await fetchRetry(releaseDir + t.u)).arrayBuffer()));
     if (buf.toString('ascii', 0, 4) !== 'b3dm' || buf.readUInt32LE(8) !== buf.length) throw new Error(`${t.u}: not a complete b3dm tile`);
     const file = path.join(staging, 'tiles', t.u);
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -87,4 +96,4 @@ fs.writeFileSync(path.join(staging, 'index.json'), JSON.stringify({
 }));
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.renameSync(staging, OUT);
-log(`stored release ${releaseName}: ${tiles.length} tiles, ${(bytes / 1048576).toFixed(1)} MB -> ${OUT}`);
+log(`stored release ${releaseName}: ${tiles.length} tiles (${fetched} fetched), ${(bytes / 1048576).toFixed(1)} MB -> ${OUT}`);

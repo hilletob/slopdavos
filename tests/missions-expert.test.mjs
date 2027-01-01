@@ -7,7 +7,7 @@ import {
 import { MISSIONS, getMission } from '../js/missions-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { PARKING_DATA } from '../js/parking-data.js';
-import { WORLD_BOUNDS, lonLatToWorld, lv95ToWorld, FRAME } from '../js/davos-frame.js';
+import { lonLatToWorld, lv95ToWorld, FRAME, inMap } from '../js/davos-frame.js';
 import { groundHeight } from '../js/terrain.js';
 import { medalFor, missionMedals, missionPin } from '../js/missions-progress.js';
 
@@ -75,8 +75,7 @@ test('the SLF: its footprint, the door outside it, the field on the Weissfluhjoc
   // the field: the SLF's own coordinates for 5WJ0, inside the world, and the terrain agrees with its 2536 m
   const f = lv95ToWorld(SLF.fieldLv95.E, SLF.fieldLv95.N);
   assert.deepEqual({ x: f.x, z: f.z }, { x: SLF.field.x, z: SLF.field.z });
-  const [x0, z0, x1, z1] = WORLD_BOUNDS;
-  assert.ok(f.x > x0 && f.x < x1 && f.z > z0 && f.z < z1);
+  assert.ok(inMap(f.x, f.z));
   assert.ok(Math.abs(groundHeight(f.x, f.z) + FRAME.H0 - SLF.fieldLv95.H) < 3, 'the terrain at the field');
   for (const p of [SLF.field, SLF.arrival]) assert.ok(!inBuilding(p.x, p.z), 'outside the buildings up there');
   assertWalkable(SLF.arrival, SLF.field, 'the field');

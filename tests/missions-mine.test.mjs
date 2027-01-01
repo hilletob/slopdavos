@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { inMap } from '../js/davos-frame.js';
 import test from 'node:test';
 import { ADITS, MINE_LIFT, MINE_MISSION, MINE_MISSIONS, TOUR_MISSION } from '../js/missions-data-mine.js';
 import { BEAMS, CHAMBERS, FLEE_WAY, ORE, RIDE_CART, createOre, inCover, oreBot, orePoints, playOre, stepOre } from '../js/missions-data-mine-ore.js';
@@ -24,8 +25,7 @@ test('the Silberberg missions are listed, all year, on foot, judged by points; t
     assert.ok(m.scoreMode && m.medals.gold > m.medals.silver && m.medals.silver > m.medals.bronze);
     assert.ok(m.objectives.slice(1).every((o) => o.inside) && !m.objectives[0].inside);
   }
-  const [x0, z0, x1, z1] = DAVOS_DATA.meta.bounds;
-  for (const a of Object.values(ADITS)) for (const p of [a, a.door]) assert.ok(p.x > x0 && p.x < x1 && p.z > z0 && p.z < z1);
+  for (const a of Object.values(ADITS)) for (const p of [a, a.door]) assert.ok(inMap(p.x, p.z));
 });
 
 test('a cave: its rock is closed round the ways, the walls hold, the light falls off', () => {

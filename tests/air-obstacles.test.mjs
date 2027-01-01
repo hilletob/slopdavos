@@ -2,10 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { AIR_OBSTACLES } from '../js/air-obstacles-data.js';
 import { airObstacleField, airObstacleContact, KIND } from '../js/air-obstacle-field.js';
-import { WORLD_BOUNDS } from '../js/davos-frame.js';
+import { inMap } from '../js/davos-frame.js';
 
-const [minX, minZ, maxX, maxZ] = WORLD_BOUNDS;
-const inMap = (x, z) => x >= minX && x <= maxX && z >= minZ && z <= maxZ;
 const flat = () => 0; // (a level ground at the frame's zero)
 
 test('the registered air navigation obstacles of Davos (BAZL ch.bazl.luftfahrthindernis), inside the map', () => {

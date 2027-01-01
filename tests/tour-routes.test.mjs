@@ -2,10 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { TOUR_ROUTES } from '../js/tour-routes-data.js';
 import { NAMES } from '../js/names-data.js';
-import { WORLD_BOUNDS } from '../js/davos-frame.js';
+import { inMap, nearMap } from '../js/davos-frame.js';
 
-const [minX, minZ, maxX, maxZ] = WORLD_BOUNDS;
-const inMap = (x, z) => x >= minX && x <= maxX && z >= minZ && z <= maxZ;
 const lengthOf = (l) => { let s = 0; for (let i = 2; i < l.length; i += 2) s += Math.hypot(l[i] - l[i - 2], l[i + 1] - l[i - 1]); return s; };
 const lineOk = (l, id) => {
   assert.ok(l.length >= 4 && l.length % 2 === 0, id);
@@ -49,7 +47,7 @@ test('the geographic names of Davos (swissNAMES3D)', () => {
   assert.ok(names.length > 1200);
   let last = 0;
   for (const [name, x, z, h, kind, rank] of names) {
-    assert.ok(name && inMap(x, z) && h > 1000 && h < 3300 && kinds[kind] && rank >= last && rank <= 3, name);
+    assert.ok(name && nearMap(x, z, kinds[kind] === 'peak' ? 1500 : 0) && h > 900 && h < 3300 && kinds[kind] && rank >= last && rank <= 3, name);
     last = rank;
   }
   const peak = (re) => names.find((n) => kinds[n[4]] === 'peak' && re.test(n[0]));

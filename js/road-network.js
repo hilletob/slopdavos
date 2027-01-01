@@ -25,9 +25,9 @@ const Z_MAX = Math.ceil(TOWN_BOUNDS.maxZ) + 20;
 // (Davos) How much traffic a street carries (js/traffic.js), from its name and its mapped width (a primary road 10 m,
 // a secondary 8, a tertiary 7, the rest 6 or less): 0 the main axes — the Promenade and the Talstrasse through the town,
 // the road in from Wolfgang, the Landwasserstrasse down the valley to Wiesen —, 1 the roads into the side valleys
-// (Flüela, Dischma, Sertig, Clavadel, Monstein, Langwies), 2 the quarters' streets
+// (Flüela, Dischma, Sertig, Clavadel, Monstein), 2 the quarters' streets
 const MAIN_ROADS = /^(Promenade|Talstrasse|Prättigauerstrasse|Seegalerie|Landwasserstrasse|Landwassertunnel|Hauptstrasse)$/;
-const VALLEY_ROADS = /^(Flüelastrasse|Flüelapassstrasse|Via Pass dal Flüela|Flüela Pass|Dischmastrasse|Sertigerstrasse|Clavadelerstrasse|Monsteinerstrasse|Arosastrasse)$/;
+const VALLEY_ROADS = /^(Flüelastrasse|Flüelapassstrasse|Via Pass dal Flüela|Flüela Pass|Dischmastrasse|Sertigerstrasse|Clavadelerstrasse|Monsteinerstrasse)$/;
 // One-way for cars, a lane against it for the buses: those that may carry cars both ways during an event (js/event-world.js
 // contraflow: the Talstrasse during the WEF and on 1 August, the piece of the Bahnhofstrasse that leads there)
 const CONTRA_ROADS = /^(Talstrasse|Bahnhofstrasse)$/;

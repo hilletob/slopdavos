@@ -6,14 +6,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
-import { FRAME } from '../js/davos-frame.js';
+import { FRAME, inMap } from '../js/davos-frame.js';
 import { deckHeight, railSurfaceHeight } from '../js/terrain.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), POLES = path.join(ROOT, 'tools', 'data', 'cache', 'poles');
 const ACROSS = 27, STEP = 0.2, THICK = 0.34, BEAM = [6.5, 9.1], GAP = 1.5, C = 4, APART = 3.2;
 const round = (v, k = 100) => Math.round(v * k) / k;
 
-const ways = DAVOS_DATA.railways.filter((r) => r.kind === 'narrow_gauge' && !r.tunnel && r.pts.length >= 4), [minX, minZ, maxX, maxZ] = DAVOS_DATA.meta.bounds;
+const ways = DAVOS_DATA.railways.filter((r) => r.kind === 'narrow_gauge' && !r.tunnel && r.pts.length >= 4);
 const near = new Set(), key = (a, b) => a * 65536 + b;
 for (const r of ways) for (let i = 2; i < r.pts.length; i += 2) {
   const [ax, az, bx, bz] = r.pts.slice(i - 2, i + 2), n = Math.ceil(Math.hypot(bx - ax, bz - az) / C);
@@ -76,7 +76,7 @@ for (const r of ways) {
   const found = [];
   for (let s = 0; s <= len; s += STEP) {
     const [x, z] = on(s);
-    if (x < minX || x > maxX || z < minZ || z > maxZ) continue;
+    if (!inMap(x, z)) continue;
     const t = `${Math.floor((x + FRAME.E0) / 1000)}-${Math.floor((FRAME.N0 - z) / 1000)}`;
     if (!tiles.has(t)) { missing.set(t, (missing.get(t) || 0) + STEP); continue; }
     const [ax, az] = on(Math.max(0, s - 5)), [bx, bz] = on(Math.min(len, s + 5)), d = Math.hypot(bx - ax, bz - az) || 1, p = { x, z, dx: (bx - ax) / d, dz: (bz - az) / d };

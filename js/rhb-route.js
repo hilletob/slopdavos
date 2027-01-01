@@ -4,15 +4,20 @@
 // The tracks are joined where they really meet: at a node two ways share, or where a way ends on another one (a turnout
 // in the middle of it, its node simplified away). Tracks that merely run close beside each other, as they do on the
 // last metres before a turnout, are not joined: a train changes over at the points, not over the gap. The line runs
-// between the two track ends nearest the edges of the map, northbound (to Wolfgang and Klosters) and southbound (through
-// Wiesen to Filisur). The southbound route is the shortest path; the northbound one avoids the southbound's track where
+// between the track's end nearest the map's northern edge and Filisur's station, northbound (to Wolfgang and Klosters) and
+// southbound (through Wiesen to Filisur). The southbound route is the shortest path; the northbound one avoids the southbound's track where
 // there is another (x1.6 cost), so that in the stations with a passing loop the two directions stand on different tracks.
 // Neither reverses (no turn sharper than MAX_TURN). The drawn rails are the ways' straight pieces (js/trams.js); a route
 // rounds their corners into arcs that leave them by EASE at the most, so that place and direction are continuous.
 // Stations are railway=station/halt nodes within 40 m of both routes (the node often sits on the station building).
 
+import { inMap } from './davos-frame.js';
+
 const SAME = 0.05, JOIN = 0.6; // m: nodes in one place; a way's end on another way
 const MAX_TURN = Math.cos((50 * Math.PI) / 180);
+// Filisur: the Davos line ends at its own platform track, and this far past the station the trains reverse (the points at the yard's
+// throat; the tracks run on into the Albula line, which is not ours)
+const FILISUR_END = { x: -10750, z: 13682 };
 const EASE = 0.12, ARC_STEP = 1, STRAIGHT_STEP = 20; // m
 
 // The point of the segment a-b nearest (x, z): { t, d }
@@ -209,14 +214,12 @@ export function project(r, x, z) {
 /**
  * The line: { south, north } routes (each runs in its direction of travel, from s = 0 at its entry into the map) and
  * the stations in southbound order: [{ name, kind, south: s, north: s, loop }], `loop` when the two directions stand on
- * different tracks there (a passing loop: trains may cross). `bounds`: [minX, minZ, maxX, maxZ] of the map.
+ * different tracks there (a passing loop: trains may cross). `inside(x, z)`: whether a place lies on the map.
  */
-export function buildLine(railways, stations, bounds) {
+export function buildLine(railways, stations, inside = inMap) {
   const nodes = trackGraph(railways);
   if (!nodes.length) return null;
-  // The ends: dead ends of the track network through Davos Platz (other lines' ways reach in from beyond the map),
-  // nearest the map's northern and south-western edges
-  const [minX, minZ, maxX, maxZ] = bounds;
+  // The ends: the northernmost dead end of the track network through Davos Platz, and the points behind Filisur's station
   const platz = stations.find((s) => s.name === 'Davos Platz') || { x: 0, z: 0 };
   let seed = 0;
   nodes.forEach((n, i) => { if (Math.hypot(n.x - platz.x, n.z - platz.z) < Math.hypot(nodes[seed].x - platz.x, nodes[seed].z - platz.z)) seed = i; });
@@ -225,7 +228,9 @@ export function buildLine(railways, stations, bounds) {
   while (stack.length) for (const e of nodes[stack.pop()].edges) if (!reached[e.to]) { reached[e.to] = 1; stack.push(e.to); }
   const ends = nodes.map((n, i) => i).filter((i) => reached[i] && nodes[i].edges.length === 1);
   const north = ends.reduce((a, b) => (nodes[b].z < nodes[a].z ? b : a));
-  const south = ends.reduce((a, b) => (nodes[b].z - nodes[b].x > nodes[a].z - nodes[a].x ? b : a));
+  const away = (i) => Math.hypot(nodes[i].x - FILISUR_END.x, nodes[i].z - FILISUR_END.z);
+  let south = seed;
+  nodes.forEach((n, i) => { if (reached[i] && away(i) < away(south)) south = i; });
   const sPath = shortestPath(nodes, north, south);
   if (!sPath) return null;
   const used = new Set(sPath.map((e) => `${e.u}/${e.to}`));
@@ -241,5 +246,5 @@ export function buildLine(railways, stations, bounds) {
     list.push({ name: st.name, kind: st.kind, south: a.s, north: b.s, loop: Math.hypot(p.x - q.x, p.z - q.z) > 2.5 });
   }
   list.sort((p, q) => p.south - q.south);
-  return { south: southbound, north: northbound, stations: list, inside: (x, z) => x >= minX && x <= maxX && z >= minZ && z <= maxZ };
+  return { south: southbound, north: northbound, stations: list, inside };
 }

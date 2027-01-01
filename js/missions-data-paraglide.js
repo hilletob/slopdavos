@@ -1,4 +1,5 @@
 import { msg } from './messages.js';
+import { wayBackToMap } from './davos-frame.js';
 // js/missions-data-paraglide.js
 // A paraglider flight from the Rinerhorn (js/missions-data.js spreads PARAGLIDE_MISSIONS into MISSIONS; js/missions-paraglide.js
 // has its runtime: the wing, the pilot in the harness, the clouds and birds over the thermals, the vario and the HUD).
@@ -51,7 +52,6 @@ export const PG = {
   perSecond: 0.5, // pts a second of airtime
   perMetre: 0.1, // pts a metre of the furthest distance from the launch
   fieldBonus: 200, precisionBonus: 200, softBonus: 50, crashPenalty: 150,
-  bounds: [-9500, -4300, 11500, 11900], // js/davos-frame.js WORLD_BOUNDS (the terrain's extent)
   boundsMargin: 600 // m: closer to the edge and the glider turns back by itself
 };
 
@@ -250,10 +250,9 @@ function sub(f, input, h, groundAt, thermals) {
   f.spiral += (spiralWant - f.spiral) * Math.min(1, h / (spiralWant > f.spiral ? 1.2 : 0.8));
   let steerUse = steer;
   // near the edge of the world: the glider turns back on its own
-  const [x0, z0, x1, z1] = PG.bounds, m = PG.boundsMargin;
-  f.outside = f.x < x0 + m || f.x > x1 - m || f.z < z0 + m || f.z > z1 - m;
+  const want = wayBackToMap(f.x, f.z, PG.boundsMargin);
+  f.outside = want !== null;
   if (f.outside) {
-    const want = Math.atan2((x0 + x1) / 2 - f.x, (z0 + z1) / 2 - f.z);
     steerUse = clamp(wrap(want - f.heading) * 2, -1, 1);
   }
   const bankWant = steerUse * (PG.bankMax + (PG.spiralBank - PG.bankMax) * f.spiral * (Math.abs(steer) > 0.92 ? 1 : 0));

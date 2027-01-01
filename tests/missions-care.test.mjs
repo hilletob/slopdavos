@@ -6,7 +6,7 @@ import {
 } from '../js/missions-data-care.js';
 import { MISSIONS, getMission } from '../js/missions-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
-import { WORLD_BOUNDS } from '../js/davos-frame.js';
+import { inMap } from '../js/davos-frame.js';
 import { medalFor, missionMedals, missionPin } from '../js/missions-progress.js';
 
 // (js/missions-data-care.js is three.js-free: the plaster room on synthetic frames)
@@ -41,8 +41,7 @@ test('the care mission is registered, scored, with its pin apart', () => {
     const l = missionMedals(m);
     assert.ok(l.gold > l.silver && l.silver > l.bronze);
     assert.equal(m.score(m.createState()), 0, 'nothing done, nothing scored');
-    const [x0, z0, x1, z1] = WORLD_BOUNDS;
-    assert.ok(m.start.x > x0 && m.start.x < x1 && m.start.z > z0 && m.start.z < z1);
+    assert.ok(inMap(m.start.x, m.start.z));
   }
   const pins = MISSIONS.map((m) => ({ id: m.id, ...missionPin(m) }));
   for (const a of pins.filter((p) => CARE_MISSIONS.some((m) => m.id === p.id))) {

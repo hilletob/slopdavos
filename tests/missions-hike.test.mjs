@@ -3,14 +3,14 @@ import test from 'node:test';
 import { HIKE, HIKE_MISSIONS, SCHWARZHORN_MISSION, JOERISEEN_MISSION, DAWN, createHike, stepHike, hikeScore, locate, lineLengths, dawnMinute, dawnStart, sunriseMinute, LAMP, lampVertexCount, lampStrength, lampPool, WILD, createWildlife, resetWildlife, stepWildlife, STONES, pointAt, lapseDue, startLapse, stepLapse } from '../js/missions-data-hike.js';
 import { MISSIONS } from '../js/missions-data.js';
 import { missionOpen } from '../js/mission-windows.js';
-import { WORLD_BOUNDS } from '../js/davos-frame.js';
+import { inMap } from '../js/davos-frame.js';
 
 test('the hikes are registered and their lines lie inside the map', () => {
   for (const m of HIKE_MISSIONS) {
     assert.ok(MISSIONS.includes(m));
     const h = m.createState().hike;
     assert.ok(h.total > 2000, `${m.id}: ${h.total} m`);
-    for (const [x, z] of h.route) assert.ok(x > WORLD_BOUNDS[0] && x < WORLD_BOUNDS[2] && z > WORLD_BOUNDS[1] && z < WORLD_BOUNDS[3], `${m.id} at ${x},${z}`);
+    for (const [x, z] of h.route) assert.ok(inMap(x, z), `${m.id} at ${x},${z}`);
     assert.ok(m.medals.gold > m.medals.silver && m.medals.silver > m.medals.bronze);
   }
   // the summit at E 2791281 N 1179113, the Jöriseen's shore at E 2793204 N 1184092

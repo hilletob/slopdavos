@@ -1,5 +1,5 @@
 import { GEO } from './geo.js';
-import { lv95ToWorld } from './davos-frame.js';
+import { lv95ToWorld, clampToMap } from './davos-frame.js';
 import { isDrivableTunnel } from './tunnel-profile.js';
 import { streetCorners, inCornerCut } from './street-corners.js';
 import { inPointRing as pointInPoly } from './ring.js';
@@ -12,7 +12,7 @@ const TOWN_DATA = GEO.town;
 const toPts = (flat) => { const out=[]; for(let i=0;i<flat.length;i+=2)out.push({x:flat[i],z:flat[i+1]});return out; };
 const [minX,minZ,maxX,maxZ] = TOWN_DATA.meta.bounds;
 const TOWN_BOUNDS = {minX,maxX,minZ,maxZ,sidewalkHeight:0.22,waterLevel:-2.2};
-const MAP_FRAME=toPts(GEO.mapFrame);
+const MAP_FRAME=GEO.mapFrame.map(toPts);
 const getTownBoundsAtZ=()=>({westX:minX,eastX:maxX});
 // Davos has an arbitrary mapped street network: the grid registries of the corridor builder (js/road-network.js) are
 // empty, so that it invents no axis-aligned streets.
@@ -345,6 +345,7 @@ export {
   TOWN_DATA, toPts, pointInPoly, waterAt, nearestDrivingPoint, defaultSpawn, sidewalkAt, roadCloserThan,
   ALL_AVENUES,
   getTownBoundsAtZ,
+  clampToMap,
   MAP_FRAME,
   ALL_STREETS,
   ROADS,

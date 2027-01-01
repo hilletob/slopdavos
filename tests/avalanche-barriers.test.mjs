@@ -9,7 +9,7 @@ const length = (q) => { let L = 0; for (let i = 2; i < q.length; i += 2) L += Ma
 
 test("the survey's barriers are all there, each of a known kind", () => {
   const metres = BARRIER_LINES.reduce((a, [, ...q]) => a + length(q), 0);
-  assert.ok(metres > 29000 && metres < 30000, `${metres} m`);
+  assert.ok(metres > 30000 && metres < 31200, `${metres} m`);
   for (const [kind, ...q] of BARRIER_LINES) { assert.ok(WORKS[kind]); assert.ok(q.length >= 4 && q.length % 2 === 0 && q.every(Number.isFinite)); }
   assert.ok(BARRIER_WALLS.length > 25);
 });

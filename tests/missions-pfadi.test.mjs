@@ -7,7 +7,7 @@ import {
 } from '../js/missions-data-pfadi.js';
 import { MISSIONS, getMission } from '../js/missions-data.js';
 import { medalFor } from '../js/missions-progress.js';
-import { WORLD_BOUNDS } from '../js/davos-frame.js';
+import { inMap } from '../js/davos-frame.js';
 import { TLM_TREES } from '../js/tlm-trees-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { loadI18n } from './helpers/dom-stub.mjs';
@@ -35,8 +35,7 @@ test('the mission is listed, in summer, on foot, from the Pfadiheim Davos to the
   assert.ok(!inRing(heim.ring, m.start.x, m.start.z), 'the start is outside the house');
   assert.ok(Math.hypot(m.start.x - PFADI_PLACES.heim.x, m.start.z - PFADI_PLACES.heim.z) < 25, 'the start at the house');
   // the way: within the map, from the start to the camp, over a kilometre
-  const [x0, z0, x1, z1] = WORLD_BOUNDS;
-  for (let i = 0; i < PFADI_ROUTE.length; i += 2) assert.ok(PFADI_ROUTE[i] > x0 && PFADI_ROUTE[i] < x1 && PFADI_ROUTE[i + 1] > z0 && PFADI_ROUTE[i + 1] < z1);
+  for (let i = 0; i < PFADI_ROUTE.length; i += 2) assert.ok(inMap(PFADI_ROUTE[i], PFADI_ROUTE[i + 1]));
   assert.deepEqual([PFADI_ROUTE[0], PFADI_ROUTE[1]], [m.start.x, m.start.z]);
   assert.deepEqual(PFADI_ROUTE.slice(-2), [PFADI_PLACES.camp.x, PFADI_PLACES.camp.z]);
   assert.ok(ROUTE_LENGTH > 1200 && ROUTE_LENGTH < 1800, `${ROUTE_LENGTH.toFixed(0)} m`);

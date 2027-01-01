@@ -485,9 +485,8 @@ test('car turning and impact recovery agree across 30, 60 and 120 Hz', () => {
 
 function teleportHarness(mode, colliders = [], shore = () => ({ westX: -500, eastX: 500 })) {
   const harness = keyboardHarness({
-    TOWN_BOUNDS: { minX: -500, maxX: 500, minZ: -500, maxZ: 500, sidewalkHeight: 0.22 },
     CENTRAL_PARK_BOUNDS: { minX: 1000, maxX: 1100, minZ: 1000, maxZ: 1100 },
-    getTownBoundsAtZ: shore,
+    clampToMap: (x, z, inset = 0) => { const { westX, eastX } = shore(z); return { x: Math.max(westX + inset, Math.min(eastX - inset, x)), z: Math.max(-500 + inset, Math.min(500 - inset, z)) }; },
     blockAt: () => null
   });
   const { controller } = harness;
@@ -934,10 +933,10 @@ test('helicopter skids cannot pass through a roof below the body origin', () => 
 });
 
 test('ground arrivals share movement shoreline limits while helicopters may remain above lower buildings', () => {
-  const shore = z => ({ westX: -40 + z * 0.05, eastX: 40 + z * 0.05 });
+  const shore = () => ({ westX: -40, eastX: 40 });
   const { controller, ent } = teleportHarness('person', [], shore);
   const result = controller.teleportActiveTo(1000, -1000);
-  assert.deepEqual({ ...result }, { x: 8.5, z: -470 });
+  assert.deepEqual({ ...result }, { x: 32, z: -492 });
   controller.resolveHorizontalCollision(ent.position, 0.48);
   assert.deepEqual([ent.position.x, ent.position.z], [result.x, result.z]);
 

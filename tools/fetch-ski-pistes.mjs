@@ -13,8 +13,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { WORLD_BOUNDS } from '../js/davos-frame.js';
-import { parseTerrain, gridHeight } from '../js/terrain-grid.js';
+import { wellInMap } from '../js/davos-frame.js';
+import { gridHeight } from '../js/terrain-grid.js';
+import { gameGround } from './terrain-file.mjs';
 import { geomPts, flat, rdp, polygons, clipToFrame, cleanRing, ringArea } from './osm-geometry.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -27,12 +28,10 @@ if (!fs.existsSync(CACHE)) {
   execFileSync('bash', [path.join(DIR, 'overpass.sh'), CACHE, path.join(DIR, 'data', 'q_davos_ski_pistes.overpassql')], { stdio: 'inherit' });
 }
 const osm = JSON.parse(fs.readFileSync(CACHE, 'utf8'));
-const terrainFile = fs.readFileSync(path.join(DIR, '..', 'data', 'davos-terrain.bin'));
-const TERRAIN = parseTerrain(terrainFile.buffer.slice(terrainFile.byteOffset, terrainFile.byteOffset + terrainFile.byteLength));
+const TERRAIN = gameGround();
 const height = (x, z) => gridHeight(TERRAIN, x, z);
-const [MIN_X, MIN_Z, MAX_X, MAX_Z] = WORLD_BOUNDS;
 const INSET = 10;
-const inside = ([x, z]) => x >= MIN_X + INSET && x <= MAX_X - INSET && z >= MIN_Z + INSET && z <= MAX_Z - INSET;
+const inside = ([x, z]) => wellInMap(x, z, INSET);
 const DIFFICULTIES = ['novice', 'easy', 'intermediate', 'advanced', 'freeride'];
 // Prepared widths (m) by difficulty; runs along roads and tracks (Schlittel- and Talabfahrten on the Alp roads) are
 // as wide as the road

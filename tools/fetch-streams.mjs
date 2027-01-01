@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { WORLD_BOUNDS, lonLatToWorld } from '../js/davos-frame.js';
+import { inMap, lonLatToWorld } from '../js/davos-frame.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -22,7 +22,6 @@ if (!fs.existsSync(CACHE)) {
   execFileSync('bash', [path.join(DIR, 'overpass.sh'), CACHE, path.join(DIR, 'data', 'q_davos_streams.overpassql')], { stdio: 'inherit' });
 }
 const osm = JSON.parse(fs.readFileSync(CACHE, 'utf8'));
-const [minX, minZ, maxX, maxZ] = WORLD_BOUNDS;
 const r1 = (v) => Math.round(v * 10) / 10;
 const MAIN = /^(Landwasser|Dischmabach|Flüelabach|Sertigbach)$/;
 
@@ -45,7 +44,7 @@ const pip = (ring, x, z) => {
 };
 const inWater = (x, z) => areas.some((a) => x >= a.box[0] && x <= a.box[2] && z >= a.box[1] && z <= a.box[3] &&
   pip(a.ring, x, z) && !a.holes.some((h) => pip(h, x, z)));
-const inFrame = (x, z) => x >= minX && x <= maxX && z >= minZ && z <= maxZ;
+const inFrame = inMap;
 
 // Douglas–Peucker on [{x, z}]
 function rdp(pts, eps) {

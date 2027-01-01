@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { TLM_TREES } from '../js/tlm-trees-data.js';
-import { WORLD_BOUNDS } from '../js/davos-frame.js';
+import { inMap } from '../js/davos-frame.js';
 
-const [minX, minZ, maxX, maxZ] = WORLD_BOUNDS;
-const inFrame = ([x, z]) => x >= minX && x <= maxX && z >= minZ && z <= maxZ;
+const inFrame = ([x, z]) => inMap(x, z);
 
 test('the national map\'s single trees, shrubs and woods are in the frame', () => {
   assert.ok(TLM_TREES.trees.length > 10000, `${TLM_TREES.trees.length} single trees`);

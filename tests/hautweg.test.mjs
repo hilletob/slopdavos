@@ -6,6 +6,7 @@ import {
   BURIED, HOUSES, VIEWS, groundOutlines, insideQuarter, outlineRings, onWall, outwardRing, partTop, pointInRing, ringArea2, roofEdges, roofY, solid, storeyOf, wallFrame, wallOut
 } from '../js/hautweg-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
+import { wellInMap } from '../js/davos-frame.js';
 import { TERRAIN, groundHeight } from '../js/terrain.js';
 
 const osmRing = (id) => {
@@ -16,11 +17,8 @@ const osmRing = (id) => {
   return r;
 };
 // (the round's buildings built here as houses, ya-a … ya-zv but the three lift stations)
-const IDS = ['w298618927', 'w298618921', 'w298618915', 'w326950082', 'w298618919', 'w298618933', 'w298618913', 'w298618916',
-  'w298618930', 'w298618931', 'w298618929', 'w293532929', 'w798878163', 'w798878164', 'w1275327944', 'w326956858', 'w326956840',
-  'w1513035551', 'w326956845', 'w326956844', 'w326956849', 'w326956852', 'w326956850', 'w326950076', 'w326950075', 'w326950077',
-  'w326950064', 'w326950074', 'w326950078', 'w326950079', 'w326950070', 'w326950073', 'w326950068', 'w326950066', 'w326950071',
-  'w326950067', 'w326950072', 'w326950069', 'w326950081', 'w1377974361', 'w326999832', 'w326999830', 'w1037770289', 'w1466004840',
+const IDS = ['w298618913', 'w298618916',
+  'w298618930', 'w298618931', 'w298618929', 'w293532929', 'w798878163', 'w798878164', 'w1275327944',     'w326950066',   'w326950067', 'w1377974361', 'w326999832', 'w326999830', 'w1037770289', 'w1466004840',
   'w327139408'];
 // (in no list of the round: none)
 const NO_LIST = [];
@@ -37,11 +35,10 @@ const BURIED_IDS = [];
 const BURIED_LISTED = 0;
 // (the neighbours OpenStreetMap draws apart that a house's batch holds: none of the round)
 const ALSO_LISTED = [];
-// (and the flat-roofed lean-to of the house at Hautweg 50 and the small lean-to of the house at Hautweg 77, in no list, which
-// their batches hold)
-const ALSO = [...ALSO_LISTED, 'w1513035554', 'w1513035552'];
-// (the round's forty-eight, ya-a … ya-zv)
-const BRIEF = 48;
+// (and the higher block of the Weissfluhgipfel's summit building)
+const ALSO = [...ALSO_LISTED, 'w326999831'];
+// (the round's forty-eight, ya-a … ya-zv, without those off the map since its outline follows the valleys)
+const BRIEF = 20;
 // (built later, 26 December 2026: the restaurant on the Strelapass, with js/bergbeizen.js)
 const LATER = ['w25771453'];
 // (the streamed batches round the houses without an OpenStreetMap building of their own: the lean-to of the house at Hautweg
@@ -49,7 +46,7 @@ const LATER = ['w25771453'];
 const LEFTOVERS = [[-4876.4, -2146.4], [-2798.4, -4321]];
 // (the batches beside the houses that other modules take or that stay streamed: the house north of Hautweg 17 (another
 // round-19 group's), the two small sheds under 50 m² at the upper Hautweg 77–88 in no list of the round)
-const NEIGHBOUR_BATCHES = [[-5102.4, -1947.1], [-4364.4, -2531.9], [-4340.8, -2510.1]];
+const NEIGHBOUR_BATCHES = [];
 const SHARED = [];
 // (no lane here where swissTLM3D and OpenStreetMap part by more than the tests' metre)
 const SWISSTOPO = {};
@@ -82,7 +79,7 @@ const box = (h) => {
   return [Math.min(...xs) - 40, Math.max(...xs) + 40, Math.min(...zs) - 40, Math.max(...zs) + 40];
 };
 
-test('the quarter: the round\'s forty-eight buildings but the three lift stations, each excluding its surveyed batches, none excluded twice, the lifts\' stations left', () => {
+test('the quarter: the round\'s twenty buildings but the three lift stations, each excluding its surveyed batches, none excluded twice, the lifts\' stations left', () => {
   assert.deepEqual(HOUSES.filter((h) => h.id).map((h) => h.id).sort(), [...IDS, ...LATER].sort());
   assert.equal(HOUSES.filter((h) => !h.id).length, 0);
   assert.deepEqual(BURIED.map((b) => b.id).sort(), [...BURIED_IDS].sort());
@@ -225,8 +222,8 @@ test('the floors add up: the storeys between the ground and the eaves, the balco
     // (the ground floor's foot on the lowest ground along its walls)
     const R = outwardRing(h.outline);
     const g = Math.min(...R.flatMap((a, i) => { const F = wallFrame(a, R[(i + 1) % R.length]); return [0, 0.25, 0.5, 0.75, 1].map((f) => groundHeight(...onWall(F, F.len * f, 0.3))); }));
-    // (a house past the map's edge stands on the relief at 50 m, which a summit or a terrace is metres off from)
-    const off = R.some(([x, z]) => x < TERRAIN.minX || z < TERRAIN.minZ);
+    // (the Weissfluhgipfel's ridge falls away under its building; a house over the map's edge stands on the relief at 64 m, which a summit or a terrace is metres off from)
+    const off = h.id === 'w326999832' || R.some(([x, z]) => !wellInMap(x, z, 2));
     if (off) assert.ok(h.base < g, `${h.name}: its walls end over the ground`);
     assert.ok(Math.abs(h.floor - g) < (off ? 5.5 : 1.5), `${h.name}: its floor ${h.floor} off the ground ${g.toFixed(2)}`);
     for (const Bl of h.balconies || []) for (const y of Bl.floors) {
@@ -352,7 +349,7 @@ test('no other module names the round\'s buildings', () => {
 });
 
 test('the camera spots are finite and look at the houses', () => {
-  assert.ok(Object.keys(VIEWS).length >= 4);
+  assert.ok(Object.keys(VIEWS).length >= 2);
   for (const v of Object.values(VIEWS)) {
     assert.equal(v.length, 6);
     assert.ok(v.every(Number.isFinite));

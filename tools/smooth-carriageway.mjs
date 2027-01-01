@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
-import { cutRegion, plainHeight } from '../js/terrain-grid.js';
+import { cellAt, cutRegion, plainHeight } from '../js/terrain-grid.js';
 import { fillStreetHoles } from './street-holes.mjs';
 import { readTerrain, terrainBytes } from './terrain-file.mjs';
 
@@ -25,7 +25,7 @@ const DIR = path.dirname(fileURLToPath(import.meta.url));
 const IN = process.argv[2] || path.join(DIR, '..', 'data', 'davos-terrain.bin'), OUT = process.argv[3] || IN;
 const TRACKS = process.argv[4] === 'tracks', EDGE_ONLY = process.argv[5] === 'edge', BALLAST = 2.8, OFF_BY = 0.07, ROUND = 8;
 const ROADS = (r) => r.name === 'Landwasserstrasse' && /^(primary|secondary)$/.test(r.kind) && !r.bridge && !r.tunnel;
-const SIGMA = 9, STEP = TRACKS ? 1 : 2, SPAN = 28 / STEP, OVER = TRACKS ? 0.3 : 0.6, HEAD = TRACKS ? 3 : 14, FADE = TRACKS ? 8 : 16, RAMP = 48, AROUND = 50, TRACK = 2.2, MOST = TRACKS ? 2.6 : 1.6; // m
+const SIGMA = 9, STEP = TRACKS ? 1 : 2, SPAN = 28 / STEP, OVER = TRACKS ? 0.3 : 0.6, HEAD = TRACKS ? 3 : 14, FADE = TRACKS ? 8 : 16, RAMP = 48, AROUND = 64, TRACK = 2.2, MOST = TRACKS ? 2.6 : 1.6; // m
 const DRIVE = /^(motorway|trunk|primary|secondary|tertiary)(_link)?$|^(residential|unclassified|living_street|service)$/;
 
 const { raw, grid } = readTerrain(IN), { cols, cell, minX, minZ, heights, fine, channels } = grid, R = fine.R, V = R + 1, step = cell / R, CHUNK_LINE = 64;
@@ -76,7 +76,7 @@ for (const r of roads) {
   }
   // (the Arosa line leaves the grid: not out there)
   const all = [...P];
-  if (TRACKS) { const on = P.filter((p) => p.x > minX + 2 * cell && p.z > minZ + 2 * cell && p.x < minX + (cols - 3) * cell && p.z < minZ + (grid.rows - 3) * cell); P.length = 0; P.push(...on); }
+  if (TRACKS) { const w = 2 * cell, on = P.filter((p) => [-w, w].every((a) => [-w, w].every((b) => cellAt(grid, p.x + a, p.z + b) >= 0))); P.length = 0; P.push(...on); }
   if (P.length < 8) continue;
   const at = (p, o) => surf(p.x - p.uz * o, p.z + p.ux * o);
   for (const p of P) { const h = [-0.7, -0.35, 0, 0.35, 0.7].map((o) => at(p, o * half)).sort((a, b) => a - b); p.y = (h[1] + h[2] + h[3]) / 3; p.fall = Math.max(-0.05, Math.min(0.05, (at(p, 0.7 * half) - at(p, -0.7 * half)) / (1.4 * half))); }
@@ -93,21 +93,21 @@ for (const r of roads) {
   // (out over the map's edge)
   if (EDGE_ONLY) for (const p of P) p.part = 0;
   if (TRACKS) {
-    const inMap = (p) => p.x >= minX && p.z >= minZ && p.x <= minX + (cols - 1) * cell && p.z <= minZ + (grid.rows - 1) * cell;
+    const inMap = (p) => cellAt(grid, p.x, p.z) >= 0; // (the fields', on the file that has them: run it on the finished one, `edge`)
     for (const dir of [-1, 1]) {
       const last = dir < 0 ? 0 : P.length - 1, rest = [];
       for (let i = all.indexOf(P[last]) + dir; all[i] && inMap(all[i]); i += dir) rest.push(all[i]);
       const k = all.indexOf(P[last]) + dir * (rest.length + 1);
       if (!all[k] || rest.length * STEP > 60) continue; // (ends within the map)
-      const e = rest[rest.length - 1] || P[last], along = Math.min(e.x - minX, minX + (cols - 1) * cell - e.x) > Math.min(e.z - minZ, minZ + (grid.rows - 1) * cell - e.z);
+      const e = rest[rest.length - 1] || P[last], F = (grid.fields ? grid.fields.n : 1) * cell, line = (v, o) => o + Math.round((v - o) / F) * F, X = line(e.x, minX), Z = line(e.z, minZ), along = Math.abs(e.x - X) > Math.abs(e.z - Z);
       // (the relief's edge: a line from one of its nodes to the next, both on the map's own ground)
-      const t = along ? (e.x - minX) / AROUND : (e.z - minZ) / AROUND, f = Math.floor(t), X = e.x - minX < cell ? minX : minX + (cols - 1) * cell, Z = e.z - minZ < cell ? minZ : minZ + (grid.rows - 1) * cell;
+      const t = along ? (e.x - minX) / AROUND : (e.z - minZ) / AROUND, f = Math.floor(t);
       const edge = (m) => (along ? surf(minX + m * AROUND, Z) : surf(X, minZ + m * AROUND)), out = edge(f) + (t - f) * (edge(f + 1) - edge(f));
       const inner = P.map((_, i) => i).filter((i) => Math.abs(i - last) * STEP <= RAMP - rest.length * STEP), from = y[(dir < 0 ? inner[inner.length - 1] : inner[0]) ?? last];
       const ramp = (d) => { const w = Math.max(0, Math.min(1, 1 - d / RAMP)); return from + (out - from) * w; };
       const off = Math.max(...[...inner.map((i) => P[i]), ...rest].map((p, i) => Math.abs(at(p, 0) - ramp(i < inner.length ? rest.length * STEP + Math.abs(inner[i] - last) * STEP : (rest.length - 1 - (i - inner.length)) * STEP))));
       console.log(`[tracks] ${r.id} over the map's edge at ${e.x.toFixed(0)} ${e.z.toFixed(0)}: bed ${from.toFixed(1)}, outside ${out.toFixed(1)}, up to ${off.toFixed(1)} m off an even way`);
-      if (off < 1.5) continue; // (a small step is left: the ramp would pull the siding beside it aslant)
+      if (off < 1.45) continue; // (a small step is left: the ramp would pull the siding beside it aslant)
       for (const i of inner) { y[i] = ramp(rest.length * STEP + Math.abs(i - last) * STEP); P[i].part = 1; P[i].free = true; }
       const more = rest.map((p, i) => Object.assign(p, { part: 1, free: true, h: ramp((rest.length - 1 - i) * STEP) }));
       if (dir < 0) { more.reverse(); P.unshift(...more); y.unshift(...more.map((p) => p.h)); fall.unshift(...more.map(() => 0)); } else { P.push(...more); y.push(...more.map((p) => p.h)); fall.push(...more.map(() => 0)); }
@@ -215,6 +215,6 @@ for (const [k, { W, C, o, c }] of abs) {
   }
 }
 // (the crossfall is evened out: where a bank reached into the carriageway a pit may be left, filled as in the build before)
-const bytes = terrainBytes(raw, grid, channels?.list), filled = fillStreetHoles(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+const bytes = terrainBytes(raw, grid, channels?.list), filled = EDGE_ONLY ? {} : fillStreetHoles(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)); // (not on the packed file)
 fs.writeFileSync(OUT, filled.moved ? Buffer.from(filled.buffer) : bytes);
 console.log(`[${TRACKS ? 'tracks' : 'carriageway'}] ${roads.length} pieces, ${added} cells made fine, ${want.size} vertices under them, ${count} moved (mean ${(sum / Math.max(1, count)).toFixed(2)} m, the most ${most.toFixed(2)} m); wrote ${OUT}`);

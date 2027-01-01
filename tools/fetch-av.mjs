@@ -3,15 +3,18 @@
 // points (walls, stairs, avalanche barriers, fountains). In tiles, six at once; what crosses a tile's edge comes twice and is kept once.
 // Each entry: { art, rings | line | point } in the world frame (m), flat [x, z, …]; the survey knows no heights.
 // © Kanton Graubünden, amtliche Vermessung (geodienste.ch).
-// usage: node tools/fetch-av.mjs [LCSF,SOLI,…] [--refresh]
+// usage: node tools/fetch-av.mjs [LCSF,SOLI,…] [--refresh | --over=minE,minN,maxE,maxN]
+// --over: the cache holds this box (the map's rectangle before it grew); only what lies beyond it is fetched and put with it.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FRAME, lv95ToWorld } from '../js/davos-frame.js';
+import { grown } from './geoadmin.mjs';
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'data', 'cache');
 const URL_WFS = 'https://geodienste.ch/db/av_0/deu?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature';
 const TILE = 1500, AT_ONCE = 6;
+const OVER = process.argv.find((a) => a.startsWith('--over='))?.slice(7).split(',').map(Number);
 const layers = (process.argv.slice(2).find((a) => !a.startsWith('--')) || 'LCSF,SOLI,SOSF,SOPT').split(',');
 const log = (...a) => console.log('[av]', ...a);
 const CRS = 'urn:ogc:def:crs:EPSG::2056';
@@ -41,9 +44,10 @@ function parts({ geometry: g, properties: p }) {
 
 for (const layer of layers) {
   const file = path.join(DIR, `av_${layer.toLowerCase()}.json`);
-  if (fs.existsSync(file) && !process.argv.includes('--refresh')) { log(`${layer}: there already (--refresh to fetch it again)`); continue; }
+  if (fs.existsSync(file) && !OVER && !process.argv.includes('--refresh')) { log(`${layer}: there already (--refresh to fetch it again)`); continue; }
   const [E0, N0, E1, N1] = FRAME.lv95, tiles = [], found = new Map();
-  for (let E = E0; E < E1; E += TILE) for (let N = N0; N < N1; N += TILE) tiles.push([E, N, Math.min(E + TILE, E1), Math.min(N + TILE, N1)]);
+  if (OVER) tiles.push(...grown(OVER, FRAME.lv95));
+  else for (let E = E0; E < E1; E += TILE) for (let N = N0; N < N1; N += TILE) tiles.push([E, N, Math.min(E + TILE, E1), Math.min(N + TILE, N1)]);
   let short = 0;
   await Promise.all(Array.from({ length: AT_ONCE }, async () => {
     for (let box; (box = tiles.pop());) {
@@ -53,6 +57,15 @@ for (const layer of layers) {
       for (const f of features) if (f.geometry) found.set(`${f.properties.Art}|${JSON.stringify(f.geometry.coordinates)}`, f);
     }
   }));
+  if (OVER) {
+    // (what crosses the old edge is in the cache already, if only in the decimals the service gave then)
+    const before = JSON.parse(fs.readFileSync(file, 'utf8')), sign = (q) => `${q.art}|${(q.rings?.[0] || q.line || q.point).slice(0, 4).map((v) => Math.round(v * 10))}|${(q.rings?.[0] || q.line || q.point).length}`, there = new Set(before.map(sign));
+    const more = [...found.values()].flatMap(parts).filter((q) => !there.has(sign(q)));
+    log(`${layer}: ${before.length} parts and ${more.length} new${short ? `, ${short} tiles cut short` : ''}`);
+    if (short) throw new Error(`${layer}: tiles cut short`);
+    fs.writeFileSync(file, JSON.stringify([...before, ...more]));
+    continue;
+  }
   const all = await matched(layer, FRAME.lv95), out = [...found.values()].flatMap(parts);
   log(`${layer}: ${found.size} objects of ${all} (${out.length} parts)${short ? `, ${short} tiles cut short` : ''}`);
   if (short || Math.abs(found.size - all) > all * 0.002) throw new Error(`${layer}: ${found.size} objects, the server counts ${all}`);

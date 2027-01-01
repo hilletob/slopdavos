@@ -11,6 +11,7 @@
 
 import * as THREE from 'three/webgpu';
 import { DAVOS_DATA } from './davos-geodata.js';
+import { inMap } from './davos-frame.js';
 import { LEVEL_CROSSINGS } from './level-crossings-data.js';
 import { RAIL_SUPPORTS } from './rail-masts-data.js';
 import { railSurfaceHeight, groundHeight, deckHeight } from './terrain.js';
@@ -144,7 +145,7 @@ function pieceAway(x, z, ax, az, bx, bz) {
  * (where a wire is held), spans: [{ chain, s, t, a, b }], wires, feeders (line segments' coordinates) }
  */
 export function overheadLinePlan() {
-  const chains = trackChains(), [minX, minZ, maxX, maxZ] = DAVOS_DATA.meta.bounds, inMap = (p) => p.x >= minX && p.x <= maxX && p.z >= minZ && p.z <= maxZ;
+  const chains = trackChains(), onMap = (p) => inMap(p.x, p.z);
   const gallery = DAVOS_DATA.railways.find((r) => r.id === SEEHORN_GALLERY)?.pts, portals = gallery ? [gallery.slice(0, 2), gallery.slice(-2)] : [];
   const masts = [], beams = [], holds = [], spans = [], wires = [], feeders = [];
   const addMast = (x, z, y, top, feeder, ux, uz) => { const m = { x, z, rail: y, base: levelAt(x, z, y), top, feeder, ux, uz }; masts.push(m); return m; };
@@ -223,7 +224,7 @@ export function overheadLinePlan() {
       const n = Math.max(2, Math.ceil((b.s - a.s) / LONGEST)), by = [a, b].find((q) => q.beam), made = [];
       let from = a;
       for (let k = 1; k <= n; k++) {
-        const to = k === n ? b : inMap(pointOn(c, a.s + ((b.s - a.s) * k) / n)) ? put(a.s + ((b.s - a.s) * k) / n, by) : null;
+        const to = k === n ? b : onMap(pointOn(c, a.s + ((b.s - a.s) * k) / n)) ? put(a.s + ((b.s - a.s) * k) / n, by) : null;
         if (!to) continue;
         if (to !== b) place(to);
         if (to.s - from.s > 2) { made.push(...(n > 2 || from !== a || to !== b ? divide(from, to, depth + 1) : [])); if (to !== b) made.push(to); from = to; }
@@ -251,7 +252,7 @@ export function overheadLinePlan() {
     all.forEach((q) => {
       const p = pointOn(c, q.s);
       q.y = railTop(c, q.s);
-      q.x = p.x - p.dz * q.off; q.z = p.z + p.dx * q.off; q.inside = inMap(p); q.dx = p.dx; q.dz = p.dz;
+      q.x = p.x - p.dz * q.off; q.z = p.z + p.dx * q.off; q.inside = onMap(p); q.dx = p.dx; q.dz = p.dz;
       q.sling = q.bare ? q.y + CONTACT_WIRE + 1.1 : q.beam.y - 0.5;
       if (q.beam && q.inside) holds.push(q);
     });

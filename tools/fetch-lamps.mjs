@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { WORLD_BOUNDS, lonLatToWorld, worldToLonLat } from '../js/davos-frame.js';
+import { WORLD_BOUNDS, inMap, lonLatToWorld, worldToLonLat } from '../js/davos-frame.js';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url)), CACHE = path.join(DIR, 'data', 'cache'), log = (...a) => console.log('[lamps]', ...a);
 const refresh = process.argv.includes('--refresh');
@@ -46,7 +46,7 @@ if (refresh || !fs.existsSync(mapillaryFile)) {
   fs.writeFileSync(mapillaryFile, JSON.stringify([...found.values()]));
 }
 
-const inside = (p) => p.x >= WORLD_BOUNDS[0] && p.x <= WORLD_BOUNDS[2] && p.z >= WORLD_BOUNDS[1] && p.z <= WORLD_BOUNDS[3];
+const inside = (p) => inMap(p.x, p.z);
 const osm = JSON.parse(fs.readFileSync(osmFile, 'utf8')).elements.map((e) => ({ ...lonLatToWorld(e.lon, e.lat), id: `n${e.id}`, tags: e.tags })).filter(inside);
 const seen = JSON.parse(fs.readFileSync(mapillaryFile, 'utf8')).map((f) => ({ ...lonLatToWorld(...f.geometry.coordinates), id: f.id, year: new Date(f.last_seen_at).getFullYear() })).filter(inside);
 const near = (list, p, r) => list.some((q) => q !== p && Math.hypot(q.x - p.x, q.z - p.z) < r);

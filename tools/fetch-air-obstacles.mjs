@@ -16,7 +16,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FRAME, WORLD_BOUNDS, lv95ToWorld } from '../js/davos-frame.js';
+import { FRAME, inMap, lv95ToWorld } from '../js/davos-frame.js';
 import { layerFeatures } from './geoadmin.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -25,8 +25,6 @@ const log = (...a) => console.log('[air-obstacles]', ...a);
 const KINDS = ['power', 'cable', 'pole'];
 const KIND = { TRANSMISSION_LINE: 0, CATENARY: 1, POLE: 2 };
 const r1 = (v) => Math.round(v * 10) / 10;
-const [MIN_X, MIN_Z, MAX_X, MAX_Z] = WORLD_BOUNDS;
-const inMap = (x, z) => x >= MIN_X && x <= MAX_X && z >= MIN_Z && z <= MAX_Z;
 
 const features = await layerFeatures('ch.bazl.luftfahrthindernis', FRAME.lv95, { cache: 'geoadmin_luftfahrthindernis', refresh: process.argv.includes('--refresh'), log });
 const masts = [], spans = [];

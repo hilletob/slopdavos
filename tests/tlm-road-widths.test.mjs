@@ -42,8 +42,7 @@ test('a street in the settlement is as wide as its paving measures, within its c
 test('the geodata has the roads as wide as surveyed', () => {
   const width = (id) => DAVOS_DATA.roads.find((r) => r.id === id).width;
   assert.equal(width('w532042373'), 3.5, 'Zügenstrasse');
-  assert.equal(width('w231976414'), 3.5, 'Sapünerstrasse');
-  assert.equal(width('w231976415'), 2.8, 'Hautweg');
+  assert.equal(width('w231976411'), 2.8, 'Hautweg');
   assert.equal(width('w41952830'), 3.5, 'Bahnhofstrasse, Wiesen');
   assert.equal(width('w26127865'), 4.2, 'Mattawaldstrasse');
   assert.equal(width('w213211117'), 3.1, 'Hitzenbodenstrasse');

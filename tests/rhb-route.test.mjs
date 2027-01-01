@@ -6,7 +6,7 @@ import { WEF, WEF_STATION, stationOpen } from '../js/homebase.js';
 import { CAR_GAP, CONSIST, UNIT_LENGTH } from '../js/rhb-model.js';
 import { RHB_DRIVE, rhbTimetable } from '../js/missions-data-fun.js';
 
-const line = buildLine(DAVOS_DATA.railways, DAVOS_DATA.stations, DAVOS_DATA.meta.bounds);
+const line = buildLine(DAVOS_DATA.railways, DAVOS_DATA.stations);
 const ways = DAVOS_DATA.railways.filter((r) => r.kind === 'narrow_gauge');
 const DEG = 180 / Math.PI, STEP = 0.25;
 const between = (a, b) => Math.acos(Math.min(1, a.dx * b.dx + a.dz * b.dz)) * DEG;

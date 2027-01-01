@@ -20,7 +20,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { FRAME, WORLD_BOUNDS, lv95ToWorld } from '../js/davos-frame.js';
+import { FRAME, wellInMap, lv95ToWorld } from '../js/davos-frame.js';
 import { rdp, flat } from './osm-geometry.mjs';
 import { layerFeatures, linesOf } from './geoadmin.mjs';
 
@@ -32,9 +32,8 @@ const log = (...a) => console.log('[tour-routes]', ...a);
 const refresh = process.argv.includes('--refresh');
 const argOf = (name) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : null; };
 
-const [MIN_X, MIN_Z, MAX_X, MAX_Z] = WORLD_BOUNDS;
 const INSET = 10;
-const inside = ([x, z]) => x >= MIN_X + INSET && x <= MAX_X - INSET && z >= MIN_Z + INSET && z <= MAX_Z - INSET;
+const inside = ([x, z]) => wellInMap(x, z, INSET);
 const pathLength = (p) => { let s = 0; for (let i = 1; i < p.length; i++) s += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return s; };
 // Simplified to `eps` m, in halves (a loop's ends meet, which would collapse it to a point)
 const simplify = (pts, eps) => {

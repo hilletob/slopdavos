@@ -70,7 +70,8 @@ test('the T-bars, drag lifts, gondolas and tramways get terminals at both ends, 
   // few metres of the OSM footprint's, the wall running on across the rope
   for (const t of LIFT_TERMINALS.filter((t) => t.mode === 'housed')) {
     assert.ok(t.facade, `${t.lift} (${t.valley ? 'valley' : 'top'}): no measured facade`);
-    assert.ok(Math.abs(t.facade.d - t.facade.osm) < 6.5, `${t.lift}: the facade ${t.facade.d} m against the footprint's ${t.facade.osm} m`);
+    // (the Parsennhüttenbahn's valley station: OpenStreetMap's footprint takes in the restaurant, whose wing reaches past the ropes' hall)
+    assert.ok(Math.abs(t.facade.d - t.facade.osm) < (t.lift === 'Parsennhüttenbahn' && t.valley ? 9 : 6.5), `${t.lift}: the facade ${t.facade.d} m against the footprint's ${t.facade.osm} m`);
     assert.ok(t.facade.left + t.facade.right > 1 && t.facade.top > t.facade.foot0, t.lift);
   }
   for (const k of Object.keys(LIFT_PORTALS)) assert.ok(LIFT_TERMINALS.some((t) => t.facade === LIFT_PORTALS[k]), `${k}: no such housed end`);

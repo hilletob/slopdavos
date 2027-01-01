@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SHOPS_DATA } from '../js/shops-data.js';
-import { WORLD_BOUNDS } from '../js/davos-frame.js';
+import { inMap } from '../js/davos-frame.js';
 
 test('the businesses of Davos come with sign styles, inside the map', () => {
   assert.ok(SHOPS_DATA.length > 200, `${SHOPS_DATA.length} businesses`);
-  const [minX, minZ, maxX, maxZ] = WORLD_BOUNDS;
   for (const s of SHOPS_DATA) {
-    assert.ok(s.x >= minX && s.x <= maxX && s.z >= minZ && s.z <= maxZ, s.name);
+    assert.ok(inMap(s.x, s.z), s.name);
     assert.ok(s.brand.text && /^#[0-9a-f]{6}$/i.test(s.brand.colour) && /^#[0-9a-f]{6}$/i.test(s.brand.background), s.name);
   }
 });

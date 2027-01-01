@@ -19,8 +19,8 @@ const IDS = ['w314876850', 'w1525791673', 'w314876917', 'w314876901', 'w96523952
   'w314876905', 'w1525791678', 'w314876919', 'w1525791679', 'w314876904', 'w263294567', 'w1525791681', 'w263294576',
   'w314876915', 'w314876902', 'w314876863', 'w314876910', 'w328487384', 'w328487385', 'w314876898', 'w314876892',
   'w314876853', 'w314876895', 'w314876900', 'w314876872', 'w314876889', 'w328282310', 'w314876867', 'w328282303',
-  'w314876857', 'w328283291', 'w328277979', 'w314873985', 'w314873988', 'w328283662', 'w314873986', 'w314873983',
-  'w314873979', 'w328277992', 'w328283316', 'w718086799', 'w328303247', 'w328300525'];
+  'w314876857', 'w328283291', 'w314873985', 'w314873988', 'w328283662', 'w314873986', 'w314873983',
+  'w314873979', 'w328277992', 'w328283316', 'w718086799'];
 // (in no list of this round's: the farmhouse at Dischmastrasse 103, which the batch of its stable at 103.1 holds; the lower
 // Dischma's list names it but has no batch for it)
 const NO_LIST = ['w314876850'];
@@ -39,7 +39,7 @@ const ALSO_LISTED = ['w1525791680'];
 // (and the lean-to of the stable at Dischmastrasse 123, in no list)
 const ALSO = [...ALSO_LISTED, 'w1525783078'];
 // (the round's forty-seven, yf-a … yf-zu)
-const BRIEF = 47;
+const BRIEF = 44;
 // (the streamed batches round the houses without an OpenStreetMap building of their own that the houses take: the pit by the
 // stable at Dischmastrasse 103.1, the terrace by Dischmastrasse 107, the garage by Dischmastrasse 105 and the tower of the
 // building at Pischa 4.1)
@@ -80,7 +80,7 @@ const box = (h) => {
   return [Math.min(...xs) - 40, Math.max(...xs) + 40, Math.min(...zs) - 40, Math.max(...zs) + 40];
 };
 
-test('the quarter: its forty-six buildings, each excluding its surveyed batches, none excluded twice, the lifts\' stations left', async () => {
+test('the quarter: its forty-three buildings, each excluding its surveyed batches, none excluded twice, the lifts\' stations left', async () => {
   assert.deepEqual(HOUSES.filter((h) => h.id).map((h) => h.id).sort(), [...IDS].sort());
   assert.equal(HOUSES.filter((h) => !h.id).length, 0);
   assert.deepEqual(BURIED.map((b) => b.id).sort(), [...BURIED_IDS].sort());
@@ -273,8 +273,8 @@ test('the streets, the lanes, the neighbours: nothing of the street on them', ()
     }
   }
   // the Dischmastrasse, the Dischmaweg, the Lucksch Alpweg, the Rüedisch Tälliweg, the Pedrabärgweg, the Pedramederweg, the
-  // Flüelamederweg, the Mönchalpweg, the Jöriseenweg and the Vereina's road pass the houses
-  for (const name of ['Dischmastrasse', 'Dischmaweg', 'Lucksch Alpweg', 'Rüedisch Tälliweg', 'Pedrabärgweg', 'Pedramederweg', 'Flüelamederweg', 'Mönchalpweg', 'Jöriseenweg', 'Vereina']) assert.ok(DAVOS_DATA.roads.some((r) => r.name === name), name);
+  // Flüelamederweg, the Mönchalpweg, and the Jöriseenweg pass the houses
+  for (const name of ['Dischmastrasse', 'Dischmaweg', 'Lucksch Alpweg', 'Rüedisch Tälliweg', 'Pedrabärgweg', 'Pedramederweg', 'Flüelamederweg', 'Mönchalpweg', 'Jöriseenweg']) assert.ok(DAVOS_DATA.roads.some((r) => r.name === name), name);
 });
 
 test('the railways\' tracks in the open stay clear: every outline and every part 2.2 m and more from its middle', () => {

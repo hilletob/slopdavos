@@ -4,7 +4,7 @@
 // tracks. An 8 m terrain grid can't hold a 6 m road beneath the ground either, so an underpass is built the other way
 // round: the terrain tool cuts the road's trench through, and the geodata tool opens the road and carries what crosses
 // above (the tracks, the Grischunaweg) over the cut on decks, under which js/city-grid.js lays the lid and the walls.
-import { lonLatToWorld, WORLD_BOUNDS } from '../js/davos-frame.js';
+import { lonLatToWorld, inMap } from '../js/davos-frame.js';
 
 const DRIVE = /^(primary|secondary|tertiary|residential|unclassified|living_street|service)(_link)?$/;
 const MAX_LENGTH = 60; // (m) longer ones are real tunnels
@@ -30,8 +30,7 @@ export function findUnderpasses(osm) {
     if (!BUILT.has(way.id) || !DRIVE.test(t.highway || '') || !isOn(t.tunnel) || t.tunnel === 'building_passage' || t.access === 'private' || t.access === 'no') continue;
     const pts = world(way), a = pts[0], b = pts[pts.length - 1], len = Math.hypot(b.x - a.x, b.z - a.z);
     if (len > MAX_LENGTH || len < 1) continue;
-    const [x0, z0, x1, z1] = WORLD_BOUNDS;
-    if (a.x < x0 || a.x > x1 || a.z < z0 || a.z > z1) continue;
+    if (!inMap(a.x, a.z)) continue;
     if (!rails.some((r) => r.some((p, i) => i > 0 && pts.some((q, k) => k > 0 && crosses(r[i - 1], p, pts[k - 1], q))))) continue;
     out.push({ way, a, b, len, ux: (b.x - a.x) / len, uz: (b.z - a.z) / len, half: (parseFloat(t.width) || 6) / 2 });
   }

@@ -1,5 +1,3 @@
-import { WORLD_BOUNDS } from './davos-frame.js';
-
 // js/heat-trail.js
 // Where the players go, for the public heat map (heatmap.html, js/heatmap-page.js): the world in cells of HEAT_CELL
 // metres, and a count for every cell the player enters, by the group of the way of travel. Standing counts nothing, a
@@ -8,8 +6,10 @@ import { WORLD_BOUNDS } from './davos-frame.js';
 // player beside them.
 
 export const HEAT_CELL = 16; // m
-export const HEAT_ORIGIN = [WORLD_BOUNDS[0], WORLD_BOUNDS[1]];
-export const HEAT_SIZE = [Math.ceil((WORLD_BOUNDS[2] - WORLD_BOUNDS[0]) / HEAT_CELL), Math.ceil((WORLD_BOUNDS[3] - WORLD_BOUNDS[1]) / HEAT_CELL)];
+// (the map's corner and extent as they were when the counting began: the stored cells are numbered from there, and the table takes
+// no others; what the map has gained since, Filisur and the Parsenn's north, is not counted)
+export const HEAT_ORIGIN = [-9500, -4300];
+export const HEAT_SIZE = [1313, 1013];
 /** The groups, by their index on the wire and in the table */
 export const HEAT_GROUPS = ['foot', 'wheels', 'snow', 'air', 'rail'];
 /** Beside the trails, single places: where it crashed, where a night was spent in the camper (the groups after HEAT_GROUPS', shown only when asked for) */

@@ -9,7 +9,7 @@ import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { buildLine, routePoint } from '../js/rhb-route.js';
 import { loadI18n } from './helpers/dom-stub.mjs';
 
-const line = buildLine(DAVOS_DATA.railways, DAVOS_DATA.stations || [], DAVOS_DATA.meta.bounds), platz = line.stations.find((s) => s.name === 'Davos Platz');
+const line = buildLine(DAVOS_DATA.railways, DAVOS_DATA.stations || []), platz = line.stations.find((s) => s.name === 'Davos Platz');
 const coming = (left, more = {}) => ({ trains: [{ dir: 'south', s: platz.south - left, nextStop: platz.south, speed: 14, off: 0, dwell: 0, ...more }], line });
 
 test('a train is announced to whoever stands on its platform, in good time', () => {

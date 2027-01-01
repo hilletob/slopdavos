@@ -36,14 +36,14 @@ test('from every top a way leads round what stands there onto a run, turning no 
       }
     }
   }
-  assert.deepEqual(without, ['Meierhofertäli'], 'only where the map has no run'); // (off the terrain one can walk on)
+  assert.deepEqual(without, ['Furka Zipper'], 'only where the run begins at the very top, across the lift');
   assert.equal(Object.keys(LIFT_EXITS).length, tops.length);
 });
 
 test('every T-bar takes whoever is on skis, pulls them up over the snow and lets go by the run', () => {
   assert.deepEqual([TOW.load, TOW.lead, TOW.side], [tows.LOAD, tows.LEAD, tows.APART]);
   const lines = liftLines({ loops: LIFT_CONTROLS, trams: new Map(), funiculars: new Map(), stops: {}, nameOf: (id) => BERGBAHNEN.ropeways.find((r) => r.id === id)?.name });
-  assert.equal(lines.length, 12, lines.map((l) => l.name).join(', '));
+  assert.equal(lines.length, 14, lines.map((l) => l.name).join(', '));
   for (const line of lines) {
     const rides = createLiftRides({ lines: [line], ground: height }), c = LIFT_CONTROLS.get(line.id), foot = line.stops.valley, y = height(foot.x, foot.z), running = c.running;
     line.running = () => true; void running; // (it is summer in here)

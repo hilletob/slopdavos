@@ -6,7 +6,7 @@ import {
   TOWN_LANDMARKS,
   LANDMARK_SITES,
   TOWN_BOUNDS,
-  getTownBoundsAtZ,
+  clampToMap,
   MAP_FRAME,
   getLocationLabel,
   isTypingInField,
@@ -258,7 +258,7 @@ function mapLayers() {
   const L = {};
   // The mapped area
   L.mapArea = new Path2D();
-  addRing(L.mapArea, MAP_FRAME);
+  for (const ring of MAP_FRAME) addRing(L.mapArea, ring);
 
   // Parkland (NYC Parks properties), the curb islands (blocks: raised sidewalks & lots) and the park blocks, exactly
   // as city-grid.js / buildings.js treat them
@@ -931,11 +931,9 @@ class MapSystem {
     };
   }
 
-  // Teleports land on Manhattan: inside the island's extent at that latitude
+  // Teleports land in the mapped area
   clampToMap(p) {
-    const z = Math.max(TOWN_BOUNDS.minZ + 25, Math.min(TOWN_BOUNDS.maxZ - 25, p.z));
-    const shore = getTownBoundsAtZ(z);
-    const result={ x: Math.max(shore.westX + 12, Math.min(shore.eastX - 12, p.x)), z };
+    const result = clampToMap(p.x, p.z, 12);
     if(GEO.irregular){
       const block=blockAt(result.x,result.z);
       if(waterAt(result.x,result.z)||(block&&!block.sidewalk&&!block.park)){

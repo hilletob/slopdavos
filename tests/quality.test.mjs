@@ -114,6 +114,6 @@ test('Ultra: only settings the desktop profile has, none of them less; never cho
 test('the finer aerial pictures: outside the ground drawn from its cover only, every file there', async () => {
   const { readFileSync, existsSync } = await import('node:fs'), read = (p) => JSON.parse(readFileSync(new URL(`../data/${p}`, import.meta.url), 'utf8'));
   const fine = read('ortho-fine/index.json').tiles, covered = new Set(read('ground-classes/index.json').tiles.map((t) => `${t.i0}/${t.j0}`));
-  assert.ok(fine.length > 900);
+  assert.ok(fine.length > 800);
   for (const t of fine) { assert.ok(!covered.has(`${t.i0}/${t.j0}`), t.f); assert.ok(existsSync(new URL(`../data/ortho-fine/${t.f}`, import.meta.url)), t.f); }
 });

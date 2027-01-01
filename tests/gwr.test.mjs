@@ -3,15 +3,14 @@ import fs from 'node:fs';
 import test from 'node:test';
 import { GWR } from '../js/gwr-data.js';
 import { FACADE, gwrFacade, gwrStoreyHeight, nearestGwr, gwrBuilding, MATCH_RADIUS } from '../js/gwr.js';
-import { WORLD_BOUNDS } from '../js/davos-frame.js';
+import { nearMap } from '../js/davos-frame.js';
 
 test('the GWR extract is compact, inside the frame, and holds plausible register values', () => {
   const n = GWR.count;
   assert.ok(n > 3000 && n < 10000, `${n} buildings`);
   for (const key of ['x', 'z', 'k', 'f', 'y']) assert.equal(GWR[key].length, n, key);
-  const [minX, minZ, maxX, maxZ] = WORLD_BOUNDS;
   for (let i = 0; i < n; i++) {
-    assert.ok(GWR.x[i] >= minX - 1 && GWR.x[i] <= maxX + 1 && GWR.z[i] >= minZ - 1 && GWR.z[i] <= maxZ + 1);
+    assert.ok(nearMap(GWR.x[i], GWR.z[i], 1));
     assert.ok(Number.isInteger(GWR.f[i]) && GWR.f[i] >= 0 && GWR.f[i] < 40);
     assert.ok(GWR.y[i] === 0 || (GWR.y[i] > 1200 && GWR.y[i] <= 2030), `year ${GWR.y[i]}`);
   }

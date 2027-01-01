@@ -7,7 +7,8 @@
 // Writes data/swissimage/index.json ({ chunk, margin, tiles: [{ f, i0, j0, x0, z0, x1, z1, res }] }: the image extents in
 // world coordinates, margin included) and
 // data/swissimage/<i0>-<j0>.webp. Raw JPEGs are cached in tools/data/cache/swissimage/.
-// usage: node tools/fetch-swissimage.mjs [--hires]   (needs cwebp: brew install webp)
+// usage: node tools/fetch-swissimage.mjs [--hires] [--missing]   (needs cwebp: brew install webp)
+// --missing: only the chunks the index does not have yet (the map grew); the others stay as they are.
 // --hires: the high-resolution profile, generated locally and not committed (data/hires/ is ignored by git): 0.25 m on
 // the valley floor, 0.5 m on the lower slopes, 1 m higher up, into data/hires/swissimage/. The browser prefers it near
 // the camera when it is there (js/swissimage.js) and falls back to data/swissimage/ otherwise.
@@ -15,11 +16,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { FRAME, worldToLv95 } from '../js/davos-frame.js';
+import { FRAME, inMap, worldToLv95 } from '../js/davos-frame.js';
 import { parseTerrain } from '../js/terrain-grid.js';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
-const HIRES = process.argv.includes('--hires');
+const HIRES = process.argv.includes('--hires'), MISSING = process.argv.includes('--missing');
 const OUT = path.join(DIR, '..', 'data', ...(HIRES ? ['hires', 'swissimage'] : ['swissimage']));
 const CACHE = path.join(DIR, 'data', 'cache', 'swissimage');
 const WMS = 'https://wms.geo.admin.ch/';
@@ -34,6 +35,7 @@ const T = parseTerrain(file.buffer.slice(file.byteOffset, file.byteOffset + file
 const tiles = [];
 for (let j0 = 0; j0 < T.rows - 1; j0 += CHUNK) for (let i0 = 0; i0 < T.cols - 1; i0 += CHUNK) {
   const i1 = Math.min(i0 + CHUNK, T.cols - 1), j1 = Math.min(j0 + CHUNK, T.rows - 1);
+  if (!inMap(T.minX + (i0 + 0.5) * T.cell, T.minZ + (j0 + 0.5) * T.cell)) continue;
   let lo = Infinity;
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) lo = Math.min(lo, T.heights[j * T.cols + i] + FRAME.H0);
   const res = (lo < 1650 ? 0.5 : lo < 1900 ? 1 : 2) / (HIRES ? 2 : 1);
@@ -50,9 +52,12 @@ async function fetchRetry(url) {
   }
 }
 
-// Download into a staging directory, then swap it in
-const staging = `${OUT}.staging`;
-fs.rmSync(staging, { recursive: true, force: true });
+const had = MISSING && fs.existsSync(path.join(OUT, 'index.json')) ? JSON.parse(fs.readFileSync(path.join(OUT, 'index.json'), 'utf8')).tiles : [];
+if (MISSING) { const there = new Set(had.map((t) => t.f)); tiles.splice(0, tiles.length, ...tiles.filter((t) => !there.has(t.f))); log(`${tiles.length} of them missing`); }
+
+// Download into a staging directory, then swap it in (the missing ones only: straight to their place)
+const staging = MISSING ? OUT : `${OUT}.staging`;
+if (!MISSING) fs.rmSync(staging, { recursive: true, force: true });
 fs.mkdirSync(staging, { recursive: true });
 let next = 0, done = 0, bytes = 0;
 await Promise.all(Array.from({ length: CONCURRENCY }, async () => {
@@ -77,10 +82,9 @@ await Promise.all(Array.from({ length: CONCURRENCY }, async () => {
   }
 }));
 fs.writeFileSync(path.join(staging, 'index.json'), JSON.stringify({
-  source: 'swisstopo SWISSIMAGE (WMS ch.swisstopo.swissimage)', fetched: new Date().toISOString().slice(0, 10), chunk: CHUNK, margin: MARGIN, tiles
+  source: 'swisstopo SWISSIMAGE (WMS ch.swisstopo.swissimage)', fetched: new Date().toISOString().slice(0, 10), chunk: CHUNK, margin: MARGIN, tiles: [...had, ...tiles].sort((a, b) => a.j0 - b.j0 || a.i0 - b.i0)
 }));
-fs.rmSync(OUT, { recursive: true, force: true });
-fs.renameSync(staging, OUT);
+if (!MISSING) { fs.rmSync(OUT, { recursive: true, force: true }); fs.renameSync(staging, OUT); }
 log(`stored ${tiles.length} images, ${(bytes / 1048576).toFixed(1)} MB -> ${OUT}`);
 // the blemishes that read wrong on the terrain painted out (js/ortho-retouch.js)
-execFileSync(process.execPath, [path.join(DIR, 'retouch-swissimage.mjs'), HIRES ? '--hires' : '--light'], { stdio: 'inherit' });
+if (!MISSING) execFileSync(process.execPath, [path.join(DIR, 'retouch-swissimage.mjs'), HIRES ? '--hires' : '--light'], { stdio: 'inherit' });

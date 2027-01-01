@@ -22,13 +22,16 @@ const IDS = [
   'w317335986', 'w1071415633', 'w317335988', 'w314831967', 'w317335992', 'w314824298', 'w317335989', 'w314824299',
   'w317335991', 'w317335990', 'w314824300', 'w314822146', 'w317335985', 'w314822147', 'w314822145', 'w314822144',
   'w314831969', 'w314822140', 'w1531560673', 'w215646949', 'w215646950', 'w215646935', 'w215646937', 'w215646925',
-  'w944416923', 'w1531561372', 'w1531561373', 'w314822143', 'w1071415625', 'w314831968'
+  'w944416923', 'w1531561372', 'w1531561373', 'w314822143', 'w1071415625', 'w314831968',
+  // (the huts on the Wiesner Alp past the map's edge until 2027)
+  'w215646924', 'w215646940', 'w215646892', 'w215646919', 'w215646978', 'w215646967', 'w215646930', 'w215646987', 'w215646957'
 ];
 // (the huts and sheds on the Wiesner Alp, the shed by Oberer Riedweg 5.1, the garages by Riedweg 38 and 42, the sheds by
 // Hauptstrasse 10 and by Eggaltiweg 2.1: OpenStreetMap's, in no list)
 const NO_LIST = [
   'w215646949', 'w215646950', 'w215646935', 'w215646937', 'w215646925', 'w944416923', 'w1531561372', 'w1531561373',
-  'w314822143', 'w1071415625', 'w314831968'
+  'w314822143', 'w1071415625', 'w314831968',
+  'w215646924', 'w215646940', 'w215646892', 'w215646919', 'w215646978', 'w215646967', 'w215646930', 'w215646987', 'w215646957'
 ];
 // (the round's buildings another module builds: none)
 const LEFT_OUT = [];
@@ -42,9 +45,9 @@ const ALSO_LISTED = [];
 const ALSO = [];
 // (the round's forty-three, wa-a … wa-zq)
 const BRIEF = 43;
-// (the huts on the Wiesner Alp OpenStreetMap does not have: their batches)
+// (the huts at the Wiesner Alp's west end: their batches; OpenStreetMap has two of them in one footprint)
 const LEFTOVERS = [[-9521.6, 9464.8], [-9534.2, 9418.7], [-9515.1, 9447.1], [-9512.5, 9432.4], [-9525.7, 9433.2], [-9515.2, 9405.2], [-9520.7, 9393.5], [-9510.6, 9449.1], [-9519.7, 9421], [-9509.9, 9470.1]];
-const NO_OSM = LEFTOVERS.length;
+const NO_OSM = 1;
 // (the batches of the neighbouring quarters' houses next to these: the Unterer Riedweg's and the Hauptstrasse's (wb, the
 // Oberer Schluochtweg, and wh, the Hauptstrasse))
 const NEIGHBOUR_BATCHES = [[-8625.1, 10504.1], [-8594.8, 10495.4], [-8589.9, 10488.9], [-8600.4, 10499], [-8499.4, 10505.4], [-8474.5, 10476.5], [-8532.6, 10497.6], [-8510.5, 10486.7], [-8474.9, 10482.9], [-8478, 10457.2], [-8522.9, 10494.4], [-8480.5, 10481.7], [-8469.1, 10456.8], [-8475.4, 10431]];

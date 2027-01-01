@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { inMap } from '../js/davos-frame.js';
 import test from 'node:test';
 import {
   DEPOTS, ENTER_RADIUS, VEHICLE_FOOTPRINTS, VEHICLE_LABELS, GTA_START, EXIT_MAX_AGL,
@@ -8,7 +9,6 @@ import {
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { HELIPAD } from '../js/helipad.js';
 
-const [minX, minZ, maxX, maxZ] = DAVOS_DATA.meta.bounds;
 
 test('depots: ids unique, known types, finite places inside the map, labelled, a season each', () => {
   const ids = new Set();
@@ -17,7 +17,7 @@ test('depots: ids unique, known types, finite places inside the map, labelled, a
     ids.add(d.id);
     assert.ok(VEHICLE_LABELS[d.type], `${d.id}: unknown type ${d.type}`);
     assert.ok([d.x, d.z, d.heading].every(Number.isFinite), d.id);
-    assert.ok(d.x > minX && d.x < maxX && d.z > minZ && d.z < maxZ, `${d.id} outside the map`);
+    assert.ok(inMap(d.x, d.z), `${d.id} outside the map`);
     assert.ok(d.label && typeof d.label === 'string', d.id);
     assert.ok(['all', 'winter'].includes(d.season), d.id);
   }

@@ -1,7 +1,7 @@
 import { lakeFloor } from './davos-lake.js';
 import * as THREE from 'three/webgpu';
 import { heightAround } from './terrain-around.js';
-import { parseTerrain, gridHeight, gridHeightOn, gridNormal, subdivideTriangles, cutToGrid, splitAtCuts, cutOf, cutRegion, fillCuts, gridLevels, pickLevel, cutTriangles, fineSlot, fineIn, clearFine, lowerGround, plainHeight, plainHeightOn, sparseArray } from './terrain-grid.js';
+import { parseTerrain, cellOn, cellAt, gridHeight, gridHeightOn, gridNormal, subdivideTriangles, cutToGrid, splitAtCuts, cutOf, cutRegion, fillCuts, gridLevels, pickLevel, cutTriangles, fineSlot, fineIn, clearFine, lowerGround, plainHeight, plainHeightOn, sparseArray } from './terrain-grid.js';
 import { cutAtGrid } from './ground-geometry.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { QUALITY } from './quality.js';
@@ -106,12 +106,14 @@ async function loadBinary(url) {
 // (parsed in a function of its own: the downloaded file, awaited in this module's top level, would stay alive with it)
 const loadTerrain = async () => {
   const [ground, around] = await Promise.all([loadBinary(TERRAIN_URL), loadBinary(AROUND_URL)]), grid = parseTerrain(ground);
-  grid.around = heightAround(grid, around, (x, z) => gridHeight(grid, x, z));
-  grid.aroundCell = 50; // m: the cells of its inner ring
+  grid.around = heightAround(grid, around, (x, z) => plainHeight(grid, x, z)); // (a stream's bed at the edge asks for the ground beyond it)
+  grid.aroundCell = 64; // m: the cells of its inner ring
   grid.aroundFile = around; // (js/surroundings.js builds the relief from it)
   return grid;
 };
 export const TERRAIN = await loadTerrain();
+/** Whether node (i, j) is a corner of a mapped cell */
+const nodeOn = (i, j) => cellOn(TERRAIN, i, j) || cellOn(TERRAIN, i - 1, j) || cellOn(TERRAIN, i, j - 1) || cellOn(TERRAIN, i - 1, j - 1);
 
 // The rivers and the lake (DAVOS_DATA.water rings, flat [x, z, …])
 const pip = (ring, x, z) => { let inside = false; for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) { if ((ring[i + 1] > z) !== (ring[j + 1] > z) && x < ((ring[j] - ring[i]) * (z - ring[i + 1])) / (ring[j + 1] - ring[i + 1]) + ring[i]) inside = !inside; } return inside; };
@@ -232,8 +234,7 @@ export const getLandwasserTunnel = () => getRoadTunnels().find((t) => t.name ===
 // (The tunnels of the line through the map: a way running off it, like the Vereina's, has no mouth to open.)
 export const getRhBTunnels = () => {
   if (rhbTunnels) return rhbTunnels;
-  const [x0, z0, x1, z1] = DAVOS_DATA.meta.bounds;
-  const inside = (x, z) => x > x0 && x < x1 && z > z0 && z < z1;
+  const inside = (x, z) => cellAt(TERRAIN, x, z) >= 0;
   return rhbTunnels = DAVOS_DATA.railways
     .filter((r) => r.kind === 'narrow_gauge' && r.tunnel && r.pts.length >= 4 && inside(r.pts[0], r.pts[1]) && inside(r.pts.at(-2), r.pts.at(-1)))
     .map((r) => tunnelProfile(r, groundHeight, 3));
@@ -772,25 +773,21 @@ export function pierClear(x, z, ux, uz, half) {
 }
 
 // --- Water level: the river and lake surfaces are the lowest ground within ~12 m (banks and quays rise above) --------
-// (built when first asked for, and let go after the city is built, releaseWaterLevel: 8 MB only the build reads)
-let WATER_LEVEL = null;
-const waterLevel = () => WATER_LEVEL || (WATER_LEVEL = (() => {
+// (asked at the water's own corners only: worked out there, not for the whole map, which took twice the grid's memory)
+const lowestRound = (i, j) => {
   const { cols, rows, heights } = TERRAIN, R = 3;
-  const tmp = new Float32Array(heights.length), out = new Float32Array(heights.length);
-  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-    let m = Infinity;
-    for (let d = Math.max(0, i - R); d <= Math.min(cols - 1, i + R); d++) m = Math.min(m, heights[j * cols + d]);
-    tmp[j * cols + i] = m;
-  }
-  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-    let m = Infinity;
-    for (let d = Math.max(0, j - R); d <= Math.min(rows - 1, j + R); d++) m = Math.min(m, tmp[d * cols + i]);
-    out[j * cols + i] = m;
-  }
-  return { ...TERRAIN, heights: out, fine: null, channels: null };
-})());
-export const waterSurfaceHeight = (x, z) => gridHeight(waterLevel(), x, z);
-export const releaseWaterLevel = () => { WATER_LEVEL = null; };
+  let m = Infinity;
+  for (let b = Math.max(0, j - R); b <= Math.min(rows - 1, j + R); b++) for (let a = Math.max(0, i - R); a <= Math.min(cols - 1, i + R); a++) if (heights[b * cols + a] < m && nodeOn(a, b)) m = heights[b * cols + a];
+  return m;
+};
+export function waterSurfaceHeight(x, z) {
+  const { cols, minX, minZ, cell } = TERRAIN, k = cellAt(TERRAIN, x, z);
+  if (k < 0) return groundHeight(x, z);
+  const i = k % cols, j = (k - i) / cols, fu = (x - minX) / cell - i, fv = (z - minZ) / cell - j, h00 = lowestRound(i, j), h11 = lowestRound(i + 1, j + 1);
+  if (fu >= fv) { const h10 = lowestRound(i + 1, j); return h00 + fu * (h10 - h00) + fv * (h11 - h10); }
+  const h01 = lowestRound(i, j + 1);
+  return h00 + fv * (h01 - h00) + fu * (h11 - h01);
+}
 
 // --- The water bodies' edges: what the mapped water (DAVOS_DATA.water) is like at its shore, still or running, and where
 // a pond lies level in the survey, the natural bank js/city-grid.js draws round it instead of a quay wall (plain
@@ -1057,6 +1054,25 @@ const scratch = (name, Type, n) => {
 const terrainChunks = [];
 const chunkByKey = new Map(); // "i0/j0" -> its record in terrainChunks
 const _n = { x: 0, y: 1, z: 0 };
+// The cells of a block that are not mapped (js/terrain-grid.js grid.fields), for gridLevels; null: all of them are
+function holeIn(i0, j0, nc, nr) {
+  const F = TERRAIN.fields;
+  if (!F) return null;
+  let some = false;
+  for (let j = j0; j < j0 + nr - 1; j += F.n) for (let i = i0; i < i0 + nc - 1; i += F.n) if (!cellOn(TERRAIN, i, j)) some = true;
+  return some ? (a, b, c) => !cellOn(TERRAIN, i0 + a, j0 + c) : null;
+}
+const anyOn = (i0, j0, nc, nr) => {
+  const n = TERRAIN.fields?.n || Infinity;
+  for (let j = j0; j < j0 + nr - 1; j += n) for (let i = i0; i < i0 + nc - 1; i += n) if (cellOn(TERRAIN, i, j)) return true;
+  return false;
+};
+// (and its nodes out there, which no triangle uses, at the height of one on the map: for the bounds)
+function levelHole(i0, j0, nc, nr, ys) {
+  let on = 0;
+  for (let v = 0; v < nc * nr; v++) if (nodeOn(i0 + v % nc, j0 + Math.floor(v / nc))) { on = ys[v]; break; }
+  for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) if (!nodeOn(i0 + c, j0 + r)) ys[r * nc + c] = on;
+}
 // One chunk's geometry: every node (`steps` null) or only those the given coarse levels use, renumbered
 function chunkGeometry(i0, j0, nc, nr, steps = null) {
   if (steps) return coarseGeometry(i0, j0, nc, nr, steps);
@@ -1081,7 +1097,9 @@ function chunkGeometry(i0, j0, nc, nr, steps = null) {
   // wherever they show); the chunk's border keeps every node, so neighbours at any levels meet without cracks.
   const ys = scratch('ys', Float32Array, nc * nr);
   for (let v = 0; v < ys.length; v++) ys[v] = positions[v * 3 + 1];
-  let { index, levels } = gridLevels(nc - 1, nr - 1, SINGLE_LEVEL ? null : ys, SINGLE_LEVEL ? [1] : LOD_STEPS);
+  const hole = holeIn(i0, j0, nc, nr);
+  if (hole) { levelHole(i0, j0, nc, nr, ys); for (let v = 0; v < ys.length; v++) positions[v * 3 + 1] = ys[v]; }
+  let { index, levels } = gridLevels(nc - 1, nr - 1, SINGLE_LEVEL ? null : ys, SINGLE_LEVEL ? [1] : LOD_STEPS, { hole });
   let pos = positions, nor = normals;
   // The fine level's cells (terrain-grid.js grid.fine: the house fronts in town) drawn finer at full detail
   if (TERRAIN.fine || TERRAIN.channels) ({ positions: pos, normals: nor, index, levels } = refineChunk(i0, j0, nc, nr, positions, normals, index, levels));
@@ -1117,8 +1135,10 @@ function coarseGeometry(i0, j0, nc, nr, steps) {
   // (scratch buffers kept between the chunks)
   const ys = scratch('ys', Float32Array, nc * nr);
   for (let r = 0; r < nr; r++) for (let c = 0, k = (j0 + r) * cols + i0, v = r * nc; c < nc; c++, k++, v++) ys[v] = heights[k] - cutAt(k) / 1000;
+  const hole = holeIn(i0, j0, nc, nr);
+  if (hole) levelHole(i0, j0, nc, nr, ys);
   if (TERRAIN.channels) sinkChannels(i0, j0, nc, nr, ys, steps[0]);
-  const { index, levels } = gridLevels(nc - 1, nr - 1, SINGLE_LEVEL ? null : ys, steps, { view: true });
+  const { index, levels } = gridLevels(nc - 1, nr - 1, SINGLE_LEVEL ? null : ys, steps, { view: true, hole });
   const box = new THREE.Box3();
   chunkBounds(box, i0, j0, nc, nr, ys);
   // The nodes renumbered in the order the triangles ask for them (typed buffers: many chunks one after the other)
@@ -1153,6 +1173,7 @@ let nothing = null;
 function unbuiltGeometry(i0, j0, nc, nr) {
   const { cols, heights } = TERRAIN, ys = scratch('ys', Float32Array, nc * nr), g = new THREE.BufferGeometry();
   for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) ys[r * nc + c] = heights[(j0 + r) * cols + i0 + c] - cutAt((j0 + r) * cols + i0 + c) / 1000;
+  if (holeIn(i0, j0, nc, nr)) levelHole(i0, j0, nc, nr, ys);
   nothing ??= [new THREE.BufferAttribute(new Float32Array(9), 3), new THREE.BufferAttribute(new Int8Array(9), 3, true), new THREE.BufferAttribute(new Uint16Array(3), 1)];
   g.setAttribute('position', nothing[0]); g.setAttribute('normal', nothing[1]); g.setIndex(nothing[2]); g.setDrawRange(0, 0);
   chunkBounds(g.boundingBox = new THREE.Box3(), i0, j0, nc, nr, ys);
@@ -1401,12 +1422,14 @@ export function buildTerrainMeshes(material, { chunk = CHUNK, carve = null, dept
   const { cols, rows, cell, minX, minZ } = TERRAIN;
   baseCut = sparseArray(Uint16Array, cols * rows);
   for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    if (!nodeOn(i, j)) continue;
     const k = j * cols + i, d = Math.max(carve ? carve(minX + i * cell, minZ + j * cell) : 0, depths ? depths[k] : 0);
     if (d > 0) baseCut.set(k, Math.min(65535, Math.round(d * 1000)));
   }
   const meshes = [];
   for (let j0 = 0; j0 < rows - 1; j0 += chunk) for (let i0 = 0; i0 < cols - 1; i0 += chunk) {
     const nc = Math.min(chunk, cols - 1 - i0) + 1, nr = Math.min(chunk, rows - 1 - j0) + 1;
+    if (!anyOn(i0, j0, nc, nr)) continue;
     // (behind a block, far off: built when the camera comes near, streamTerrain)
     const coarse = LATE_CHUNKS ? unbuiltGeometry(i0, j0, nc, nr) : chunkGeometry(i0, j0, nc, nr, STEPS_FAR);
     const mesh = new THREE.Mesh(coarse, material);
@@ -1782,7 +1805,7 @@ export function placeOnTerrain(root, stats = { rigid: 0, instances: 0, draped: 0
   return stats;
 }
 
-export const TERRAIN_INFO = { cols: TERRAIN.cols, rows: TERRAIN.rows, cell: TERRAIN.cell, deckSegments };
+export const TERRAIN_INFO = { fields: TERRAIN.fields, cols: TERRAIN.cols, rows: TERRAIN.rows, cell: TERRAIN.cell, deckSegments };
 
 /** Shifts flat-world colliders ({ minX, maxX, minZ, maxZ, minY?, maxY }) onto the terrain: from the lowest ground under
  * the footprint up to the height above the highest. `baseY` keeps the shift (heights relative to the ground: maxY - baseY).

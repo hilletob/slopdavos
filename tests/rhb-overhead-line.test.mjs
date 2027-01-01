@@ -15,7 +15,7 @@ const tracks = DAVOS_DATA.railways.filter((r) => r.kind === 'narrow_gauge' && !r
 
 test('most supports are surveyed, and every mast stands at the level of its track', () => {
   assert.ok(RAIL_SUPPORTS.length > 380 && beams.filter((b) => b.surveyed).length > 380, `${beams.filter((b) => b.surveyed).length} of ${beams.length}`);
-  assert.ok(masts.length > 550 && masts.length < 750, `${masts.length} masts`);
+  assert.ok(masts.length > 850 && masts.length < 1100, `${masts.length} masts`);
   for (const m of masts) assert.ok(Math.abs(m.base - m.rail) < 3, `mast at ${m.x.toFixed(1)}, ${m.z.toFixed(1)}: foot ${(m.base - m.rail).toFixed(2)} m from the rails`);
   for (const m of masts) for (const t of tracks) assert.ok(toLine(m.x, m.z, t) > 1.3, `mast at ${m.x.toFixed(1)}, ${m.z.toFixed(1)} in a track`);
 });
@@ -65,7 +65,7 @@ test('it is built: every part finite, the wires over the track', () => {
   group.traverse((o) => { if (o.name) names.add(o.name); if (o.isInstancedMesh) { parts += o.count; assert.ok(o.instanceMatrix.array.every(Number.isFinite), o.name); } if (o.isLineSegments) assert.ok(o.geometry.attributes.position.array.every(Number.isFinite)); });
   for (const b of beams) for (const p of b.parts) assert.ok(Math.hypot(p.to[0] - p.from[0], p.to[1] - p.from[1]) > 1, 'an arm of no length');
   for (const n of ['RhB masts', 'RhB mast arms', 'RhB mast parts', 'RhB mast rods', 'RhB insulators', 'RhB overhead wires']) assert.ok(names.has(n), n);
-  assert.ok(parts < 14000, `${parts} parts`);
+  assert.ok(parts < 17000, `${parts} parts`);
   assert.ok(feeders.length > 6000 && holds.length > 600);
   for (const { a, b } of spans) assert.ok(a.sling > a.y + CONTACT_WIRE && b.sling > b.y + CONTACT_WIRE);
 });
