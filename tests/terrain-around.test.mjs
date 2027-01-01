@@ -46,3 +46,11 @@ test('a coarse level with cells in full: closed, every one of them there', () =>
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) if (full(i, j)) assert.equal(cells.get(`${i} ${j}`), 2, `cell ${i} ${j} not in full`);
   assert.ok(levels[0].count / 3 < nx * nz, 'nothing saved');
 });
+
+test('the railway goes evenly over the map\'s edge, no bank across its bed and no step', () => {
+  // (the line to Klosters under the Prättigauerstrasse, the line to Arosa: once 3.3 and 1.9 m off an even way)
+  for (const [a, b] of [[[1768.5, -4278.9], [1784.7, -4354.2]], [[-9477, -1328], [-9500, -1275]]]) {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]), at = (s) => groundHeight(a[0] + (b[0] - a[0]) * s / L, a[1] + (b[1] - a[1]) * s / L);
+    for (let s = 2; s < L; s += 2) assert.ok(Math.abs(at(s) - at(s - 2)) < 0.36, `${(at(s) - at(s - 2)).toFixed(2)} m within 2 m at ${s} m`);
+  }
+});
