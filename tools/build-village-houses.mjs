@@ -550,8 +550,9 @@ for (const slug of chosen) {
       const c = (await roofColour(o.u, tris)) || [0.11, 0.1, 0.095], sum = c[0] + c[1] + c[2], flat = tris.every((t) => normal(t).n[1] > 0.995);
       const kind = flat ? 2 : use === 'glass' ? 3 : c[0] / sum > 0.4 ? 0 : sum / 3 > 0.24 ? 1 : 0;
       // (the picture's sun is not the game's: taken down, a little more of its colour)
-      // (clay more so: through the haze it comes out pale)
-      const g = sum / 3, clay = kind === 0 && c[0] / sum > 0.42, tone = L.roof && !flat ? C[L.roof] || L.roof : c.map((v) => Math.max(0.02, Math.min(0.6, (g + (v - g) * (clay ? 1.7 : 1.15)) * (clay ? 0.55 : 0.62))));
+      // (clay more so, and redder: through the haze it comes out pale and yellow)
+      const g = sum / 3, clay = kind === 0 && c[0] / sum > 0.42, tone = L.roof && !flat ? C[L.roof] || L.roof : c.map((v, i) => Math.max(0.02, Math.min(0.6, clay ? (g + (v - g) * 1.5) * [0.52, 0.44, 0.52][i] : (g + (v - g) * 1.15) * 0.62)));
+      if (clay && !L.roof) { tone[1] = Math.max(tone[1], tone[0] * 0.36); tone[2] = Math.min(tone[2], tone[1] * 0.75); }
       const reach = o.reaches > 0.12 ? 0 : flat ? 0.12 : use === 'glass' || use === 'wall' || use === 'tank' ? 0.03 : use === 'roof' ? 0.1 : use === 'shed' ? 0.25 : use === 'garage' ? 0.3 : L.eaves ?? (o.register?.y < 1946 && V.style === 'albula' ? 0.4 : V.style === 'laret' ? 0.75 : 0.6);
       const clear = ([x, y, z], [ox2, oz2]) => { const qx = x + ox2 * 0.35, qz = z + oz2 * 0.35; return !((inOther(o, qx, qz) ?? -1e9) > y - 1) && !((heightIn(o.roofTris, qx, qz) ?? -1e9) > y - 0.6); };
       const pts = [], index = new Map(), idx = [];
