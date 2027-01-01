@@ -5,8 +5,7 @@ import { inCornerCut, streetCorners, isCarriageway } from './street-corners.js';
 import { busBaySegments, streetBaySegments } from './bus-bays.js';
 import { TOWN_DATA } from './city-config.js';
 import { PARKING_DATA } from './parking-data.js';
-import { GROUND_MARKINGS } from './ground-markings-data.js';
-import { decodeMarkingsCell, inParkingBay } from './ground-markings-area.js';
+import { GROUND_CELLS, decodeMarkingsCell, inParkingBay } from './ground-markings-area.js';
 import { pointInSurface, ringBounds } from './ground-geometry.js';
 
 // js/drawn-ground.js
@@ -32,7 +31,7 @@ let cellGrid = null;
 function cellAt(x, z) {
   if (!cellGrid) {
     cellGrid = new Map();
-    for (const c of GROUND_MARKINGS.cells || []) for (let i = Math.floor(c.box[0] / 120); i * 120 < c.box[2]; i++) for (let j = Math.floor(c.box[1] / 120); j * 120 < c.box[3]; j++) {
+    for (const c of GROUND_CELLS) for (let i = Math.floor(c.box[0] / 120); i * 120 < c.box[2]; i++) for (let j = Math.floor(c.box[1] / 120); j * 120 < c.box[3]; j++) {
       const k = i * 65536 + j;
       if (!cellGrid.has(k)) cellGrid.set(k, []);
       cellGrid.get(k).push(c);

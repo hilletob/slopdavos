@@ -153,6 +153,8 @@ function roofColor(seed, pitched, rural = false, old = false) {
 // Longitude) lies within r of an exclusion ({ x, z, r }, world) is left out of the baked tiles
 const EXCLUSIONS = [];
 export function excludeBuildings(list) { EXCLUSIONS.push(...list); }
+/** Whether the building whose surveyed centre is (x, z) is left out of the tiles (tools/build-village-houses.mjs asks) */
+export const isExcluded = (x, z) => EXCLUSIONS.some((e) => Math.hypot(x - e.x, z - e.z) < e.r);
 // Passages carved through the buildings (js/bergbahnen.js: the funiculars' station halls, lined there): boxes
 // { x, z (centre), ux, uz (unit, along), hl, hw (half length, half width), y0, y1 } whose inside is cut out of the walls,
 // floors and roofs, the triangles clipped at the box's faces

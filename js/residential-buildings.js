@@ -60,7 +60,7 @@ export function buildResidentialShell(builder, house, { outwardRing, partTop }) 
     if (part.top !== undefined) flatRoof(builder, ring, part.top, { colour: roofColours.roof });
   }
   for (const roof of house.roofs) {
-    const colour = roofColours[roof.skin] || roofColours.roof;
+    const colour = roof.colour || roofColours[roof.skin] || roofColours.roof;
     for (const t of roof.tris) builder.tri('roof', t.slice(0, 3), t.slice(3, 6), t.slice(6, 9), undefined, { colour });
   }
 }
@@ -69,6 +69,8 @@ export function buildResidentialShell(builder, house, { outwardRing, partTop }) 
 // surveyed colour and a dark roof that still picks up the winter snow.
 function distantHouse(builder, house, district) {
   let top = house.floor;
+  // (a roof on posts: nothing but the roof)
+  if (!house.parts.length) { for (const roof of house.roofs) for (const t of roof.tris) builder.tri('walls', t.slice(0, 3), t.slice(3, 6), t.slice(6, 9), undefined, { colour: roof.colour || roofColours.roof }); return; }
   for (const part of house.parts) {
     if (part.deck || part.stack) continue;
     const [x, z] = part.ring[0];
@@ -80,7 +82,7 @@ function distantHouse(builder, house, district) {
       const [x, z] = ring[i], [u, v] = ring[(i + 1) % ring.length];
       builder.quad('walls', [x, house.base, z], [u, house.base, v], [u, top, v], [x, top, z], undefined, { colour: house.colour });
     }
-    flatRoof(builder, ring, top, { bucket: 'walls', colour: roofColours.roof });
+    flatRoof(builder, ring, top, { bucket: 'walls', colour: house.roofs[0]?.colour || roofColours.roof });
   }
 }
 

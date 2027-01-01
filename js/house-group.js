@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { abs, attribute, float, floor, fract, hash, mix, smoothstep, step, uv, vec3 } from 'three/tsl';
+import { abs, attribute, float, floor, fract, hash, mix, normalWorldGeometry, normalize, sign, smoothstep, step, uv, vec3 } from 'three/tsl';
 import { groundHeight } from './terrain.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
 import { excludeBuildings } from './swissbuildings3d.js';
@@ -9,6 +9,7 @@ import { LIFT_COVERS } from './lift-sites.js';
 import { isBare } from './oberhoefji-photo.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, rectMask, twoTones, worldNoise } from './building-kit.js';
 import { windowDepth } from './window-depth.js';
+import { ROOF_KINDS, surveyedRoof } from './village-roofs.js';
 
 // The engine of the quarters rebuilt by hand house by house from swissBUILDINGS3D (js/bedraweg.js and the thirty-five
 // like it: each a thin module of its name, its data module js/<quarter>-data.js and a few options). Each house's surveyed
@@ -22,6 +23,10 @@ import { windowDepth } from './window-depth.js';
 // garage, hay and barn doors, chimneys, glazed corners, the yurts' canvas cones (a part's `cone`) and names on the walls
 // (a house's `letters`, from the quarter's atlas). One merged mesh per material for all of them: the walls (their colours
 // as vertex colours), the dark, the brown, the red and the slate roofs, the trim (vertex colours), the glass, the names.
+// The villages outside Davos (js/village-data.js: a data module with `SPLAYED`) bring their walls as the survey has them
+// (a house's `faces`: each with the line of its top and its foot), roofs in their own colour (a roof's `colour`,
+// js/village-roofs.js), the Albula valley's small windows splayed out to the wall like a funnel (shutters' kind 6) with
+// sgraffito round them, between the storeys and on the corners (kind 7), round-arched portals and roofs on posts.
 // The town has many such quarters and the phone must cope: a quarter keeps under 18,000 triangles, the bays of a wall
 // whose windows start and end on the same storeys drawn as one piece, the plinth one quad where the ground runs straight,
 // the trim's boxes only with the faces that are seen; on the phone every material is one of SIMPLE_SKINS' (but the
@@ -71,12 +76,16 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
   const vOf = (house, y) => ((y - house.floor) * S) / storeyOf(house) + UP;
   // aHalf: the half length the bays are laid out on (in the house's scaled metres), + 1000 × the shutters' kind +
   // 10000 × the house's index (its lit windows of its own)
-  const halfCode = (hi, house, half) => half + 1000 * house.shutters + 10000 * hi;
+  // (a village has hundreds of houses: their index folded, or the attribute's floats would round the length away)
+  const SPLAYED = !!D.SPLAYED;
+  const halfCode = (hi, house, half) => half + 1000 * house.shutters + 10000 * (SPLAYED ? hi % 90 : hi);
+  // (a closed slice of a wall with painted corners: the same, negative: no windows, but the corners' place)
+  const closedCode = (hi, house, half) => (SPLAYED && house.shutters === 7 && half > 1.6 ? -halfCode(hi, house, half) : 0);
 
   // --- Materials (linear colours) ----------------------------------------------------------------------------------------
   const ROOF = [0.1, 0.096, 0.092], BROWN = [0.17, 0.085, 0.05], TILES = [0.4, 0.13, 0.065], SLATE = [0.21, 0.21, 0.2], FRAME_C = [0.6, 0.6, 0.57];
   function materials() {
-    const M = { ...shared([S, BAY, WIN.lo, WIN.hi, WIN.half, nodeTrim, QUALITY.simpleMaterials].join(), sharedSet) };
+    const M = { ...shared([S, BAY, WIN.lo, WIN.hi, WIN.half, nodeTrim, SPLAYED, QUALITY.simpleMaterials].join(), sharedSet) };
     // (the names on the walls: a decal of the quarter's atlas, on the desktop only unless the atlas says otherwise)
     if (atlas && !atlas.lazy && (atlas.onPhone || !QUALITY.simpleMaterials)) M.decal = decalMaterial(atlasTexture());
     return M;
@@ -87,6 +96,7 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
     M.brown = SIMPLE_SKINS.snowRoof(BROWN, 0.8);
     M.tiles = SIMPLE_SKINS.snowRoof(TILES, 0.8);
     M.slate = SIMPLE_SKINS.snowRoof(SLATE, 0.85);
+    if (SPLAYED) M.surveyed = surveyedRoof();
     // (the older quarters' trim a stock material of its own: the same look as SIMPLE_SKINS.plain's white)
     M.trim = nodeTrim ? new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.02 }) : SIMPLE_SKINS.plain([1, 1, 1], 0.8, 0.02, { vertexColors: true });
     M.glass = SIMPLE_SKINS.glow([0.03, 0.036, 0.042], 0.1, 0.5, [1.0, 0.8, 0.56], 0.3);
@@ -98,13 +108,16 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
     }
     const fine = fade(8, 28), near = fade(40, 160), glow = nightGlow();
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.88, metalness: 0 });
-    const U = uv().x, V = uv().y, A = attribute('aHalf', 'float');
+    const U = uv().x, V = uv().y, coded = attribute('aHalf', 'float'), A = SPLAYED ? abs(coded) : coded;
     const hi = floor(A.add(0.5).div(10000)), rest = A.sub(hi.mul(10000)), kind = floor(rest.add(0.5).div(1000)), half = rest.sub(kind.mul(1000));
     const boards = step(2000, V).add(step(V, -2000));
     const bay = floor(U.div(BAY).add(0.5)), bu = U.sub(bay.mul(BAY));
     const storey = floor(V.div(S)), fv = V.sub(storey.mul(S));
     // (a window and its shutters fit in the wall)
-    const open = step(abs(bay.mul(BAY)).add(WIN.half + 0.45), half);
+    const fits = step(abs(bay.mul(BAY)).add(WIN.half + 0.45), half), open = SPLAYED ? fits.mul(step(0, coded)) : fits;
+    // (the funnel windows: a small pane deep in the wall)
+    const deep = SPLAYED ? step(5.5, kind).toVar() : null, size = (a, b) => (SPLAYED ? mix(float(a), float(b), deep) : a);
+    const wHalf = size(WIN.half, 0.37), wLo = size(WIN.lo, WIN.lo + 0.2), wHi = size(WIN.hi, WIN.hi - 0.1), by = (v, d) => (SPLAYED ? v.add(d) : v + d);
     const rect = (hw, lo, hiY) => rectMask(bu, fv, hw, lo, hiY);
     // the render with a little weathering; boards: a course every 0.2 m (nominal), each a shade of its own, dark joints
     const base = attribute('color', 'vec3');
@@ -128,12 +141,12 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
       vec3(0.3, 0.045, 0.035), step(3.5, kind)).mul(float(1).sub(slats));
     // a window: a frame (white, anthracite on the houses of today), a post and a rail (four panes), a sill, a curtain in some
     // sunk into the wall (js/window-depth.js)
-    const sunk = windowDepth({ bu, fv, open, half: WIN.half, lo: WIN.lo, hi: WIN.hi, sill: { half: WIN.half + 0.07, lo: WIN.lo - 0.09, hi: WIN.lo }, shutters });
+    const sunk = windowDepth({ bu, fv, open, half: wHalf, lo: wLo, hi: wHi, depth: size(0.2, 0.3), sill: { half: by(wHalf, 0.07), lo: by(wLo, -0.09), hi: wLo }, shutters });
     const win = sunk.win;
-    const rail = WIN.lo + (WIN.hi - WIN.lo) * 0.62;
+    const rail = SPLAYED ? wLo.add(wHi.sub(wLo).mul(0.62)) : WIN.lo + (WIN.hi - WIN.lo) * 0.62;
     const bars = smoothstep(0.035, 0.02, abs(sunk.u)).max(smoothstep(0.03, 0.018, abs(sunk.v.sub(rail))));
-    const pane = sunk.rect(WIN.half - 0.07, WIN.lo + 0.07, WIN.hi - 0.07).mul(float(1).sub(bars.mul(fine))).mul(open);
-    const sill = sunk.flat(rect(WIN.half + 0.07, WIN.lo - 0.09, WIN.lo).mul(open).mul(near));
+    const pane = sunk.rect(by(wHalf, -0.07), by(wLo, 0.07), by(wHi, -0.07)).mul(float(1).sub(bars.mul(fine))).mul(open);
+    const sill = sunk.flat(rect(WIN.half + 0.07, WIN.lo - 0.09, WIN.lo).mul(open).mul(near)).mul(SPLAYED ? float(1).sub(deep) : 1);
     const id = hash(bay.mul(37.7).add(storey.mul(91.3)).add(hi.mul(13.1)));
     const drawn = step(0.6, id).mul(mix(float(0.3), float(0.7), step(0.85, id)));
     const span = WIN.hi - WIN.lo - 0.14;
@@ -142,10 +155,12 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
     const frameC = mix(vec3(...FRAME_C), vec3(0.07, 0.075, 0.08), step(4.5, kind));
     let c = mix(wall, shC, sh);
     c = mix(c, vec3(0.3, 0.29, 0.27), sill);
+    const splay = SPLAYED ? splayed({ bu, fv, V, U, kind, deep, open, half, rect, boards, wHalf, wLo, wHi, near, fine }) : null;
+    if (splay) c = splay.paint(c);
     c = mix(c, frameC, win);
     c = mix(c, glassC, pane);
     c = mix(c, vec3(0.55, 0.52, 0.46), curtain);
-    sunk.finish(m, c, vec3(0.3, 0.29, 0.27));
+    if (splay) { sunk.finish(m, c, vec3(0.3, 0.29, 0.27), float(1).sub(deep)); splay.relief(m, sunk); } else sunk.finish(m, c, vec3(0.3, 0.29, 0.27));
     const shiny = pane.mul(float(1).sub(curtain));
     m.roughnessNode = mix(float(0.88), float(0.12), shiny);
     m.metalnessNode = shiny.mul(0.5);
@@ -155,6 +170,49 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
     sunk.mirror(m, shiny, id);
     M.walls = m;
     return M;
+  }
+
+  /**
+   * The Albula valley's windows: the wall splayed out from the small pane to an opening as wide as another house's whole
+   * window, whitewashed, and on the houses of kind 7 what was scratched into the render round it: a band of triangles round
+   * each opening, a running band between two storeys, painted stones on the corners
+   */
+  function splayed({ bu, fv, V, U, kind, deep, open, half, rect, boards, wHalf, wLo, wHi, near, fine }) {
+    const W = WIN.half + 0.07, L = WIN.lo - 0.02, H = WIN.hi + 0.1, stone = float(1).sub(boards);
+    const on = rect(W, L, H).mul(open).mul(deep).toVar();
+    const dx = abs(bu).sub(wHalf).div(float(W).sub(wHalf)), dt = fv.sub(wHi).div(float(H).sub(wHi)), db = wLo.sub(fv).div(wLo.sub(L));
+    const upper = step(dx, dt), lower = step(dx, db), out = dx.max(dt).max(db).clamp(0, 1);
+    const n = normalWorldGeometry, along = normalize(vec3(n.z, 0, n.x.negate()));
+    const facing = mix(mix(along.mul(sign(bu).negate()), vec3(0, -0.9, 0), upper), vec3(0, 0.8, 0), lower);
+    const scratched = step(6.5, kind).mul(stone).toVar();
+    const DARK = vec3(0.27, 0.25, 0.22), LIME = vec3(0.57, 0.55, 0.49);
+    // (a band of triangles: `s` along it, `t` across it from 0 to 1, a line along both its edges)
+    const teeth = (s, t, pitch) => {
+      const z = abs(fract(s.div(pitch)).sub(0.5)).mul(2), e = float(0.1);
+      const inner = smoothstep(e.negate(), e, z.sub(t.sub(0.16).div(0.68))).mul(smoothstep(0.1, 0.16, t)).mul(smoothstep(0.9, 0.84, t));
+      return mix(DARK, LIME, mix(float(0.45), inner, near));
+    };
+    const B = 0.2, frame = rect(W + B, L - B, H + B).sub(rect(W + 0.015, L - 0.015, H + 0.015)).max(0).mul(open).mul(scratched);
+    const fx = abs(bu).sub(W).div(B), fy = fv.sub(H).div(B).max(float(L).sub(fv).div(B)), side = step(fy, fx);
+    const frameC = teeth(mix(bu, fv, side), mix(fy, fx, side).clamp(0, 1), 0.17);
+    const bandC = teeth(U, fv.sub(S - 0.3).div(0.22), 0.34), band = smoothstep(S - 0.31, S - 0.3, fv).mul(smoothstep(S - 0.07, S - 0.08, fv)).mul(scratched).mul(step(0.5, open.add(step(0, V))));
+    const block = V.div(0.46), long = step(0.5, fract(floor(block).mul(0.5))), corner = half.sub(abs(U)), lip = fract(block);
+    const quoin = smoothstep(0.012, 0, corner.sub(mix(float(0.36), float(0.62), long))).mul(step(0.01, half)).mul(scratched);
+    const edge = smoothstep(0.05, 0.03, lip).max(smoothstep(0.95, 0.97, lip)).max(smoothstep(0.05, 0.03, abs(corner.sub(mix(float(0.33), float(0.59), long))))).mul(fine);
+    return {
+      paint(c) {
+        let k = mix(c, mix(DARK.mul(1.15), LIME, edge), quoin);
+        k = mix(k, bandC, band);
+        k = mix(k, frameC, frame);
+        return mix(k, mix(vec3(0.57, 0.56, 0.52), k, 0.25).mul(mix(float(0.78), float(1), out)), on.mul(stone));
+      },
+      relief(m, sunk) {
+        const R = m.userData.reveal;
+        if (!R) return;
+        const mask = on.mul(float(1).sub(sunk.win)).mul(float(1).sub(R.mask));
+        m.userData.reveal = { mask: R.mask.max(mask.mul(0.55)), normal: mix(R.normal, facing, step(0.001, mask)) };
+      }
+    };
   }
 
   // --- The names: the quarter's canvas atlas, its cells painted by the quarter (atlas.paint({ g, cell }))
@@ -228,7 +286,7 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
   // ground) and into slices at the levels where its look changes (the windows' band, the boards, the render's bands, the
   // door's storey); the gables' windows as trim over the band
   function wall(B, hi, house, pi, F) {
-    const part = house.parts[pi], scale = house.bay || 1, st = storeyOf(house), W = winOf(house), closed = part.closed || isBare(house, F.a, onWall(F, F.len, 0));
+    const part = house.parts[pi];
     const n = Math.max(1, Math.ceil(F.len / 0.25));
     const sK = [], top = [], bot = [];
     for (let k = 0; k <= n; k++) {
@@ -237,6 +295,28 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
       top.push(partTop(house, part, ...onWall(F, s, -0.05)));
       bot.push(Math.max(house.base, coverAt(part, ...onWall(F, s, 0.3))));
     }
+    drawWall(B, hi, house, part, F, { sK, top, bot, closed: part.closed || isBare(house, F.a, onWall(F, F.len, 0)) });
+  }
+  // A wall the survey has (a village's `faces`): its top and foot by its own line, sampled at the line's corners and every 0.25 m
+  function face(B, hi, house, { a, b, line, closed, wood }) {
+    const F = wallFrame(a, b), sK = [], top = [], bot = [], n = Math.max(1, Math.ceil(F.len / 0.25)), at = line.map((p) => p[0]);
+    for (let k = 0; k <= n; k++) { const s = (F.len * k) / n; if (!at.some((q) => Math.abs(q - s) < 0.02)) at.push(s); }
+    at.sort((p, q) => p - q);
+    let i = 0;
+    for (const s of at) {
+      while (i + 2 < line.length && line[i + 1][0] <= s + 1e-6) i++;
+      const p = line[i], q = line[i + 1], f = Math.max(0, Math.min(1, (s - p[0]) / (q[0] - p[0] || 1)));
+      const y = (v, w) => (v === null || w === null ? house.base : Math.max(house.base, v + (w - v) * f));
+      sK.push(Math.min(s, F.len));
+      top.push(p[1] + (q[1] - p[1]) * f - 0.05);
+      // (where a neighbour begins the foot jumps up: a corner of the line takes the side it stands on)
+      bot.push(f === 0 ? y(p[2], p[2]) : f === 1 ? y(q[2], q[2]) : y(p[2], q[2]));
+    }
+    // (a closed balcony or a bay that hangs over the ground is of timber, whatever the house is built of)
+    drawWall(B, hi, house, wood ? { timber: 'all', colour: house.timber?.colour } : {}, F, { sK, top, bot, closed });
+  }
+  function drawWall(B, hi, house, part, F, { sK, top, bot, closed }) {
+    const scale = house.bay || 1, st = storeyOf(house), W = winOf(house), n = sK.length - 1;
     const mid = F.len / 2, half = mid / scale;
     const tBand = timberFrom(house, part);
     // the bays its doors stand in, left without windows on the doors' storey (a garage's: up to its door's top only)
@@ -253,7 +333,7 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
     const snapOf = (k) => {
       let lo = Infinity;
       for (let j = 0; j <= n; j++) if (bayOf(sK[j]) === k || Math.abs(sK[j] - (mid + (k + 0.5) * w)) < 1e-6 || Math.abs(sK[j] - (mid + (k - 0.5) * w)) < 1e-6) lo = Math.min(lo, top[j]);
-      let y = storeyFrom(house, -100);
+      let y = storeyFrom(house, SPLAYED ? Math.min(-100, house.base) : -100); // (Filisur lies 600 m under the Davosersee)
       while (y + st + W.hi + 0.2 <= lo) y += st;
       return y;
     };
@@ -279,8 +359,14 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
     const covered = (ba, bb) => Math.max(ba, bb) > house.base + 0.01;
     const clear = Math.max(0.15, (house.plinth || 0) + 0.1);
     const levelsOf = (sa, sb, ba, bb) => {
+      // (a bay the gable's point or a neighbour's end cuts in two keeps one window: both halves by the whole bay's foot)
+      if (house.faces) {
+        const m = mid + bayOf((sa + sb) / 2) * w;
+        sa = Math.max(0, m - w / 2); sb = Math.min(F.len, m + w / 2);
+        for (let k = 0; k <= n; k++) if (sK[k] > sa + 1e-3 && sK[k] < sb - 1e-3) ba = Math.max(ba, bot[k]);
+      }
       // the windows from: over the highest ground along the piece where it stands free, over the part before it elsewhere
-      const from = covered(ba, bb) ? Math.max(ba, bb) + 0.3 : groundAlong(F, sa, sb) + clear;
+      const from = covered(ba, bb) ? Math.max(ba, bb) + (house.faces ? 0.55 : 0.3) : groundAlong(F, sa, sb) + clear;
       const win0 = closed ? Infinity : storeyFrom(house, from);
       // (a barn's windows: one row, in the lowest storey clear of the ground along the piece)
       const bandTop = house.winUpTo !== undefined ? Math.min(bandAt((sa + sb) / 2), win0 + W.hi + 0.2) : bandAt((sa + sb) / 2);
@@ -337,7 +423,7 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
           const V = (y) => vOf(house, y) + off, Uu = (s) => (s - mid) / scale;
           const A0 = Math.min(a0, a1), B0 = Math.min(b0, b1), A1 = Math.max(a0, a1), B1 = Math.max(b0, b1);
           const uvs = [[Uu(s0), V(A0)], [Uu(s1), V(B0)], [Uu(s1), V(B1)], [Uu(s0), V(A1)]];
-          const opt = { half: open ? halfCode(hi, house, half) : 0, colour };
+          const opt = { half: open ? halfCode(hi, house, half) : closedCode(hi, house, half), colour };
           // (a slice coming to a point at one end is a triangle: a quad with two equal corners has no normal)
           if (A1 - A0 < 0.002) {
             B.tri('walls', P(s0, A0), P(s1, B0), P(s1, B1), [uvs[0], uvs[1], uvs[2]], opt);
@@ -352,7 +438,7 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
       }
     }
     // the gable's windows: a storey or two over the band where the gable is wide enough
-    if (part.roof !== undefined && !closed && house.winUpTo === undefined && part.timber !== 'all') {
+    if ((part.roof !== undefined || house.faces) && !closed && house.winUpTo === undefined && part.timber !== 'all') {
       for (let y = snap + st; y + W.hi + 0.3 < Math.max(...top); y += st) {
         const need = y + W.hi + 0.3;
         let g0 = null, g1 = null;
@@ -396,7 +482,8 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
     for (let k = 0; k <= n; k++) {
       s.push((F.len * k) / n);
       g.push(Math.max(groundHeight(...onWall(F, s[k], 0.3)) + h, house.base + 0.2));
-      free.push(bot[Math.round((k / n) * (sK.length - 1))] <= house.base + 0.01);
+      const i = house.faces ? sK.findIndex((q) => q >= s[k] - 1e-6) : Math.round((k / n) * (sK.length - 1));
+      free.push(bot[i < 0 ? sK.length - 1 : i] <= house.base + 0.01);
     }
     const P = (q, y) => { const [x, z] = onWall(F, q, 0.03); return [x, y, z]; };
     const straight = (a, b) => { for (let k = a + 1; k < b; k++) if (Math.abs(g[a] + ((g[b] - g[a]) * (s[k] - s[a])) / (s[b] - s[a]) - g[k]) > 0.05) return false; return true; };
@@ -455,18 +542,28 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
   // --- Roofs ------------------------------------------------------------------------------------------------------------------
   // A pitched roof as the survey has it: its triangles, the soffit under them, a fascia board along its outline's edges
   function roof(B, R) {
-    const bucket = SKIN[R.skin] || 'roof';
+    const own = !!R.colour, bucket = own ? 'surveyed' : SKIN[R.skin] || 'roof';
     let cx = 0, cz = 0, cy = Infinity;
     for (const t of R.tris) {
       const p = [t.slice(0, 3), t.slice(3, 6), t.slice(6, 9)];
-      triUp(B, bucket, p, true);
+      if (own) surveyedTriangle(B, p, R); else triUp(B, bucket, p, true);
       triUp(B, 'trim', p.map((q) => [q[0], q[1] - 0.1, q[2]]), false, { colour: TRIM.soffit });
       for (const q of p) { cx += q[0] / (3 * R.tris.length); cz += q[2] / (3 * R.tris.length); cy = Math.min(cy, q[1]); }
     }
     for (const [a, b] of roofEdges(R)) {
       if (Math.hypot(a[0] - b[0], a[2] - b[2]) < 0.05) continue;
-      quadOut(B, 'trim', [[a[0], a[1] + 0.03, a[2]], [b[0], b[1] + 0.03, b[2]], [b[0], b[1] - 0.26, b[2]], [a[0], a[1] - 0.26, a[2]]], [cx, cy - 1, cz], { colour: TRIM.fascia });
+      quadOut(B, 'trim', [[a[0], a[1] + 0.03, a[2]], [b[0], b[1] + 0.03, b[2]], [b[0], b[1] - 0.26, b[2]], [a[0], a[1] - 0.26, a[2]]], [cx, cy - 1, cz], { colour: own && R.kind === 2 ? R.colour : TRIM.fascia }); // (a flat roof or a garden wall's top has no board of timber)
     }
+  }
+  // A triangle of a roof in its own colour: uv in metres along the eaves and up the slope, its covering's kind in v
+  function surveyedTriangle(B, p, { colour, kind }) {
+    const n = cross(sub(p[1], p[0]), sub(p[2], p[0])), l = Math.hypot(...n);
+    if (l < 1e-6) return;
+    const [a, b, c] = n[1] >= 0 ? p : [p[0], p[2], p[1]], m = n.map((v) => (v / l) * (n[1] >= 0 ? 1 : -1)), h = Math.hypot(m[0], m[2]);
+    const u = h < 0.02 ? [1, 0, 0] : [-m[2] / h, 0, m[0] / h], v = h < 0.02 ? [0, 0, 1] : [-m[0] * m[1] / h, h, -m[2] * m[1] / h];
+    // (whole kilometres taken off, the same for the three: the attribute's floats keep their millimetres)
+    const off = (d) => Math.floor(dot(a, d) / 1000) * 1000, u0 = off(u), v0 = off(v);
+    B.tri('surveyed', a, b, c, [a, b, c].map((q) => [dot(q, u) - u0, dot(q, v) - v0 + ROOF_KINDS * (kind + 1)]), { colour });
   }
   // The eaves slab round a flat part's top: a box along every edge whose wall stands free up there
   function slab(B, part, out, thick, colour, y) {
@@ -536,12 +633,18 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
       for (const y of run) {
         pbox(B, F, Bl.s0, Bl.s1, 0, d, y - 0.2, y, K.slab, 'ftu');
         railing(B, F, Bl.s0, Bl.s1, d, y, K);
-        if (run.length > 1) continue;
+        if (run.length > 1 && !SPLAYED) continue;
         railing(B, wallFrame(onWall(F, Bl.s0, 0), onWall(F, Bl.s0, d)), 0.05, d - 0.05, 0, y, K, false);
         railing(B, wallFrame(onWall(F, Bl.s1, d), onWall(F, Bl.s1, 0)), 0.05, d - 0.05, 0, y, K, false);
       }
       if (run.length < 2) continue;
       const y0 = run[0] - 0.2, y1 = run[run.length - 1] + 1.1, colour = house.colour;
+      // (the villages' balconies hang on posts of timber, not between the rendered cheeks of the town's blocks)
+      if (SPLAYED) {
+        const n = Math.max(1, Math.round((Bl.s1 - Bl.s0) / 3.6));
+        for (let k = 0; k <= n; k++) { const s = Bl.s0 + 0.06 + ((Bl.s1 - Bl.s0 - 0.12) * k) / n; pbox(B, F, s - 0.06, s + 0.06, d - 0.13, d - 0.01, y0, y1, K.slab, 'fket'); }
+        continue;
+      }
       pbox(B, F, Bl.s0 - 0.16, Bl.s0, 0, d + 0.02, y0, y1, colour, 'fet');
       pbox(B, F, Bl.s1, Bl.s1 + 0.16, 0, d + 0.02, y0, y1, colour, 'fet');
     }
@@ -609,6 +712,7 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
       const [x, z] = onWall(F, s, -0.05), over = house.parts.filter((p) => solid(p) && pointInRing(p.ring, ...onWall(F, s, -0.2))).map((p) => partTop(house, p, x, z));
       if (over.length) top = Math.min(top, Math.max(...over));
     }
+    for (const f of house.faces || []) if (f.a === Dr.on[0]) for (const [s, y] of f.line) if (Math.abs(s - Dr.s) < Dr.w / 2 + 0.6 || f.line.length === 2) top = Math.min(top, y - 0.1);
     return Math.max(1.7, Math.min(most, top - g - 0.15));
   }
   // A door: a box in its colour in a frame, a step before it, a canopy over it; a garage's: a panelled up-and-over door
@@ -630,11 +734,82 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
       for (let y = g + 0.45; y < top - 0.1; y += 0.45) pbox(B, F, Dr.s - h + 0.05, Dr.s + h - 0.05, 0.07, 0.085, y - 0.03, y, TRIM.metal, 'f');
       return;
     }
+    if (Dr.arch) { portal(B, house, F, Dr); return; }
     const g = doorSill(house, F, Dr), dh = doorHeight(house, F, Dr, g, 2.25), roomy = doorHeight(house, F, Dr, g, 2.75) >= 2.75;
     pbox(B, F, Dr.s - h - 0.08, Dr.s + h + 0.08, 0, 0.05, g, g + dh + 0.1, TRIM.sill, 'f');
     pbox(B, F, Dr.s - h, Dr.s + h, 0.05, 0.08, g, g + dh, Dr.colour, 'f');
     pbox(B, F, Dr.s - h - 0.2, Dr.s + h + 0.2, 0, 0.4, house.base, g, TRIM.concrete, 'fet');
     if (roomy) pbox(B, F, Dr.s - h - 0.45, Dr.s + h + 0.45, 0, 1.0, g + dh + 0.35, g + dh + 0.5, TRIM.timber, 'ftu');
+  }
+
+  // The round-arched portal of an Albula valley house: a frame of pale stone standing out of the wall, two leaves of dark planks
+  // set back in it, a step before them
+  function portal(B, house, F, Dr) {
+    const r = Dr.w / 2, g = doorSill(house, F, Dr), spring = g + Math.max(1.1, doorHeight(house, F, Dr, g, 2.15 + r) - r - 0.25), N = 8, w = 0.24, o = 0.1;
+    const at = (q, k, out) => { const t = Math.PI * (1 - k / N), [x, z] = onWall(F, Dr.s + Math.cos(t) * q, out); return [x, spring + Math.sin(t) * q, z]; };
+    const P = (s, y, out) => { const [x, z] = onWall(F, s, out); return [x, y, z]; }, frame = { colour: [0.42, 0.41, 0.38] }, leaf = { colour: Dr.colour };
+    for (let k = 0; k < N; k++) {
+      B.quad('trim', at(r, k, o), at(r, k + 1, o), at(r + w, k + 1, o), at(r + w, k, o), undefined, frame);
+      B.quad('trim', at(r + w, k, o), at(r + w, k + 1, o), at(r + w, k + 1, 0), at(r + w, k, 0), undefined, frame);
+      B.quad('trim', at(r, k + 1, o), at(r, k, o), at(r, k, 0.01), at(r, k + 1, 0.01), undefined, frame);
+      B.tri('trim', P(Dr.s, spring, 0.02), at(r, k + 1, 0.02), at(r, k, 0.02), undefined, leaf);
+    }
+    for (const q of [-1, 1]) pbox(B, F, Math.min(Dr.s + q * r, Dr.s + q * (r + w)), Math.max(Dr.s + q * r, Dr.s + q * (r + w)), 0, o, g - 0.1, spring, frame.colour, 'fe');
+    pbox(B, F, Dr.s - r, Dr.s + r, 0, 0.02, g, spring, Dr.colour, 'f');
+    pbox(B, F, Dr.s - 0.02, Dr.s + 0.02, 0.02, 0.04, g, spring + r * 0.96, TRIM.soffit, 'fe');
+    for (const f of [0.3, 0.72]) pbox(B, F, Dr.s - r + 0.05, Dr.s + r - 0.05, 0.02, 0.045, g + (spring - g) * f - 0.06, g + (spring - g) * f + 0.06, TRIM.soffit, 'ftu');
+    pbox(B, F, Dr.s - r - w, Dr.s + r + w, 0, 0.45, house.base, g, TRIM.concrete, 'fet');
+  }
+
+  // A church's round-headed opening: a stone frame, glass in it with a bar down and two across, or louvres (kind 1: a tower's sound holes)
+  function archedWindow(B, { on, s, y, w, h, kind }) {
+    const F = wallFrame(on[0], on[1]), r = w / 2, N = 8, spring = y + h - r, e = Math.min(0.14, w * 0.25);
+    const at = (q, k, out) => { const t = Math.PI * (1 - k / N), [x, z] = onWall(F, s + Math.cos(t) * q, out); return [x, spring + Math.sin(t) * q, z]; };
+    const bucket = kind ? 'trim' : 'glass', dark = { colour: [0.035, 0.028, 0.022] }, frame = { colour: [0.44, 0.43, 0.4] };
+    const P = (q, yy, out) => { const [x, z] = onWall(F, s + q, out); return [x, yy, z]; };
+    B.quad(bucket, P(-r, y, 0.02), P(r, y, 0.02), P(r, spring, 0.02), P(-r, spring, 0.02), undefined, dark);
+    for (let k = 0; k < N; k++) {
+      B.tri(bucket, P(0, spring, 0.02), at(r, k + 1, 0.02), at(r, k, 0.02), undefined, dark);
+      B.quad('trim', at(r, k, 0.06), at(r, k + 1, 0.06), at(r + e, k + 1, 0.06), at(r + e, k, 0.06), undefined, frame);
+    }
+    for (const q of [-1, 1]) pbox(B, F, s + Math.min(q * r, q * (r + e)), s + Math.max(q * r, q * (r + e)), 0, 0.06, y, spring, frame.colour, 'fe');
+    pbox(B, F, s - r - e, s + r + e, 0, 0.14, y - 0.12, y, TRIM.sill, 'fet');
+    if (kind) { if (w > 0.6) for (let yy = y + 0.12; yy < spring; yy += 0.22) pbox(B, F, s - r, s + r, 0.02, 0.07, yy, yy + 0.07, [0.12, 0.075, 0.045], 'ft'); return; }
+    pbox(B, F, s - 0.025, s + 0.025, 0.02, 0.045, y, y + h, TRIM.darkFrame, 'f');
+    for (const f of [0.35, 0.7]) pbox(B, F, s - r, s + r, 0.02, 0.04, y + h * f - 0.02, y + h * f + 0.02, TRIM.darkFrame, 'f');
+  }
+  // A tower's clock: a pale disc in a dark ring, twelve strokes, its hands at ten past ten
+  function clockFace(B, { on, s, y, r }) {
+    const F = wallFrame(on[0], on[1]), N = 20, P = (a, q, out) => { const [x, z] = onWall(F, s + Math.sin(a) * q, out); return [x, y + Math.cos(a) * q, z]; };
+    const pale = { colour: [0.62, 0.6, 0.53] }, dark = { colour: [0.05, 0.045, 0.045] }, gold = { colour: [0.45, 0.3, 0.08] };
+    for (let k = 0; k < N; k++) {
+      const a = (2 * Math.PI * k) / N, b = (2 * Math.PI * (k + 1)) / N;
+      B.tri('trim', P(0, 0, 0.05), P(b, r, 0.05), P(a, r, 0.05), undefined, pale);
+      B.quad('trim', P(a, r, 0.07), P(b, r, 0.07), P(b, r * 1.09, 0.07), P(a, r * 1.09, 0.07), undefined, dark);
+    }
+    const stroke = (a, q0, q1, w, c) => { const u = [Math.cos(a) * w, -Math.sin(a) * w], T = (q, t) => { const [x, z] = onWall(F, s + Math.sin(a) * q + u[0] * t, 0.08); return [x, y + Math.cos(a) * q + u[1] * t, z]; }; B.quad('trim', T(q0, -1), T(q0, 1), T(q1, 1), T(q1, -1), undefined, c); };
+    for (let k = 0; k < 12; k++) stroke((Math.PI * k) / 6, r * 0.78, r * 0.94, r * (k % 3 ? 0.025 : 0.045), dark);
+    stroke((2 * Math.PI * 10.17) / 12, -r * 0.12, r * 0.52, r * 0.05, gold);
+    stroke(Math.PI / 3, -r * 0.14, r * 0.76, r * 0.035, gold);
+  }
+  // A cross of iron on a ball, on a tower's tip
+  function towerCross(B, [x, y, z]) {
+    const F = wallFrame([x - 0.5, z], [x + 0.5, z]), c = [0.42, 0.28, 0.07];
+    pbox(B, F, 0.47, 0.53, -0.03, 0.03, y - 0.2, y + 1.7, TRIM.cap, 'fke');
+    pbox(B, F, 0.34, 0.66, -0.16, 0.16, y + 0.1, y + 0.42, c, 'fketu');
+    pbox(B, F, 0.12, 0.88, -0.03, 0.03, y + 1.15, y + 1.22, TRIM.cap, 'fketu');
+  }
+
+  // A village fountain: a trough of stone, its rim round the water, the column with its spout at one end
+  function trough(B, [ax, az, bx, bz, w, y]) {
+    const F = wallFrame([ax, az], [bx, bz]), L = F.len, h = w / 2, t = Math.min(0.16, w * 0.16), stone = [0.36, 0.35, 0.32], rim = [0.41, 0.4, 0.37];
+    for (const [s0, s1, o0, o1, faces] of [[0, L, h - t, h, 'fkt'], [0, L, -h, t - h, 'fkt'], [0, t, t - h, h - t, 'etf'], [L - t, L, t - h, h - t, 'etf']]) {
+      pbox(B, F, s0, s1, o0, o1, y - 0.4, y + 0.6, stone, faces + 'e'); pbox(B, F, s0 - 0.03, s1 + 0.03, o0 - 0.02, o1 + 0.02, y + 0.6, y + 0.66, rim, 'fketu');
+    }
+    pbox(B, F, t, L - t, t - h, h - t, y + 0.4, y + 0.52, [0.03, 0.06, 0.06], 't');
+    const m = Math.min(0.42, w * 0.4) / 2;
+    pbox(B, F, 0.02, 0.02 + 2 * m, -m, m, y, y + 1.55, stone, 'fke'); pbox(B, F, -0.03, 0.07 + 2 * m, -m - 0.05, m + 0.05, y + 1.55, y + 1.68, rim, 'fketu');
+    pbox(B, F, 2 * m, 2 * m + 0.42, -0.025, 0.025, y + 1.08, y + 1.13, TRIM.cap, 'fketu');
   }
 
   // A railing round a flat roof (a terrace): a parapet of boards in the railing's colour along its free edges
@@ -735,7 +910,13 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
         hand[house.hand](B, house, skin);
         if (!house.extra) { for (const R of house.roofs) roof(B, R); continue; }
       }
+      if (house.faces) for (const f of house.faces) face(B, hi, house, f);
+      for (const [x, z, y] of house.posts || []) {
+        const g = groundHeight(x, z), F = wallFrame([x - 0.09, z], [x + 0.09, z]);
+        if (y - g > 1) pbox(B, F, 0, 0.18, -0.09, 0.09, g - 0.3, y - 0.05, TRIM.timber, 'fke');
+      }
       house.parts.forEach((part, pi) => {
+        if (house.faces) return; // (drawn by its walls)
         if (part.stack) { stack(B, house, part); return; }
         if (part.deck) { deck(B, part); return; }
         const R = outwardRing(part.ring);
@@ -755,8 +936,12 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
       for (const Bl of house.balconies || []) balcony(B, house, Bl);
       for (const Dr of house.doors || []) door(B, house, Dr);
       for (const Ch of house.chimneys || []) chimney(B, house, Ch);
+      for (const Aw of house.arched || []) archedWindow(B, Aw);
+      for (const Tr of house.troughs || []) trough(B, Tr);
+      for (const Cl of house.clocks || []) clockFace(B, Cl);
+      for (const Cr of house.crosses || []) towerCross(B, Cr);
       for (const Gz of house.glazing || []) glazing(B, house, Gz);
-      if (M.decal) for (const Lt of house.letters || []) {
+      if (M.decal || (atlas?.lazy && (atlas.onPhone || !QUALITY.simpleMaterials))) for (const Lt of house.letters || []) {
         const F = wallOut(house, Lt.on[0], Lt.on[1]);
         B.decal(F, Lt.s - Lt.w / 2, Lt.s + Lt.w / 2, Lt.o ?? 0.04, Lt.y0, Lt.y1, Lt.key);
       }

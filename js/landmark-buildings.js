@@ -65,6 +65,12 @@ export const SIMPLE_SKINS = {
     m.colorNode = mix(materialColor, vec3(0.84, 0.86, 0.9), smoothstep(0.35, 0.6, normalWorld.y).mul(snowLies()));
     return m;
   },
+  /** Roofs each in its own colour (the vertices'), white in winter like the others (js/village-roofs.js) */
+  colouredRoof(roughness) {
+    const m = SIMPLE_SKINS.plain([1, 1, 1], roughness);
+    m.colorNode = mix(attribute('color', 'vec3'), vec3(0.84, 0.86, 0.9), smoothstep(0.35, 0.6, normalWorld.y).mul(snowLies()));
+    return m;
+  },
   /** Glass or a lamp: glowing (`emissive` [r, g, b], times `strength`) from dusk on */
   glow(rgb, roughness, metalness, emissive, strength) {
     const m = SIMPLE_SKINS.plain(rgb, roughness, metalness);
