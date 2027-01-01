@@ -8,6 +8,22 @@ export const CHANGELOG = [
     date: '2027-01-01',
     models: [
       {
+        id: 'oberleitung', shots: ['oberleitung-dorf', 'oberleitung-langwies'],
+        title: { de: 'Oberleitung der Rhätischen Bahn', en: 'Overhead line of the Rhaetian Railway' },
+        text: {
+          de: 'Die Masten der Bahn stehen jetzt dort, wo die Laservermessung sie zeigt, in engen Kurven dichter als auf der Geraden. Wo die Vermessung nichts hergibt, sind sie nach derselben Regel ergänzt. In den Bahnhöfen überspannen Joche mit Gitterträgern die Gleise. Der Fahrdraht lag in Kurven bis zu fünf Meter neben dem Gleis, jetzt verläuft er darüber. Er hängt an einem Tragseil, und zuoberst laufen die Speiseleitungen mit.',
+          en: 'The masts of the railway now stand where the laser survey shows them, closer together in tight curves than on the straight. Where the survey has none they are added by the same rule. In the stations gantries with lattice beams span the tracks. In curves the contact wire lay up to five metres beside the track, now it runs above it. It hangs from a catenary wire, and the feeder lines run along at the very top.'
+        }
+      },
+      {
+        id: 'unterfuehrung-clavadel',
+        title: { de: 'Wiese in der Unterführung Clavadel', en: 'Meadow in the Clavadel underpass' },
+        text: {
+          de: 'In der Unterführung Clavadel wuchs das Gras durch Weg und Mauern, und einzelne Halme standen in der Luft. Der Weg ist in Wirklichkeit eine Wiese. Jetzt wächst das Gras auf der Rampe und den Böschungen, unter der Strasse liegt Erde.',
+          en: 'In the Clavadel underpass the grass grew through the way and the walls, and single blades stood in the air. The way is a meadow in reality. Now the grass grows on the ramp and the banks, and earth lies under the road.'
+        }
+      },
+      {
         id: 'berge-geroell', shots: ['berge-geroell-schwarzhorn'],
         title: { de: 'Geröll auf den Gipfeln', en: 'Scree on the summits' },
         text: {
