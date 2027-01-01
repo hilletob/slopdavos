@@ -220,7 +220,7 @@ function bankInWinter(base, ledges) {
 const bankMark = () => smoothstep(0.74, 0.62, length(attribute('normal', 'vec3')));
 // Ground steeper than ~52 degrees, near the camera: the photograph, taken from above, is drawn out into long smears there
 // (the gorge under the Wiesen viaduct). Layered rock in its place, a little in the photo's brightness; the streams' banks,
-// what is clearly green in the photo and the cuts behind the houses of Davos stay as they are, and from 900 m on the photo
+// what is clearly green in the photo (in summer) and the cuts behind the houses of Davos stay as they are, and from 900 m on the photo
 // does. Worked out on the steep pixels only. → the colour, and how much better (or worse) than its steepness the snow
 // holds there: on the ledges
 const rockFace = Fn(([base]) => {
@@ -231,7 +231,7 @@ const rockFace = Fn(([base]) => {
     const lum = dot(base, vec3(0.2126, 0.7152, 0.0722)), along = p.x.sub(p.z).mul(0.7071), across = p.x.add(p.z).mul(0.7071);
     // (a bank is left alone but where the photo is black with shade)
     const bank = bankMark().mul(smoothstep(0.02, 0.06, lum).max(winter));
-    const green = smoothstep(1.1, 1.35, base.g.div(base.r.max(0.002))).mul(smoothstep(0.06, 0.12, lum));
+    const green = smoothstep(1.1, 1.35, base.g.div(base.r.max(0.002))).mul(smoothstep(0.06, 0.12, lum)).mul(float(1).sub(winter));
     let face, ledge, grain;
     if (QUALITY.simpleMaterials) {
       // (the phone: one noise, read at two heights)
