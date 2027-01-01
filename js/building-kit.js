@@ -168,7 +168,7 @@ export class Builder {
     });
   }
   /** A box in a wall's frame: s along it, o out of it, y up; `colour` (the trim) or uv in metres (s or o, y) */
-  box(name, F, s0, s1, o0, o1, y0, y1, colour = null, { top = name, back = true } = {}) {
+  box(name, F, s0, s1, o0, o1, y0, y1, colour = null, { top = name, back = true, under = true } = {}) {
     const P = (s, o, y) => { const [x, z] = onWall(F, s, o); return [x, y, z]; };
     const opt = { colour };
     const face = (a, b, c, d, w, h, bucket = name) => this.quad(bucket, a, b, c, d, [[0, 0], [w, 0], [w, h], [0, h]], bucket === name ? opt : {});
@@ -178,7 +178,7 @@ export class Builder {
     face(P(s0, o0, y0), P(s0, o1, y0), P(s0, o1, y1), P(s0, o0, y1), D, H); // the ends
     face(P(s1, o1, y0), P(s1, o0, y0), P(s1, o0, y1), P(s1, o1, y1), D, H);
     face(P(s0, o1, y1), P(s1, o1, y1), P(s1, o0, y1), P(s0, o0, y1), L, D, top); // the top
-    face(P(s0, o0, y0), P(s1, o0, y0), P(s1, o1, y0), P(s0, o1, y0), L, D); // the underside
+    if (under) face(P(s0, o0, y0), P(s1, o0, y0), P(s1, o1, y0), P(s0, o1, y0), L, D); // the underside (`under: false`: it stands on something)
   }
   /** A decal from the atlas on a wall: s0–s1 along it (left to right seen from outside), `o` m before it */
   /**

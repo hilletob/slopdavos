@@ -5,7 +5,7 @@
 // Sources: swissBUILDINGS3D (tile 11/1747/1014 batch 5: the hotel's wings; tile 11/1746/1014 batches 0–3: the old house
 // at the west end, its dome, its hipped roof and the flat-roofed blocks beside it); OpenStreetMap's footprint
 // w117012183. Heights in the world frame (y = m a.s.l. − 1558, js/davos-frame.js); the car park before the long wing
-// lies at y −2, the Promenade before the east block at −6, the slope behind the house climbs to +9. The look after a
+// lies at y −0.4 (swissALTI3D), the Promenade before the east block at −6, the slope behind the house climbs to +9. The look after a
 // photograph of the south-east front from above the Kirchner Museum: white plaster throughout; the long wing with six
 // floors of balconies over a ground floor under a canopy, the glazed stair at its west end and the name on the roof; the
 // east block with two groups of loggias under round arches over a lower front with a terrace; the old house in the
@@ -36,7 +36,8 @@ export const BELVEDERE = {
   osm: 'w117012183',
   base: -8, // how far down the walls reach (under the Promenade before the east block)
   // The hotel's floors, counted down from each wing's roof; a window in its storey, the bays along a wall
-  storey: 2.85, bay: 3.0, window: { lo: 0.6, hi: 2.3, half: 0.68 },
+  // (seven of them from the car park up to the long wing's roof)
+  storey: 2.65, bay: 3.0, window: { lo: 0.5, hi: 2.15, half: 0.68 },
   // The old house: its higher floors, arched windows
   old: { storey: 4.6, bay: 3.4, window: { lo: 1.0, hi: 3.2, half: 0.62 } },
   // The volumes: a flat roof at `top` over the outline (world x, z); `walls`: 'hotel' (the wings' plaster), 'old' (the
@@ -91,7 +92,7 @@ export const BELVEDERE = {
     { key: 'oldHip', a: oldLocal(66.6, 0.27), b: oldLocal(74.4, 0.27), y0: -3.0 }
   ],
   // The porch before the projection (along its wall, oldC): columns on a step, a balustrade on its flat roof
-  porch: { from: 2.0, to: 8.1, depth: 2.6, top: 4.2, floor: -0.9 },
+  porch: { from: 2.0, to: 8.1, depth: 2.6, top: 4.2, floor: 0.1 },
   // The pediment over the projection: its rise, how far it reaches back into the dome's block
   pediment: { rise: 2.4, back: 2.9 },
   // The dome's dormers: along its front (m from its left end), their width and height
@@ -103,7 +104,7 @@ export const BELVEDERE = {
   ],
   loggia: { y0: 5.29, y1: 17.39, floors: 4, bay: 3.2 },
   // The canopy over the long wing's ground floor: under its first balconies, `out` m deep, where the car park is low
-  canopy: { y: 1.05, out: 3.2, maxGround: -0.6 },
+  canopy: { y: 2.25, out: 3.2, maxGround: 0 },
   // The balconies: `depth` m out, the bay's width less `gap`, on every floor over the ground floor
   balcony: { depth: 1.35, gap: 0.5, rail: 1.0, floors: 6 },
   // The glazed stair at the long wing's west end (on the front wall from `a` to `b`, `from` to `to` m along it)

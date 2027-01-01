@@ -7,10 +7,11 @@
 // railing where the photographs show one). Solid for the player: colliders from the foot of the wall to its top.
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { abs, float, floor, fract, hash, mix, positionWorld, smoothstep, uv, vec3 } from 'three/tsl';
+import { abs, float, floor, fract, hash, positionWorld, smoothstep, uv, vec3 } from 'three/tsl';
 import { PARKING_DATA } from './parking-data.js';
 import { TERRAIN, addLevelArea, clearFineGround, groundHeight } from './terrain.js';
 import { QUALITY } from './quality.js';
+import { rubbleStone } from './rubble-stone.js';
 
 /**
  * The level car parks, by OSM id: `y` the deck's level (world frame, m a.s.l. − 1558), `wall` its look, `rail` a railing on
@@ -18,10 +19,11 @@ import { QUALITY } from './quality.js';
  */
 export const LEVEL_LOTS = {
   // Below the Kirchner Museum, along the Obere Strasse: a terrace on a high rubble-stone wall with a white railing,
-  // level with its access at the north-west end (the Obere Strasse at −2.1 there, −5.3 at the museum's end: the wall
-  // grows to ~3 m), between the street and the Grandhotel Belvédère's long wing (js/belvedere-data.js: its car park at
-  // −2); photographs 370712687604732, 4544601805568387 (from the Promenade's corner, looking up the street)
-  w917395715: { y: -2.0, wall: 'rubble', rail: true }
+  // level with its access at the north-west end (the Obere Strasse at −0.8 there, −5.7 at the museum's end: the wall
+  // grows to ~5 m), between the street and the Grandhotel Belvédère's long wing (js/belvedere-data.js: its car park at
+  // −0.4, swissALTI3D); photographs 370712687604732, 4544601805568387 (from the Promenade's corner, looking up the street).
+  // `laid`: the terrain file has the ground under it and before its walls already (tools/part-streets.mjs)
+  w917395715: { y: -0.4, wall: 'rubble', rail: true, laid: true }
   // (the Postplatz west of the Rätia Center, w203410612, is left draped for now: it falls 3.8 m from the Promenade to the
   // Berglistutz, and a level deck at any height leaves the 8 m grid's bank across half of it — its walls unknown)
 };
@@ -52,13 +54,14 @@ export const levelLot = (id) => LEVEL_LOTS[id] || null;
 let lowered = 0;
 const RUNS = new Map();
 for (const lot of lots) {
-  const { y } = LEVEL_LOTS[lot.id];
+  const { y, laid } = LEVEL_LOTS[lot.id];
   const { r } = openRing(lot.ring);
   const runs = surveyRuns(lot);
   RUNS.set(lot.id, runs);
   // (the street before a wall: the ground 6 m out, where OSM's outline leaves the sidewalk between it and the road)
   const feet = runs.flatMap((run) => run.pts.map((p) => ({ ...p, nx: run.nx, nz: run.nz, street: Math.min(p.ground, groundHeight(p.x + run.nx * 6, p.z + run.nz * 6)) })));
   addLevelArea(r, y);
+  if (laid) continue;
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   for (let i = 0; i < r.length; i += 2) { minX = Math.min(minX, r[i]); maxX = Math.max(maxX, r[i]); minZ = Math.min(minZ, r[i + 1]); maxZ = Math.max(maxZ, r[i + 1]); }
   const T = TERRAIN;
@@ -119,16 +122,7 @@ function materials() {
   // Rubble stone, grey and brownish (the photographs: dark stones, deep joints)
   const rubble = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0 });
   if (QUALITY.simpleMaterials) rubble.color = new THREE.Color(0.3, 0.29, 0.27);
-  else {
-    // (courses of uneven height and stones of uneven length: a row's own width, each stone its own shade and a little
-    // speckle; the joints dark and deep)
-    const row = floor(V.div(0.32)), fr = fract(V.div(0.32)), width = hash(row.mul(5.1)).mul(0.5).add(0.35);
-    const off = hash(row.mul(17.3)).mul(width), cell = floor(U.add(off).div(width)), fu = fract(U.add(off).div(width));
-    const shade = hash(row.mul(31.7).add(cell.mul(7.9))), tint = hash(row.mul(3.3).add(cell.mul(11.1)));
-    const joint = smoothstep(0.1, 0.03, fu.min(float(1).sub(fu))).max(smoothstep(0.16, 0.05, fr.min(float(1).sub(fr))));
-    const STONE = mix(vec3(0.3, 0.29, 0.27), vec3(0.33, 0.3, 0.25), tint);
-    rubble.colorNode = mix(STONE.mul(0.6), STONE.mul(1.35), shade).mul(float(1).sub(joint.mul(0.7)));
-  }
+  else rubble.colorNode = rubbleStone(U, V); // (js/rubble-stone.js)
   const concrete = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 });
   if (QUALITY.simpleMaterials) concrete.color = new THREE.Color(0.55, 0.55, 0.53);
   else {

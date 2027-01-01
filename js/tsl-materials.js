@@ -1466,7 +1466,11 @@ const streetAsphalt = (p, pixelSize, detail) => {
   const fineGrain = mix(float(0.5), noise2D(p.mul(3.2)), smoothstep(0.4, 0.12, pixelSize));
   const patchNoise = noise2D(p.mul(0.18));
   const oilyStain = smoothstep(0.52, 0.84, noise2D(p.mul(0.42))).mul(detail);
-  const tarSeam = float(1.0).sub(smoothstep(0.0, 0.04, abs(patchNoise.sub(0.52)))).mul(0.42).mul(detail);
+  // Cracks filled with tar: thin, a little crooked, each a few metres long and ending. (They were the contour lines of the noise, and those close: dark rings on every street.)
+  const seamWidth = max(float(0.028), pixelSize.mul(0.7)), seamAt = (dx, dz, period) => abs(fract(p.x.mul(dx).add(p.y.mul(dz)).add(patchNoise.mul(2.4)).add(fineGrain.mul(0.1)).div(period)).sub(0.5)).mul(period);
+  const seamRun = noise2D(p.mul(0.13).add(vec2(41.3, 7.9)));
+  const tarSeam = max(float(1.0).sub(smoothstep(seamWidth.mul(0.5), seamWidth, seamAt(0.82, 0.57, 13.0))).mul(smoothstep(0.6, 0.66, seamRun)), float(1.0).sub(smoothstep(seamWidth.mul(0.5), seamWidth, seamAt(-0.5, 0.87, 17.0))).mul(smoothstep(0.4, 0.34, seamRun)))
+    .mul(float(0.028).div(seamWidth)).mul(0.5).mul(detail);
   return mix(color(0x2d2e30), color(0x494a4b), fineGrain.mul(0.36).add(microAggregate.mul(0.22)).add(patchNoise.mul(0.26)))
     .mul(float(1.0).sub(oilyStain.mul(0.32)))
     .mul(float(1.0).sub(tarSeam))
@@ -1491,7 +1495,7 @@ function createRoadSurfaceMaterial({ manholes = true } = {}) {
     roughness: 0.48
   });
 
-  const cManhole = color(0x4a433c);
+  const cManhole = color(0x3b3b3c); // (cast iron, worn grey)
 
   // Puddle field & wetness masks shared by every channel below (each node is generated once per fragment)
   const puddleField = roadPuddleField(positionWorld.x, positionWorld.z);
@@ -1514,12 +1518,14 @@ function createRoadSurfaceMaterial({ manholes = true } = {}) {
 
     const baseAsphalt = streetAsphalt(positionWorld.xz, pixelSize, detail);
 
-    // Circular cast-iron ConEd / NYC Sewer manhole covers scattered over the roadway (one 14 m cell in three)
+    // Round cast-iron manhole covers scattered over the roadway (one 14 m cell in three)
     const mhCell = floor(vec2(wx, wz).div(14.0));
     const mhCentre = mhCell.add(vec2(hash2D(mhCell.add(13.7)), hash2D(mhCell.add(29.1))).mul(0.6).add(0.2)).mul(14.0);
     const mhDist = length(vec2(wx, wz).sub(mhCentre));
     const isManhole = float(1.0).sub(smoothstep(0.52, 0.60, mhDist)).mul(step(0.66, hash2D(mhCell))).mul(detail);
-    const mhRings = sin(mhDist.mul(36.0)).mul(0.15).add(0.85);
+    // (a rim, a joint round the lid, studs on it: rings on it looked like a target)
+    const mhStuds = smoothstep(0.1, 0.5, sin(wx.mul(52.0)).mul(sin(wz.mul(52.0)))).mul(smoothstep(0.02, 0.006, pixelSize)).mul(0.22);
+    const mhRings = float(1.0).sub(smoothstep(0.03, 0.012, abs(mhDist.sub(0.46))).mul(0.45)).add(mhStuds);
 
     const wetDarkening = wetAsphalt(wet);
     return (manholes ? mix(baseAsphalt, cManhole.mul(mhRings), isManhole) : baseAsphalt).mul(wetDarkening);

@@ -9,7 +9,7 @@
 //      else (the user, 2026-12-31: rather no lamp than one without evidence); until then some 1100 more stood by the kind of street.
 // A lamp stands behind the pavement or 1 m off the carriageway, clear of other carriageways, bays, houses, walls and stairs (cadastral survey).
 // © Mapillary contributors (CC BY-SA 4.0), OpenStreetMap contributors (ODbL), Kanton Graubünden (amtliche Vermessung), swisstopo (swissSURFACE3D).
-// usage: node tools/build-lamp-sites.mjs   (after npm run data:av, data:lamps and data:poles)
+// usage: node tools/build-lamp-sites.mjs   (after npm run data:av, data:lamps and data:poles; then tools/lamp-heads.py and this once more)
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -212,11 +212,26 @@ for (const { chain } of plan) { const tall = chainHeights(chain); for (const { r
 log(`seen ${seenCount}, ${measured} of them measured (left out: ${JSON.stringify(dropped)}), measured alone ${poleCount}, in the gaps ${rule}, together ${sites.length}`);
 log(bySpacing.join(', '));
 
+// --- What they look like: an arm bent out over the main streets, a plain mast with a short head in the quarters and along the ways. As the
+// lamp itself shows where its head was measured (tools/lamp-heads.py) or somebody photographed it (Mapillary, 2025 and 2026, looked at by eye).
+const ARM = 0, POST = 1, TWIN = 2, CROSS = 4;
+const SEEN_SHAPES = [
+  [1142, -1938, ARM], [1070, -1301, ARM], [-9014, -2517, ARM], [933, -1397, ARM], [-1611, 1954, POST], [996, -1343, POST], [730, -1145, POST],
+  [-1122, 855, POST], [-8417, 10400, POST], [574, -747, POST], [-8415, 10372, TWIN], [-8998, -2496, TWIN], [-8935, -2579, TWIN], [-911, 640, CROSS]
+];
+const heads = fs.existsSync(path.join(CACHE, 'lamp_heads.json')) ? read('lamp_heads.json') : [];
+for (const l of sites) {
+  const usual = (l.kind ?? (MAIN.test(l.road.kind) ? 0 : 1)) ? POST : ARM, head = heads.find((h) => Math.hypot(h.x - l.x, h.z - l.z) < 0.5), photo = SEEN_SHAPES.find((q) => Math.hypot(q[0] - l.x, q[1] - l.z) < 2);
+  const shape = photo ? photo[2] : head && head.r >= 1.4 ? ARM : head && head.r < 0.8 ? POST : usual;
+  if (shape !== usual) l.shape = shape;
+}
+log(`shapes other than usual: ${sites.filter((l) => l.shape !== undefined).length} (measured heads: ${heads.length})`);
+
 // --- Out: [x, z, the way it looks (°, 0 = +x, 90 = +z), road, kind], kind 0 main street, 1 quarter, 2 footway, height (dm)? -------------------------------------
 const roads = [], index = new Map(), rows = sites.sort((a, b) => a.x - b.x || a.z - b.z).map((l) => {
   const id = l.road.id;
   if (!index.has(id)) { index.set(id, roads.length); roads.push(id); }
-  return `[${Math.round(l.x * 10) / 10},${Math.round(l.z * 10) / 10},${Math.round(Math.atan2(l.nz, l.nx) * 180 / Math.PI)},${index.get(id)},${l.kind ?? (MAIN.test(l.road.kind) ? 0 : 1)}${l.h ? `,${Math.round(l.h * 10)}` : ''}]`;
+  return `[${Math.round(l.x * 10) / 10},${Math.round(l.z * 10) / 10},${Math.round(Math.atan2(l.nz, l.nx) * 180 / Math.PI)},${index.get(id)},${l.kind ?? (MAIN.test(l.road.kind) ? 0 : 1)}${l.h || l.shape !== undefined ? `,${Math.round((l.h || 0) * 10)}` : ''}${l.shape !== undefined ? `,${l.shape}` : ''}]`;
 });
 const lines = [];
 for (let i = 0; i < rows.length; i += 8) lines.push(rows.slice(i, i + 8).join(','));
@@ -224,7 +239,8 @@ fs.writeFileSync(path.join(DIR, '..', 'js', 'lamp-sites-data.js'), `// js/lamp-s
 // The street lamps: ${seenCount} seen (© Mapillary contributors, CC BY-SA 4.0; © OpenStreetMap contributors, ODbL), ${poleCount} by their mast
 // in the laser points (© swisstopo, swissSURFACE3D), ${rule} in short gaps of their rows.
 // [x, z, the way it looks (degrees, 0 = +x, 90 = +z), its road in LAMP_ROADS, kind: 0 main street, 1 quarter street, 2 footway,
-//  the mast's height (dm) where it was measured, there or on the same street]
+//  the mast's height (dm) where it was measured, there or on the same street (0: it was not), its shape where it is another than usual:
+//  0 an arm bent out over the street (usual on the main streets), 1 a plain mast with a short head (elsewhere), 2 two heads, 4 four]
 export const LAMP_ROADS = ${JSON.stringify(roads)};
 export const LAMP_SITES = [
 ${lines.join(',\n')}

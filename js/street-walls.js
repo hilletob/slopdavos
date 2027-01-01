@@ -14,6 +14,7 @@ import { TERRAIN, OVERPASSES, inOpening } from './terrain.js';
 import { TOWN_DATA } from './city-config.js';
 import { inWayUnder } from './underpass-parts.js';
 import { QUALITY } from './quality.js';
+import { rubbleStone } from './rubble-stone.js';
 import { KIND, wallColliders, wallLines, wallTriangles } from './street-walls-data.js';
 
 const TILE = QUALITY.mobile ? 1536 : 512; // (a phone draws few and larger ones: 60 draws a frame for 20k triangles)
@@ -30,10 +31,10 @@ export function wallMaterial() {
   m.shadowSide = THREE.BackSide;
   const kind = attribute('aKind', 'float');
   const is = (k) => step(k - 0.5, kind).mul(step(kind, k + 0.5));
-  const rubble = is(KIND.rubble), rock = is(KIND.rock), coping = is(KIND.coping);
-  const CONCRETE = vec3(0.34, 0.335, 0.315), RUBBLE = vec3(0.31, 0.295, 0.27), ROCK = vec3(0.4, 0.38, 0.34), COPING = vec3(0.42, 0.415, 0.395);
+  const rubble = is(KIND.rubble), rock = is(KIND.rock), coping = is(KIND.coping), steel = is(KIND.steel);
+  const CONCRETE = vec3(0.34, 0.335, 0.315), RUBBLE = vec3(0.31, 0.295, 0.27), ROCK = vec3(0.4, 0.38, 0.34), COPING = vec3(0.42, 0.415, 0.395), STEEL = vec3(0.16, 0.17, 0.18);
   if (QUALITY.simpleMaterials) {
-    m.colorNode = mix(mix(mix(CONCRETE, RUBBLE, rubble), ROCK, rock), COPING, coping);
+    m.colorNode = mix(mix(mix(mix(CONCRETE, RUBBLE, rubble), ROCK, rock), COPING, coping), STEEL, steel);
     return m;
   }
   const U = uv().x, V = positionWorld.y;
@@ -42,20 +43,14 @@ export function wallMaterial() {
   const panel = hash(floor(U.div(2.5))).mul(0.08).add(0.92);
   const streak = smoothstep(0.55, 0.85, mx_noise_float(positionWorld.mul(vec3(0.8, 0.05, 0.8))).mul(0.5).add(0.5));
   const concrete = CONCRETE.mul(panel).mul(float(1).sub(boards)).mul(float(1).sub(streak.mul(0.22)));
-  // rubble stone: courses of uneven height, stones of uneven length, each its own shade
-  const row = floor(V.div(0.32)), fr = fract(V.div(0.32)), width = hash(row.mul(5.1)).mul(0.5).add(0.35);
-  const off = hash(row.mul(17.3)).mul(width), stone = floor(U.add(off).div(width)), fu = fract(U.add(off).div(width));
-  const shade = hash(row.mul(31.7).add(stone.mul(7.9))), tint = hash(row.mul(3.3).add(stone.mul(11.1)));
-  const joint = smoothstep(0.1, 0.03, fu.min(float(1).sub(fu))).max(smoothstep(0.16, 0.05, fr.min(float(1).sub(fr))));
-  const STONE = mix(RUBBLE, vec3(0.34, 0.31, 0.26), tint);
-  const rubbleColour = mix(STONE.mul(0.6), STONE.mul(1.35), shade).mul(float(1).sub(joint.mul(0.7)));
+  const rubbleColour = rubbleStone(U, V); // (js/rubble-stone.js)
   // rock: the face broken into benches and blocks, lichen-dark patches
   const n1 = mx_noise_float(positionWorld.mul(vec3(0.35, 0.9, 0.35))).mul(0.5).add(0.5), n2 = mx_noise_float(positionWorld.mul(2.7)).mul(0.5).add(0.5);
   const bench = smoothstep(0.42, 0.5, fract(V.div(1.3).add(n1.mul(0.6))));
   const rockColour = mix(ROCK.mul(0.72), ROCK.mul(1.12), n2).mul(float(1).sub(bench.mul(0.25))).mul(mix(float(1), float(0.7), smoothstep(0.6, 0.8, n1)));
   const copingColour = COPING.mul(hash(floor(U.div(1.2))).mul(0.06).add(0.94));
-  m.colorNode = select(coping.greaterThan(0.5), copingColour, select(rock.greaterThan(0.5), rockColour, select(rubble.greaterThan(0.5), rubbleColour, concrete)));
-  m.roughnessNode = mix(float(0.88), float(0.95), rock.add(rubble).min(1));
+  m.colorNode = select(steel.greaterThan(0.5), STEEL, select(coping.greaterThan(0.5), copingColour, select(rock.greaterThan(0.5), rockColour, select(rubble.greaterThan(0.5), rubbleColour, concrete))));
+  m.roughnessNode = mix(mix(float(0.88), float(0.95), rock.add(rubble).min(1)), float(0.5), steel);
   return m;
 }
 

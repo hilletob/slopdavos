@@ -363,7 +363,7 @@ function buildOldFront(B, colliders) {
     B.box('trim', F, s - 0.24, s + 0.24, P.depth - 0.5, P.depth - 0.02, P.floor, P.top - 0.3, C.white);
     B.box('trim', F, s - 0.32, s + 0.32, P.depth - 0.58, P.depth + 0.06, P.top - 0.4, P.top - 0.25, C.cornice);
   }
-  B.box('trim', F, P.from, P.to, 0, P.depth + 0.1, P.top - 0.3, P.top, C.cornice, { top: 'roof' });
+  B.box('trim', F, P.from, P.to, 0, P.depth + 0.1, P.top - 0.3, P.top, C.cornice, { top: 'roof', back: false });
   B.box('trim', F, P.from, P.to, P.depth - 0.12, P.depth + 0.08, P.top, P.top + 0.95, C.white);
   for (const s of [P.from, P.to - 0.2]) B.box('trim', F, s, s + 0.2, 0, P.depth + 0.08, P.top, P.top + 0.95, C.white);
   colliders.push(obb(onWall(F, P.from - 0.5, (P.depth + 0.9) / 2), onWall(F, P.to + 0.5, (P.depth + 0.9) / 2), P.depth + 0.9, ground - 0.8, P.top + 1));
@@ -388,14 +388,14 @@ function buildHotelFront(B, colliders) {
         for (const s of bays) {
           if (inside(onWall(F, s, BA.depth / 2), foot, p)) continue;
           const hw = (BELVEDERE.bay - BA.gap) / 2;
-          B.box('trim', F, s - hw, s + hw, 0, BA.depth, foot - 0.22, foot, C.slab);
-          B.box('trim', F, s - hw, s + hw, BA.depth - 0.06, BA.depth, foot, foot + BA.rail, C.rail);
-          for (const e of [s - hw, s + hw - 0.05]) B.box('trim', F, e, e + 0.05, 0, BA.depth, foot, foot + BA.rail, C.rail);
+          B.box('trim', F, s - hw, s + hw, 0, BA.depth, foot - 0.22, foot, C.slab, { back: false });
+          B.box('trim', F, s - hw, s + hw, BA.depth - 0.06, BA.depth, foot, foot + BA.rail, C.rail, { under: false });
+          for (const e of [s - hw, s + hw - 0.05]) B.box('trim', F, e, e + 0.05, 0, BA.depth, foot, foot + BA.rail, C.rail, { back: false, under: false });
         }
       }
       if (canopy) {
         // a flat roof on thin posts, a glazed veranda under it
-        B.box('trim', F, 0, F.len, 0, CA.out, CA.y - 0.35, CA.y, C.canopy, { top: 'roof' });
+        B.box('trim', F, 0, F.len, 0, CA.out, CA.y - 0.35, CA.y, C.canopy, { top: 'roof', back: false });
         B.box('trim', F, 0, F.len, CA.out - 0.08, CA.out, CA.y, CA.y + 0.9, C.rail);
         const n = Math.max(1, Math.round(F.len / 6));
         for (let j = 0; j <= n; j++) {
@@ -409,7 +409,7 @@ function buildHotelFront(B, colliders) {
   // the glazed stair at the long wing's west end, standing a hand out of the wall
   const S = BELVEDERE.stair, SF = wallFrame(S.a, S.b), top = part('long-wing').top;
   const sy = groundHeight(...onWall(SF, (S.from + S.to) / 2, 2)) - 0.5;
-  B.box('glass', SF, S.from, S.to, -0.2, 0.25, sy, top - 0.6);
+  B.box('glass', SF, S.from, S.to, -0.2, 0.25, sy, top - 0.6, null, { back: false });
   // the loggias: a decal over each, the slabs standing out a little
   const LG = BELVEDERE.loggia;
   for (const l of BELVEDERE.loggias) {
@@ -417,7 +417,7 @@ function buildHotelFront(B, colliders) {
     B.decal(F, l.from, l.to, 0.05, LG.y0, LG.y1 - 0.35, 'loggia');
     for (let k = 1; k < LG.floors; k++) {
       const y = LG.y0 + k * (LG.y1 - 0.35 - LG.y0) / LG.floors;
-      B.box('trim', F, l.from, l.to, 0, 0.18, y - 0.12, y + 0.06, C.white);
+      B.box('trim', F, l.from, l.to, 0, 0.18, y - 0.12, y + 0.06, C.white, { back: false });
     }
     for (const s of [l.from - 0.35, l.to]) B.box('trim', F, s, s + 0.35, 0, 0.18, LG.y0, LG.y1, C.white);
   }

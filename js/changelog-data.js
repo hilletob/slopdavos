@@ -8,6 +8,38 @@ export const CHANGELOG = [
     date: '2027-01-01',
     models: [
       {
+        id: 'lampen-masten', shots: ['lampen-masten-quartier'],
+        title: { de: 'Strassenlampen', en: 'Street lamps' },
+        text: {
+          de: 'Die Strassenlampen sind nach neuen Fotos und nach Lasermessungen von swisstopo gebaut. An den Hauptstrassen biegt sich ein schlanker Mast über die Fahrbahn, in den Quartieren steht ein gerader Mast mit kurzem Kopf. An vier Stellen tragen die Masten zwei oder vier Leuchten, wie auf den Fotos.',
+          en: 'The street lamps are built after new photographs and laser measurements by swisstopo. On the main streets a slim mast bends out over the roadway, in the quarters a straight mast carries a short head. In four places the masts have two or four lights, as in the photographs.'
+        }
+      },
+      {
+        id: 'teerfugen',
+        title: { de: 'Strassenbelag ohne dunkle Ringe', en: 'Road surface without dark rings' },
+        text: {
+          de: 'Auf dem Asphalt lagen überall dunkle Ringe. Gemeint waren sie als vergossene Risse. Jetzt sind es dünne, leicht krumme Teerfugen, und die Schachtdeckel sind aus grauem Gusseisen.',
+          en: 'There were dark rings all over the asphalt, meant to be cracks filled with tar. Now they are thin, slightly crooked seams, and the manhole covers are grey cast iron.'
+        }
+      },
+      {
+        id: 'strasse-belvedere', shots: ['strasse-belvedere-rampe'],
+        title: { de: 'Strasse vor dem Belvédère', en: 'The street before the Belvédère' },
+        text: {
+          de: 'Vor dem Grandhotel Belvédère lagen die Promenade und die Obere Strasse auf gleicher Höhe. In Wirklichkeit steigt die Obere Strasse hinter einer bis zu vier Meter hohen Mauer an. Mauer, Geländer, Rampe und Parkplatz stehen jetzt nach der amtlichen Vermessung und dem Höhenmodell von swisstopo. Die Bruchsteinmauern im ganzen Tal haben unregelmässige Steine statt eines Gitters.',
+          en: 'Before the Grandhotel Belvédère the Promenade and the Obere Strasse lay at the same height. In reality the Obere Strasse climbs behind a wall up to four metres high. Wall, railing, ramp and car park now stand as in the cadastral survey and the height model by swisstopo. The rubble walls all over the valley have irregular stones instead of a grid.'
+        }
+      },
+      {
+        id: 'weg-wiesen',
+        title: { de: 'Weg neben dem Gleis bei Wiesen', en: 'The way beside the track near Wiesen' },
+        text: {
+          de: 'Vor Wiesen begann die Böschung direkt am Schotter, und der Weg lief schräg durch den Hang. Jetzt liegt er eben neben dem Gleis, und der Hang beginnt dahinter.',
+          en: 'Before Wiesen the bank began right at the ballast, and the way ran aslant through the slope. Now it lies level beside the track, and the slope begins behind it.'
+        }
+      },
+      {
         id: 'ferne-luftbild', shots: ['ferne-luftbild-langwies'],
         title: { de: 'Luftbild rund um die Karte', en: 'Aerial picture round the map' },
         text: {

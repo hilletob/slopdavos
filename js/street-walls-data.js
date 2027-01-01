@@ -11,7 +11,28 @@ export const COPE = 0.12; // (m) the coping over the top's ground (none on a roc
 export const DEPTH = 0.8; // (m) the face down into the foot's ground (the foot's surface is the fine level's, a hand off the model)
 export const BURY = 0.4; // (m) the back down into the top's ground
 export const SAMPLE = 2; // (m) at most between the points along a wall
-export const KIND = { concrete: 0, rubble: 1, rock: 2, coping: 3 };
+export const KIND = { concrete: 0, rubble: 1, rock: 2, coping: 3, steel: 4 };
+/** Walls with a railing of three steel bars on them, each by a point of its line (the photographs: the two before the Grandhotel Belvédère) */
+export const RAILED = [[-280.0, -492.2], [-262.0, -502.6], [-329.3, -454.1]];
+export const RAIL = { bars: [0.3, 0.65, 1.0], post: 2.4, thick: 0.05 }; // m over the coping, along it
+const railed = (l) => RAILED.some(([x, z]) => l.pts.some((p) => Math.hypot(p.x - x, p.z - z) < 1.6));
+/** The railings of `lines` as a few triangles: [position, s] per corner, handed to `quad` */
+function railings(lines, quad) {
+  for (const { pts } of lines.filter(railed)) {
+    const mid = (p, y) => [p.x + p.hx * THICK / 2, p.top + COPE + y, p.z + p.hz * THICK / 2, p.s], t = RAIL.thick / 2;
+    // (a bar: its two sides and its top)
+    for (const y of RAIL.bars) for (let k = 1; k < pts.length; k++) {
+      const a = pts[k - 1], b = pts[k], off = (p, e, h) => { const m = mid(p, y + h); return [m[0] + p.hx * e, m[1], m[2] + p.hz * e, m[3]]; };
+      quad(off(a, -t, -t), off(b, -t, -t), off(b, -t, t), off(a, -t, t)); quad(off(b, t, -t), off(a, t, -t), off(a, t, t), off(b, t, t)); quad(off(a, -t, t), off(b, -t, t), off(b, t, t), off(a, t, t));
+    }
+    const long = pts.at(-1).s, n = Math.max(1, Math.round(long / RAIL.post));
+    for (let m = 0; m <= n; m++) {
+      const s = (long * m) / n, k = Math.max(1, pts.findIndex((p) => p.s >= s - 1e-6)), a = pts[k - 1], b = pts[k], f = (s - a.s) / (b.s - a.s || 1), at = { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, hx: a.hx, hz: a.hz, top: a.top + (b.top - a.top) * f, s };
+      const c = (u, v, y) => { const q = mid(at, y); return [q[0] + at.hx * u - at.hz * v, q[1], q[2] + at.hz * u + at.hx * v, s]; }, w = 0.035, ring = [[-w, -w], [w, -w], [w, w], [-w, w]];
+      for (let e = 0; e < 4; e++) { const [u0, v0] = ring[e], [u1, v1] = ring[(e + 1) % 4]; quad(c(u0, v0, -0.05), c(u1, v1, -0.05), c(u1, v1, 1.02), c(u0, v0, 1.02)); }
+    }
+  }
+}
 
 /**
  * The walls of `grid` (a parsed terrain): [{ id, kind ('concrete' | 'rubble' | 'rock'), pts: [{ x, z, foot, ground,
@@ -164,6 +185,8 @@ export function wallTriangles(lines) {
     };
     if (pts.length >= 2) { end(0, 1); end(pts.length - 1, -1); }
   }
+  // (a railing's faces either way round: thin bars, seen from both sides)
+  railings(lines, (a, b, c, d) => { quad(a, b, c, d, KIND.steel); quad(d, c, b, a, KIND.steel); });
   return { position: Float32Array.from(P), uv: Float32Array.from(U), kind: Float32Array.from(K) };
 }
 
@@ -174,8 +197,8 @@ export function wallTriangles(lines) {
  */
 export function wallColliders(lines) {
   const out = [];
-  for (const { kind, pts, low } of lines) {
-    const cope = kind === 'rock' || low ? 0 : COPE;
+  for (const line of lines) {
+    const { kind, pts, low } = line, cope = (kind === 'rock' || low ? 0 : COPE) + (railed(line) ? 1 : 0);
     for (let k = 0; k + 1 < pts.length;) {
       let e = k + 1;
       while (e + 1 < pts.length && pts[e + 1].s - pts[k].s <= 4 && pts[e + 1].hx === pts[e].hx && pts[e + 1].hz === pts[e].hz) e++;

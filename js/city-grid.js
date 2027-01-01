@@ -307,11 +307,11 @@ async function mergeCollections({ collections, onDeck, absolute }, { mergeCell =
   return meshes;
 }
 const streetSiteKeys = new Set(); // (the lamps that stand already, never twice)
-/** A lamp of js/lamp-sites-data.js: its foot, the way it looks (nx, nz) and along the street (ux, uz), its street, kind and measured height (m, 0: none) */
+/** A lamp of js/lamp-sites-data.js: its foot, the way it looks (nx, nz) and along the street (ux, uz), its street, kind, measured height (m, 0: none) and shape (0: bent arm, else its number of heads) */
 const roadsById = new Map(TOWN_DATA.roads.map((r) => [r.id, r]));
-const lampSite = ([x, z, deg, road, kind, dm]) => {
+const lampSite = ([x, z, deg, road, kind, dm, shape = kind ? 1 : 0]) => {
   const nx = Math.cos(deg * Math.PI / 180), nz = Math.sin(deg * Math.PI / 180), r = roadsById.get(LAMP_ROADS[road]);
-  return r ? { x, z, nx, nz, ux: -nz, uz: nx, name: r.name || '', road: r, kind, tall: dm ? dm / 10 : 0 } : null;
+  return r ? { x, z, nx, nz, ux: -nz, uz: nx, name: r.name || '', road: r, kind, tall: dm ? dm / 10 : 0, shape } : null;
 };
 /**
  * The street lamps outside the part of the valley that is built in detail (the mobile profile, js/quality.js worldRadius):
@@ -499,6 +499,14 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
   // Clip a curb's centreline out of every other carriageway. Unlike a fixed
   // inset per OSM segment, this opens actual junctions and preserves continuous
   // curb runs along simple bends and arbitrarily split street centre lines.
+  /** Whether the kerb from `start` to `end` (0..1) of segment s on `side` goes on at neither end: the street's own next pieces are cut away there, or left out as stubs */
+  const aloneAt = (s, start, end, side) => [[s.a, -1, start < 0.03], [s.b, 1, end > 0.97]].every(([p, dir, whole]) => {
+    if (!whole) return true;
+    const next = [...nearbyCarriageways(p, p, 0.1)].find((t) => t !== s && t.road === s.road && Math.hypot((dir < 0 ? t.b.x : t.a.x) - p.x, (dir < 0 ? t.b.z : t.a.z) - p.z) < 0.05);
+    if (!next) return true;
+    const offset = side * (next.width / 2 + 0.08), c = edgePoint(next, 0, offset), d = edgePoint(next, 1, offset);
+    return !curbIntervals(c, d, next, nearbyCarriageways(c, d, 0.5)).some(([u, v]) => (dir < 0 ? v > 0.97 : u < 0.03) && (v - u > 0.999 || next.len * (v - u) > 2.5));
+  });
   const curbIntervals = (a, b, source, roads) => {
     let intervals = [[0, 1]];
     const dx = b.x - a.x, dz = b.z - a.z;
@@ -604,7 +612,20 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
   // to the next piece of the same way) along which no edge face is needed.
   const SIDEWALK_TOP = RAISED_SIDEWALK_TOP, SKIRT_DEPTH = 0.14;
   const sidewalkSlab = (whole, wayJoins = []) => {
-    for (const { poly, joins } of roundCorners(whole)) slabPiece(poly, [...wayJoins, ...joins]);
+    for (const { poly, joins } of roundCorners(whole)) {
+      const all = [...wayJoins, ...joins];
+      if (polyArea(poly) < CRUMB && !poly.some((p) => all.some(([o, v]) => Math.abs((p.x - o.x) * v.z - (p.z - o.z) * v.x) < 0.03))) crumbs.push([poly, all]); else slabPiece(poly, all);
+    }
+  };
+  // Crumbs of a sidewalk left over between the streets of a fork: laid only where they lie against a larger piece (after the streets)
+  const CRUMB = 2, crumbs = []; // m²
+  const touches = (A, B) => A.some((p) => B.some((a, i) => {
+    const b = B[(i + 1) % B.length], dx = b.x - a.x, dz = b.z - a.z, t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+    return Math.hypot(a.x + dx * t - p.x, a.z + dz * t - p.z) < 0.08;
+  }));
+  const layCrumbs = () => {
+    const large = [...raised];
+    for (const [poly, joins] of crumbs) if (large.some((q) => Math.abs(q[0].x - poly[0].x) < 80 && Math.abs(q[0].z - poly[0].z) < 80 && (touches(poly, q) || touches(q, poly)))) slabPiece(poly, joins);
   };
   const slabPiece = (piece, joins) => {
     raised.push(piece); // (where people and the player stand on it: terrain.js addRaisedSidewalk, by the caller)
@@ -753,6 +774,8 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
         const length = runLength * (end - start);
         // (stubs left at a junction are dropped; pieces of a bend's continuous run are kept)
         if (length < (end - start > 0.999 ? 0.3 : 2.5)) continue;
+        // (nor the one short piece of a bend left in the mouth of a fork, both its neighbours cut away)
+        if (length < 4 && aloneAt(s, start, end, side)) continue;
         // (stone by stone along the terrain's triangles, as the asphalt and the sidewalk beside it lie: one long box from
         // end to end stood out of a hollow and sank into a crest)
         const cut = deckContext ? [a.x + (b.x - a.x) * start, a.z + (b.z - a.z) * start, a.x + (b.x - a.x) * end, a.z + (b.z - a.z) * end]
@@ -773,6 +796,7 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
     if (site) { streetSiteKeys.add(l); mappedStreetSites.push(site); }
   }
   collector.deckContext = false;
+  layCrumbs();
   await buildPause();
   // The rounded corners' asphalt (between the two edges and the arc) and the curb stones along the arc (as along the
   // straight curbs: 0.16 m wide, its road side on the arc)

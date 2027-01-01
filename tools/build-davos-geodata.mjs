@@ -32,10 +32,15 @@ const osm = readJson('osm_davos.json');
 // The Duchliweg at Künzli's timber store (Dischmastrasse 63): it runs under the store's roof, through its west bay, 5 m
 // in from the roof's west edge; OpenStreetMap has it 6 m further west, along the neighbour's wall (swissTLM3D Strassen
 // and the user's photograph, 2026-12-19; js/kuenzli-data.js passage).
-const NODE_MOVES = new Map([[13925279432, [1517.9, -219.0]], [13925279431, [1520.5, -243.1]], [3208743759, [1519.3, -250.0]]]);
+const NODE_MOVES = new Map([[13925279432, [1517.9, -219.0]], [13925279431, [1520.5, -243.1]], [3208743759, [1519.3, -250.0]], [8948722326, [-4884.1, 8808.8]]]);
+// … and a way's bends it leaves out, put in after a node: the track beside the railway before Wiesen (cadastral survey: 4 m from the rails,
+// level with them; OpenStreetMap has it straight, 3 m up in the bank).
+const WAY_BENDS = { 967261912: { after: 8948722326, pts: [[-4864.4, 8792.3], [-4845.4, 8777.1], [-4825.0, 8761.7], [-4805.3, 8747.3], [-4784.8, 8732.0], [-4765.2, 8717.5]] } };
 for (const e of osm.elements) {
   if (e.type !== 'way' || !e.tags?.highway || !e.nodes || !e.geometry) continue;
   e.nodes.forEach((id, i) => { const to = NODE_MOVES.get(id); if (to && e.geometry[i]) e.geometry[i] = worldToLonLat(...to); });
+  const bends = WAY_BENDS[e.id], at = bends ? e.nodes.indexOf(bends.after) + 1 : 0;
+  if (at) { e.nodes.splice(at, 0, ...bends.pts.map((_, i) => -(e.id * 10 + i))); e.geometry.splice(at, 0, ...bends.pts.map((q) => worldToLonLat(...q))); }
 }
 const log = (...a) => console.log('[davos-geodata]', ...a);
 const terrainFile = fs.readFileSync(path.join(DIR, '..', 'data', 'davos-terrain.bin'));

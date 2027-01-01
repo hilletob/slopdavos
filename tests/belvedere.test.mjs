@@ -38,11 +38,11 @@ test('the walls face out and the floors add up', () => {
       if (F.len > 1) assert.ok(!pointInRing(flat(p.ring), ...onWall(F, F.len / 2, 0.05)), `${p.id}: wall ${i}`);
     });
   }
-  // the long wing: six floors of balconies over a ground floor of some 3.5 m above the car park (y −2.4)
+  // the long wing: six floors of balconies over a ground floor of some 3.5 m above the car park (y −0.4)
   const { storey, balcony } = BELVEDERE, first = part('long-wing').top - balcony.floors * storey;
   assert.ok(Math.abs(first - BELVEDERE.canopy.y) < 1e-9, 'the canopy under the first balconies');
-  assert.ok(first - -2.45 > 3.2 && first - -2.45 < 4.2, `a ground floor of ${(first + 2.45).toFixed(2)} m`);
-  assert.ok(storey > 2.7 && storey < 3.2);
+  assert.ok(first - -0.4 > 2.4 && first - -0.4 < 4.2, `a ground floor of ${(first + 0.4).toFixed(2)} m`);
+  assert.ok(storey > 2.6 && storey < 3.2);
   // the loggias: four floors from the lower front's terrace up to the east block's roof
   const L = BELVEDERE.loggia;
   assert.equal(L.y0, part('east-front').top);

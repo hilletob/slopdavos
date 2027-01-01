@@ -13,6 +13,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseTerrain, gridHeight, cutOf, cutRegion, fineSlot } from '../js/terrain-grid.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
+import { levelLot } from '../js/level-lots.js';
+import { PARKING_DATA } from '../js/parking-data.js';
 
 const KINDS = /^(primary|secondary|tertiary|residential|unclassified|living_street|service)(_link)?$/;
 const ACROSS = [-0.95, -0.6, -0.3, 0, 0.3, 0.6, 0.95];
@@ -25,6 +27,9 @@ const MARGIN = 5; // samples (m) the bad stretch is widened by at both ends
 export const brokenAcross = (row, w) => Math.max(...row) - Math.min(...row) > Math.max(0.7, 0.14 * w + 0.15);
 
 /** A street's samples every metre: { x, z, nx, nz (across), row (the heights across), bad } */
+// (a way over a level car park lies on its deck, whatever the ground under that does)
+const decks = PARKING_DATA.filter((l) => levelLot(l.id)).map((l) => l.ring);
+const onDeck = (x, z) => decks.some((r) => { let c = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > z) !== (r[j + 1] > z) && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) c = !c; return c; });
 function samplesOf(way, height) {
   const p = way.pts, h = way.width / 2, out = [];
   for (let i = 2; i < p.length; i += 2) {
@@ -33,7 +38,7 @@ function samplesOf(way, height) {
     for (let s = i === 2 ? 0 : 1; s <= n; s++) {
       const x = p[i - 2] + (dx * s) / n, z = p[i - 1] + (dz * s) / n, nx = -dz / L, nz = dx / L;
       const row = ACROSS.map((k) => height(x + nx * h * k, z + nz * h * k));
-      out.push({ x, z, nx, nz, row, bad: brokenAcross(row, way.width) });
+      out.push({ x, z, nx, nz, row, bad: brokenAcross(row, way.width) && !onDeck(x, z) });
     }
   }
   return out;

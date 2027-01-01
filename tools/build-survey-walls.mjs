@@ -32,6 +32,8 @@ import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { inParkingBay } from '../js/ground-markings-area.js';
 import { wef } from '../js/event-wef.js';
 import { COURSE } from '../js/event-xtrails.js';
+import { levelLot, wallRuns } from '../js/level-lots.js';
+import { PARKING_DATA } from '../js/parking-data.js';
 import { LIFT_STOPS } from '../js/lift-stops-data.js';
 import { MISSIONS } from '../js/missions-data.js';
 import { PFADI_ROUTE } from '../js/missions-data-pfadi.js';
@@ -136,6 +138,8 @@ let twice = 0;
 const keep = (k, own = true) => { if (own) kept.push(k); keptAt.add(k, Math.min(k.ax, k.bx) - 2, Math.min(k.az, k.bz) - 2, Math.max(k.ax, k.bx) + 2, Math.max(k.az, k.bz) + 2); };
 // (first the streets' retaining walls, which stand in cuts of the terrain: js/street-walls.js)
 for (const { pts } of wallLines(TERRAIN)) for (let i = 1; i < pts.length; i++) if (Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z) > 0.05) keep({ ax: pts[i - 1].x, az: pts[i - 1].z, bx: pts[i].x, bz: pts[i].z, t: 1.6 }, false);
+// (… and the walls of the level car parks, js/level-lots.js)
+for (const lot of PARKING_DATA.filter((l) => levelLot(l.id))) for (const { pts } of wallRuns(lot)) keep({ ax: pts[0].x, az: pts[0].z, bx: pts.at(-1).x, bz: pts.at(-1).z, t: 2 }, false);
 for (const w of pieces.sort((a, b) => Math.hypot(b.bx - b.ax, b.bz - b.az) - Math.hypot(a.bx - a.ax, a.bz - a.az))) {
   const L = Math.hypot(w.bx - w.ax, w.bz - w.az), ux = (w.bx - w.ax) / L, uz = (w.bz - w.az) / L;
   let free = [[0, L]];

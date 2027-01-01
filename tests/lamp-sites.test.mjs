@@ -38,6 +38,12 @@ test('the Promenade and the Talstrasse are lit, the quarters by one row; no lamp
 });
 
 test('the masts measured in the laser points: hundreds, of a lamp\'s height', () => {
-  const tall = LAMP_SITES.filter((l) => l.length > 5).map((l) => l[5] / 10);
+  const tall = LAMP_SITES.filter((l) => l[5]).map((l) => l[5] / 10);
   assert.ok(tall.length > 700 && tall.every((h) => h >= 5 && h <= 13), `${tall.length}`);
+});
+
+test('bent arms over the main streets, plain masts in the quarters, a few with two or four heads (laser points, photographs)', () => {
+  const shape = (l) => l[6] ?? (l[4] ? 1 : 0), share = (list, k) => list.filter((l) => shape(l) === k).length / list.length;
+  assert.ok(share(at('Promenade'), 0) > 0.9 && share(at('Talstrasse'), 0) > 0.9 && share(LAMP_SITES.filter((l) => l[4]), 1) > 0.9);
+  assert.ok(LAMP_SITES.every((l) => [0, 1, 2, 4].includes(shape(l))) && LAMP_SITES.filter((l) => shape(l) > 1).length === 4);
 });

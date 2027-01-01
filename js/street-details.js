@@ -161,23 +161,50 @@ function buildStreetDetails(scene) {
   // Pedestrian signal: housing with the WALK / hand face lit on both sides (+-z, toward the crosswalk's far end)
   const walkHousingGeo = new THREE.BoxGeometry(0.34, 0.4, 0.24);
   const walkPanelGeo = mergeGeometries(bothFaces(new THREE.PlaneGeometry(0.27, 0.31).translate(0, 0, 0.125)));
-  // The streetlights of the Landschaft Davos (photo, Promenade at the Parsennbahn): a slim, light
-  // silver round mast (~9 m) bending over in a swan neck to a small flat LED head, ~4000 K at night (LAMP_COLOUR); local
-  // +x along the arm (towards the road), the lens 2.05 m out at 8.93 m. Mast, neck and head in one geometry.
-  const DAVOS_LAMP = { reach: 2.05, y: 8.93 };
-  // … as tall as that on the main streets, lower in the quarters and along the footways (js/lamp-sites-data.js kind)
-  const LAMP_SIZE = [1, 0.78, 0.55], MAST = 9.12, sizeOf = (s) => (s.tall ? s.tall / MAST : LAMP_SIZE[s.kind] ?? 1); // (or as tall as it was measured)
-  const davosMastMat = new THREE.MeshStandardNodeMaterial({ color: 0xb4b9bd, roughness: 0.38, metalness: 0.72 });
+  // The streetlights of the Landschaft Davos (photographs of 2025 and 2026, laser points): galvanised, slightly tapering masts. Over the main
+  // streets they bend into a slim arm, rising a little to its end, with a flat dark LED head; in the quarters and along the ways a plain mast has
+  // the head right at its top, at some crossings two or four (js/lamp-sites-data.js). ~4000 K at night (LAMP_COLOUR); local +x towards the road.
+  // Each shape is drawn at `mast` m and scaled to the height measured; `reach`, `y`: its lens.
+  const LAMPS = { arm: { mast: 9.2, reach: 2.05, y: 9.1 }, post: { mast: 6.6, reach: 0.42, y: 6.55 } };
+  const LAMP_HEIGHT = [9.2, 7.1, 5]; // … where it was not measured: by kind, main street, quarter, way
+  const shapeOf = (s) => (s.shape ? LAMPS.post : LAMPS.arm), sizeOf = (s) => (s.tall || LAMP_HEIGHT[s.kind] || 9.2) / shapeOf(s).mast;
+  const headsOf = (s) => Array.from({ length: s.shape || 1 }, (_, i) => { const a = i * 2 * Math.PI / (s.shape || 1), c = Math.cos(a), n = Math.sin(a); return { ...s, nx: s.nx * c - s.nz * n, nz: s.nx * n + s.nz * c }; });
+  const davosMastMat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.6 });
   const davosLampGlow = new THREE.MeshBasicNodeMaterial();
   davosLampGlow.colorNode = mix(color(0x9a9d9f), color(LAMP_COLOUR).mul(2.4), smoothstep(0.4, 1.1, cityUniforms.uInteriorGlow)); // (the same white as its spot below)
-  const davosMastGeo = mergeGeometries([
-    new THREE.CylinderGeometry(0.13, 0.15, 0.5, 6).translate(0, 0.25, 0), // foot
-    new THREE.CylinderGeometry(0.055, 0.085, 7.6, 6, 1, true).translate(0, 4.1, 0),
-    new THREE.TubeGeometry(new THREE.CubicBezierCurve3(new THREE.Vector3(0, 7.85, 0), new THREE.Vector3(0, 8.95, 0),
-      new THREE.Vector3(0.45, 9.12, 0), new THREE.Vector3(1.7, 9.02, 0)), QUALITY.lampSegments[0], 0.05, QUALITY.lampSegments[1]),
-    new THREE.BoxGeometry(0.78, 0.09, 0.3).rotateZ(-0.06).translate(DAVOS_LAMP.reach, 8.99, 0) // the flat LED head
-  ].map((g) => g.toNonIndexed()));
-  const davosLensGeo = new THREE.PlaneGeometry(0.62, 0.22).rotateX(Math.PI / 2).rotateZ(-0.06).translate(DAVOS_LAMP.reach + 0.02, DAVOS_LAMP.y, 0);
+  const ZINC = new THREE.Color(0xa9aeb2), HOUSING = new THREE.Color(0x34373a);
+  const coloured = (g, c) => { const q = g.index ? g.toNonIndexed() : g, n = q.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.toArray(a, i * 3); q.setAttribute('color', new THREE.BufferAttribute(a, 3)); return q; };
+  /** The flat head, its fixing at the origin, `long` m out along +x: flat below, its back falling away to the front */
+  const lampHousing = (long, wide) => {
+    const g = new THREE.BoxGeometry(long, 0.075, wide).translate(long / 2, 0, 0), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) { const front = p.getX(i) > long / 2; p.setXYZ(i, p.getX(i) + (front ? -0.05 : 0.03), front ? 0.005 : 0.05, p.getZ(i) * 0.8); }
+    g.computeVertexNormals();
+    return g;
+  };
+  /** A tube along `curve` that grows thinner from r0 to r1 */
+  const taperedTube = (curve, r0, r1) => {
+    const [along, around] = QUALITY.lampSegments, g = new THREE.TubeGeometry(curve, along, 1, around), p = g.attributes.position, c = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) { const t = Math.floor(i / (around + 1)) / along, r = r0 + (r1 - r0) * t; curve.getPointAt(t, c); p.setXYZ(i, c.x + (p.getX(i) - c.x) * r, c.y + (p.getY(i) - c.y) * r, c.z + (p.getZ(i) - c.z) * r); }
+    return g;
+  };
+  const lampFoot = (r) => new THREE.CylinderGeometry(r, r + 0.01, 0.42, 6, 1).translate(0, 0.21, 0);
+  const ARM_TILT = 0.07, POST_TILT = 0.14;
+  const davosLamps = [LAMPS.arm, LAMPS.post].map((shape) => {
+    const arm = shape === LAMPS.arm, tilt = arm ? ARM_TILT : POST_TILT, long = arm ? 0.68 : 0.62, wide = arm ? 0.3 : 0.28, from = arm ? [1.66, 9.13] : [0.02, 6.55];
+    const bent = new THREE.CurvePath();
+    if (arm) {
+      bent.add(new THREE.CubicBezierCurve3(new THREE.Vector3(0, 7.5, 0), new THREE.Vector3(0, 8.3, 0), new THREE.Vector3(0.22, 8.84, 0), new THREE.Vector3(0.85, 9.03, 0)));
+      bent.add(new THREE.LineCurve3(new THREE.Vector3(0.85, 9.03, 0), new THREE.Vector3(1.7, 9.13, 0)));
+    }
+    const mast = mergeGeometries([
+      coloured(lampFoot(arm ? 0.115 : 0.095), ZINC),
+      coloured(new THREE.CylinderGeometry(arm ? 0.055 : 0.042, arm ? 0.088 : 0.072, arm ? 7.5 : 6.56, 6, 1, true).translate(0, arm ? 3.75 : 3.28, 0), ZINC),
+      ...(arm ? [coloured(taperedTube(bent, 0.055, 0.03), ZINC)] : []),
+      coloured(lampHousing(long, wide).rotateZ(tilt).translate(from[0], from[1], 0), HOUSING)
+    ]);
+    const lens = new THREE.PlaneGeometry(long * 0.72, wide * 0.72).rotateX(Math.PI / 2).translate(long * 0.56, -0.042, 0).rotateZ(tilt).translate(from[0], from[1], 0);
+    return { shape, mast, lens, matrices: [], sites: [] };
+  });
 
   // =========================================================================
   // 1. TRAFFIC SIGNALS, STREET BLADES & WALK SIGNALS
@@ -189,12 +216,10 @@ function buildStreetDetails(scene) {
   const walkBoxMatrices = [];
   const audioSignals = [];
   const signalIntersections = [];
-  const davosMastMatrices = []; // the swan-neck masts
-  const davosMastSites = []; // their light sites, by instance (put out when one is knocked over)
   const cobraLampSites = [];
   const lampHead = (s) => {
-    const k = sizeOf(s), reach = DAVOS_LAMP.reach * k;
-    return { x: s.x + s.nx * reach, y: (DAVOS_LAMP.y - 0.05) * k, z: s.z + s.nz * reach, tx: s.x + s.nx * 3.6 * k, tz: s.z + s.nz * 3.6 * k };
+    const k = sizeOf(s), shape = shapeOf(s), reach = shape.reach * k;
+    return { x: s.x + s.nx * reach, y: (shape.y - 0.05) * k, z: s.z + s.nz * reach, tx: s.x + s.nx * (reach + 1.55 * k), tz: s.z + s.nz * (reach + 1.55 * k) };
   };
   // Only nearby poles can conflict, even with street furniture across the whole island.
   const POLE_CELL = 8;
@@ -222,11 +247,14 @@ function buildStreetDetails(scene) {
       if (waterAt(s.x, s.z) && !s.road.bridge) continue;
       const block = blockAt(s.x, s.z);
       if (block && !block.sidewalk && !block.id?.toString().startsWith('sidewalk') && block.source && !block.park) continue;
-      const yaw = Math.atan2(-s.nz, s.nx);
-      const size = sizeOf(s);
-      setMatrix(davosMastMatrices, s.x, 0, s.z, size, size, size, yaw);
-      cobraLampSites.push(lampHead(s));
-      davosMastSites.push(cobraLampSites[cobraLampSites.length - 1]);
+      const size = sizeOf(s), lamps = davosLamps.find((l) => l.shape === shapeOf(s));
+      const light = lampHead(s);
+      cobraLampSites.push(light);
+      // (a mast with several heads: one of the plain ones for each, turned about the same foot; together they give one lamp's light)
+      for (const h of headsOf(s)) {
+        setMatrix(lamps.matrices, h.x, 0, h.z, size, size, size, Math.atan2(-h.nz, h.nx));
+        lamps.sites.push(light); // by instance (put out when it is knocked over)
+      }
       addPole(s.x, s.z, 0.15);
       const nth = s.name ? signNth.get(s.name) || 0 : 0;
       signNth.set(s.name, nth + 1);
@@ -355,11 +383,11 @@ function buildStreetDetails(scene) {
   addMatrixArrayInstanced(signalLensGeo, streetSignalLensMat, streetLensMatrices, false);
   addMatrixArrayInstanced(walkHousingGeo, signalHousingMat, walkBoxMatrices);
   addMatrixArrayInstanced(walkPanelGeo, walkSignalGlow, walkBoxMatrices, false);
-  if (davosMastGeo) {
-    const mastInst = addMatrixArrayInstanced(davosMastGeo, davosMastMat, davosMastMatrices);
-    const mastLens = addMatrixArrayInstanced(davosLensGeo, davosLampGlow, davosMastMatrices, false);
+  for (const { mast, lens, matrices, sites } of davosLamps) {
+    const mastInst = addMatrixArrayInstanced(mast, davosMastMat, matrices);
+    const mastLens = addMatrixArrayInstanced(lens, davosLampGlow, matrices, false);
     for (const m of [mastInst, mastLens]) if (m) m.name = 'DavosStreetlights';
-    addKnockable(mastInst, mastLens, davosMastMatrices, davosMastSites, 0.15);
+    addKnockable(mastInst, mastLens, matrices, sites, 0.15);
   }
   if (streetSignMatrices.size) {
     // One draw for every street's name blades (was one per street). The thin blades cast no sun shadow (their poles do).
