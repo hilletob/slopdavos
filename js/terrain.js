@@ -445,7 +445,7 @@ let deckSegments = 0;
   const mouths = [];
   for (const r of DAVOS_DATA.railways) {
     if (r.kind !== 'narrow_gauge' || !r.tunnel || r.pts.length < 4) continue;
-    mouths.push([r.pts[0], r.pts[1]], [r.pts.at(-2), r.pts.at(-1)]);
+    mouths.push([r.pts[0], r.pts[1], r.mouthYs?.[0]], [r.pts.at(-2), r.pts.at(-1), r.mouthYs?.[1]]);
   }
   for (const r of DAVOS_DATA.railways) {
     if (r.kind !== 'narrow_gauge' || !r.bridge || r.tunnel || !r.ys || r.railMouths) continue;
@@ -453,7 +453,7 @@ let deckSegments = 0;
     for (const i of [0, r.ys.length - 1]) {
       const x = r.pts[i * 2], z = r.pts[i * 2 + 1];
       const m = mouths.find(([mx, mz]) => Math.hypot(mx - x, mz - z) < 1.5);
-      if (m) { r.ys[i] = groundHeight(m[0], m[1]); continue; }
+      if (m) { r.ys[i] = m[2] ?? groundHeight(m[0], m[1]); continue; }
       // (elsewhere the track's bed off the end, carried on to it, where it lies a few centimetres off the survey: the
       // terrain's ramp to the deck, tools/build-davos-terrain.mjs, takes the deck's ends from swissSURFACE3D, the
       // ys here from the bridge's own nodes — up to 0.15 m apart, a step at the abutment)

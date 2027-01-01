@@ -18,7 +18,8 @@ export function tunnelProfile(record, groundHeight, halfWidth) {
   const cumulative = [0];
   for (let i = 2; i < pts.length; i += 2) cumulative.push(cumulative.at(-1) + Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]));
   const length = cumulative.at(-1);
-  const start = groundHeight(pts[0], pts[1]), end = groundHeight(pts.at(-2), pts.at(-1));
+  // (a mouth in a cliff has its own: tools/cliff-mouths.mjs)
+  const start = record.mouthYs?.[0] ?? groundHeight(pts[0], pts[1]), end = record.mouthYs?.[1] ?? groundHeight(pts.at(-2), pts.at(-1));
   const at = (distance) => {
     const s = Math.max(0, Math.min(length, distance));
     let k = 0;
@@ -49,7 +50,7 @@ export function tunnelProfile(record, groundHeight, halfWidth) {
     minX = Math.min(minX, pts[i]); maxX = Math.max(maxX, pts[i]);
     minZ = Math.min(minZ, pts[i + 1]); maxZ = Math.max(maxZ, pts[i + 1]);
   }
-  return { id: record.id, name: record.name, width: halfWidth * 2, pts, cumulative, length, start, end, at, project, minX, maxX, minZ, maxZ };
+  return { id: record.id, name: record.name, cliff: record.mouthYs?.map(Number.isFinite), width: halfWidth * 2, pts, cumulative, length, start, end, at, project, minX, maxX, minZ, maxZ };
 }
 
 /**
@@ -57,9 +58,12 @@ export function tunnelProfile(record, groundHeight, halfWidth) {
  * `cover`. These become open cuts between retaining walls, with the mouth where the ground has risen over the roof.
  * Returns [{ from, to }] in distance along the tunnel, gaps under `merge` metres closed.
  */
-export function openRuns(profile, groundHeight, roof, { cover = 1.5, step = 2, merge = 8 } = {}) {
+export function openRuns(profile, groundHeight, roof, { cover = profile.cliff ? 0.5 : 1.5, // (rock needs less over it)
+  step = 2, merge = 8 } = {}) {
   const half = profile.width / 2, runs = [];
+  const [first, last] = profile.cliff || []; // (a mouth in a cliff: the first steps in any case, or the rock closes it)
   const open = (s) => {
+    if ((first && s < step * 1.3) || (last && s > profile.length - step * 1.3)) return true;
     const p = profile.at(s);
     for (const side of [-half, 0, half]) if (groundHeight(p.x - p.dz * side, p.z + p.dx * side) < p.y + roof + cover) return true;
     return false;

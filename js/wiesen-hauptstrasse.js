@@ -19,7 +19,7 @@ export { VIEWS } from './wiesen-hauptstrasse-data.js';
 // balconies where the wall stands high enough over the slope, the shops' glazing, doors, garage, workshop and hay doors,
 // chimneys (js/house-group.js). One merged mesh per material; the quarter keeps under 18,000 triangles; on the phone every
 // material is one of SIMPLE_SKINS' and the atlas (the inn's name, the church's dials) is left out.
-// (the station Davos Wiesen is left to the streamed tiles; the Wiesener Viadukt is js/wiesener-viadukt.js)
+// (the station Davos Wiesen is left to the streamed tiles; the Wiesener Viadukt is js/viaduct.js)
 
 const QUARTER = houseGroup(D, {
   name: 'Wiesen Hauptstrasse',

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ARCHES, ABUTMENTS, LINE, PIERS, VIADUCT_WAYS, deckAt, place, springOf, walkwayAt, intrados } from '../js/wiesener-viadukt-data.js';
-import { viaductGeometry } from '../js/wiesener-viadukt.js';
+import { WIESENER } from '../js/wiesener-viadukt-data.js';
+import { viaductGeometry } from '../js/viaduct.js';
 import { deckHeight, groundHeight } from '../js/terrain.js';
 
 test('the Wiesener Viadukt follows the railway way and its surveyed deck', () => {
@@ -47,7 +48,7 @@ test('the viaduct has its main arch of 55 m and six side arches of 20 m, two wes
 });
 
 test('the viaduct is one light geometry whose piers reach into the ground', () => {
-  const built = viaductGeometry(groundHeight);
+  const built = viaductGeometry(WIESENER, groundHeight);
   assert.ok(built);
   const { geometry, colliders, stats } = built;
   assert.ok(stats.triangles > 2000 && stats.triangles < 25000, `${stats.triangles} triangles`);

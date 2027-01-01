@@ -170,6 +170,7 @@ const MATERIALS = {
   asphaltOut: new THREE.MeshStandardNodeMaterial({ color: 0x3a3d40, roughness: 0.96, side: THREE.DoubleSide }),
   ballastOut: new THREE.MeshStandardNodeMaterial({ color: 0x55575a, roughness: 1, side: THREE.DoubleSide }),
   concrete: new THREE.MeshStandardNodeMaterial({ color: 0x8c8b84, roughness: 0.96, side: THREE.DoubleSide }),
+  stone: new THREE.MeshStandardNodeMaterial({ roughness: 0.96, side: THREE.DoubleSide }), // (the frame of a mouth in a cliff)
   steel: new THREE.MeshStandardNodeMaterial({ color: 0x85898a, metalness: 0.65, roughness: 0.45, side: THREE.DoubleSide }),
   marking: new THREE.MeshStandardNodeMaterial({ color: 0xd7d3bb, roughness: 0.8, side: THREE.DoubleSide }), // (the open cuts'; the bore paints its own)
   roadFloor: boreFloorMaterial(ROAD_BORE, true),
@@ -188,6 +189,7 @@ MATERIALS.galleryFoot.colorNode = snowyGround(mix(vec3(0.075, 0.12, 0.04), vec3(
 // (weathered a little: cloudy patches, and streaks down the faces)
 MATERIALS.seehorn.colorNode = vec3(0.47, 0.465, 0.44).mul(mx_noise_float(positionWorld.mul(0.6)).mul(0.1).add(mx_noise_float(positionWorld.mul(vec3(2.6, 0.25, 2.6))).mul(0.09)).add(0.97))
   .mul(mix(vec3(1), vec3(0.42, 0.5, 0.6), smoothstep(0.6, 0.95, normalWorld.y.negate()))); // (the slab's underside: no light comes up to it from a bright meadow)
+MATERIALS.stone.colorNode = vec3(0.15, 0.145, 0.134).mul(mx_noise_float(positionWorld.mul(1.9)).mul(0.22).add(mx_noise_float(positionWorld.mul(7)).mul(0.14)).add(0.95));
 MATERIALS.signs.colorNode = attribute('tone', 'vec3');
 // (seen from outside a bore lies in the haze like its portal; within there is none)
 for (const name of ['roadFloor', 'roadLining', 'railFloor', 'railLining', 'signs']) MATERIALS[name].hazeNode = cityUniforms.uOpenAir;
@@ -241,22 +243,46 @@ function addNiche(part, p, half) {
   paint([0.03, 0.16, 1.5], half - 0.5, 2.62, 0.48, 0.62, 0, 0.05);
 }
 
+// A mouth in a cliff (tools/cliff-mouths.mjs): the cut's walls are the rock itself, in the terrain's own material (in `cover`, as a
+// gallery's meadow), which draws front faces only: both ways round
+const CLIFF_REACH = 30; // m in from the tunnel's end
+function rock(cover, a, b, c, d) {
+  const span = GALLERY.chunk * TERRAIN.cell, key = `${Math.floor((a[0] - TERRAIN.minX) / span)}/${Math.floor((a[2] - TERRAIN.minZ) / span)}`;
+  quad(cover[key] ||= [], a, b, c, d);
+  quad(cover[key], d, c, b, a);
+}
+const ahead = (p, d) => ({ ...p, x: p.x + p.dx * d, z: p.z + p.dz * d });
+// The rock below the track across the cut's outer edge, where the cliff falls away under it
+function cliffFoot(parts, p, half) {
+  half += 0.12;
+  for (let i = 0; i < 6; i++) {
+    const s0 = -half + half * i / 3, s1 = s0 + half / 3, y0 = Math.min(0, groundAt(p, s0) - p.y - 0.5), y1 = Math.min(0, groundAt(p, s1) - p.y - 0.5);
+    if (y0 < 0 || y1 < 0) rock(parts.cover, at(p, s0, y0), at(p, s1, y1), at(p, s1, 0), at(p, s0, 0));
+  }
+}
+
 // A mouth: the concrete frame and, above it, the head wall up to the ground. `dir`: which way the bore runs (+1 onward).
-function addMouth(parts, p, half, height, dir, arch) {
+function addMouth(parts, p, half, height, dir, arch, cliff = false) {
+  const frame = cliff ? parts.stone : parts.concrete, wall = (...q) => (cliff ? rock(parts.cover, ...q) : quad(parts.concrete, ...q));
   // (closing the corners between the rectangular frame and the arch of the lining behind it)
   for (const sign of [-1, 1]) for (let i = 1; i + 1 < arch.length; i++) {
-    parts.concrete.push(...at(p, sign * arch[i][0], arch[i][1]), ...at(p, sign * arch[i + 1][0], arch[i + 1][1]), ...at(p, sign * half, height));
+    frame.push(...at(p, sign * arch[i][0], arch[i][1]), ...at(p, sign * arch[i + 1][0], arch[i + 1][1]), ...at(p, sign * half, height));
   }
   const post = 0.45, depth = 1.2;
-  box(parts.concrete, p, -half + post / 2, 0, post / 2, height, -dir * depth / 2, depth);
-  box(parts.concrete, p, half - post / 2, 0, post / 2, height, -dir * depth / 2, depth);
-  box(parts.concrete, p, 0, height - 0.9, half, 1.1, -dir * depth / 2, depth);
-  const steps = 6;
+  box(frame, p, -half + post / 2, 0, post / 2, height, -dir * depth / 2, depth);
+  box(frame, p, half - post / 2, 0, post / 2, height, -dir * depth / 2, depth);
+  box(frame, p, 0, height - 0.9, half, 1.1, -dir * depth / 2, depth);
+  const steps = 6, wide = half + (cliff ? 0.13 : 0);
   for (let i = 0; i < steps; i++) {
-    const s0 = -half + 2 * half * i / steps, s1 = -half + 2 * half * (i + 1) / steps;
+    const s0 = -wide + 2 * wide * i / steps, s1 = -wide + 2 * wide * (i + 1) / steps;
     const top0 = groundAt(p, s0) - p.y + 0.3, top1 = groundAt(p, s1) - p.y + 0.3;
     if (top0 <= height && top1 <= height) continue;
-    quad(parts.concrete, at(p, s0, height), at(p, s1, height), at(p, s1, Math.max(top1, height)), at(p, s0, Math.max(top0, height)));
+    if (cliff) { // (leaning back to where the ground is whole again: the cut reaches a hand further in, and the rock is steep)
+      const q = ahead(p, dir * 0.35), up = (s) => Math.max(groundAt(q, s) - p.y + 0.1, height);
+      wall(at(p, s0, height), at(p, s1, height), at(q, s1, up(s1)), at(q, s0, up(s0)));
+      continue;
+    }
+    wall(at(p, s0, height), at(p, s1, height), at(p, s1, Math.max(top1, height)), at(p, s0, Math.max(top0, height)));
   }
 }
 
@@ -403,6 +429,7 @@ function addTunnel(parts, profile, railway) {
   const boxes = railway || gallery ? [] : boxRuns(profile, runs);
   const inBox = (s) => boxes.some((r) => s >= r.from && s <= r.to);
   const isOpen = (s) => runs.some((r) => s >= r.from && s <= r.to) && !inBox(s);
+  const inCliff = (s) => !!profile.cliff && ((profile.cliff[0] && s < CLIFF_REACH) || (profile.cliff[1] && s > profile.length - CLIFF_REACH));
   const arch = archSection(half, height), boxArch = [[half, 0], [half, BOX.clear]];
   // The mouths: where a bore begins or ends, at the tunnel's own end or at the end of an open cut
   const mouths = [];
@@ -439,6 +466,12 @@ function addTunnel(parts, profile, railway) {
           if (Math.sign(side) === valley) continue; // (the valley wall: addGalleryWall)
           topA = Math.max(topA, GALLERY.roof); topB = Math.max(topB, GALLERY.roof);
         }
+        if (inCliff(s0)) {
+          const low = (top) => (top < 0 ? top - 0.65 : 0);
+          const o = side * (1 + 0.12 / half), A = s0 === 0 ? ahead(a, -0.32) : a, B = s1 === profile.length ? ahead(b, 0.32) : b;
+          rock(parts.cover, at(A, o, low(topA)), at(B, o, low(topB)), at(B, o, Math.max(topB, 0)), at(A, o, Math.max(topA, 0)));
+          continue;
+        }
         if (topA <= 0 && topB <= 0) continue;
         quad(parts.concrete, at(a, side, 0), at(b, side, 0), at(b, side, Math.max(topB, 0)), at(a, side, Math.max(topA, 0)));
       }
@@ -473,8 +506,10 @@ function addTunnel(parts, profile, railway) {
   }
   for (const [s, dir] of mouths) {
     const boxed = boxMouths.some(([m]) => m === s);
-    addMouth(parts, profile.at(s), half, boxed ? BOX.clear : height, dir, boxed ? boxArch : arch);
+    addMouth(parts, profile.at(s), half, boxed ? BOX.clear : height, dir, boxed ? boxArch : arch, inCliff(s));
   }
+  if (profile.cliff?.[0]) cliffFoot(parts, ahead(profile.at(0), -0.32), half);
+  if (profile.cliff?.[1]) cliffFoot(parts, ahead(profile.at(profile.length), 0.32), half);
 }
 
 // A funicular's tunnel (js/funicular-track.js, js/terrain.js funicularTunnelParts): enclosed from portal to portal, the

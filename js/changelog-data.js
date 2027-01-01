@@ -8,6 +8,14 @@ export const CHANGELOG = [
     date: '2027-01-01',
     models: [
       {
+        id: 'landwasserviadukt', fresh: 'news', shots: ['landwasserviadukt-tunnel', 'filisur-wende'],
+        title: { de: 'Landwasserviadukt und Filisur', en: 'Landwasser viaduct and Filisur' },
+        text: {
+          de: 'Die Karte reicht jetzt bis Filisur. Der Landwasserviadukt steht nach Fotos und Vermessung da: sechs Bögen auf schlanken Pfeilern, 65 Meter über dem Fluss, und am Ende führt das Gleis direkt in die Felswand. Auf der Albulalinie fährt ein eigener Zug darüber, in Filisur und beim Viadukt kann man einsteigen. Die Züge aus Davos halten in Filisur am Perron und fahren von dort zurück.',
+          en: 'The map now reaches as far as Filisur. The Landwasser viaduct stands as in photographs and the survey: six arches on slender piers, 65 metres above the river, and at its end the track runs straight into the cliff. A train of its own crosses it on the Albula line, and one can board it in Filisur and by the viaduct. The trains from Davos stop at the platform in Filisur and go back from there.'
+        }
+      },
+      {
         id: 'weissfluhjoch-neu', shots: ['weissfluhjoch-gipfelbahn'],
         title: { de: 'Weissfluhjoch', en: 'Weissfluhjoch' },
         text: {

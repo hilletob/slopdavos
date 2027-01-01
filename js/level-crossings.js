@@ -238,7 +238,7 @@ export function createBoom(at) {
  * about to stop at one, leaves it open until it is about to go; `keep`: shut already, so a second train a little further off keeps it so.
  */
 export function trainHolds(c, t, keep = false) {
-  if (t.off > 0 || !Number.isFinite(c[t.dir])) return false;
+  if (t.off > 0 || t.on?.id === 'albula' || !Number.isFinite(c[t.dir])) return false;
   const ahead = c[t.dir] - t.s;
   if (ahead <= -(TRAIN_LENGTH + 6)) return false;
   if (ahead < 1.5) return true;

@@ -18,6 +18,8 @@ const MAX_TURN = Math.cos((50 * Math.PI) / 180);
 // Filisur: the Davos line ends at its own platform track, and this far past the station the trains reverse (the points at the yard's
 // throat; the tracks run on into the Albula line, which is not ours)
 const FILISUR_END = { x: -10750, z: 13682 };
+// The Albula line (Thusis – Filisur – Bergün): from the map's western edge over the Landwasserviadukt to the spiral tunnel above Filisur
+const ALBULA_ENDS = [{ x: -12552, z: 13755 }, { x: -9880, z: 13888 }];
 const EASE = 0.12, ARC_STEP = 1, STRAIGHT_STEP = 20; // m
 
 // The point of the segment a-b nearest (x, z): { t, d }
@@ -247,4 +249,21 @@ export function buildLine(railways, stations, inside = inMap) {
   }
   list.sort((p, q) => p.south - q.south);
   return { south: southbound, north: northbound, stations: list, inside };
+}
+
+/**
+ * The Albula line beside it: { south (up to Bergün), north (down to Thusis) } over the same single track, and its stations as
+ * buildLine's. On tracks of its own everywhere: in Filisur it runs at least 9 m from the Davos line's. Null without it.
+ */
+export function buildAlbula(railways, stations) {
+  const nodes = trackGraph(railways), nearest = (p) => nodes.reduce((a, n, i) => (Math.hypot(n.x - p.x, n.z - p.z) < Math.hypot(nodes[a].x - p.x, nodes[a].z - p.z) ? i : a), 0);
+  if (!nodes.length) return null;
+  const [west, east] = ALBULA_ENDS.map(nearest), up = shortestPath(nodes, west, east), down = up && shortestPath(nodes, east, west);
+  if (!down) return null;
+  const south = route(nodes, up), north = route(nodes, down), list = [];
+  for (const st of stations) {
+    const a = project(south, st.x, st.z), b = project(north, st.x, st.z);
+    if (a.d < 40 && b.d < 40) list.push({ name: st.name, kind: st.kind, south: a.s, north: b.s, loop: false });
+  }
+  return { south, north, stations: list.sort((p, q) => p.south - q.south), inside: () => true };
 }

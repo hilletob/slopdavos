@@ -46,7 +46,7 @@ export const CONSIST = {
   north: [...UNIT].reverse().map((c) => ({ ...c, front: c.len - c.rear, rear: c.len - c.front, flip: !c.turned }))
 };
 export const UNIT_LENGTH = UNIT.reduce((a, c) => a + c.len + CAR_GAP, -CAR_GAP);
-export const UNIT_NUMBERS = ['3111', '3130'];
+export const UNIT_NUMBERS = ['3111', '3130', '3124'];
 
 const KIND = {
   BODY: 0, GLASS: 1, DOOR: 2, GEAR: 3, ROOF: 4, BELLOWS: 5, STEEL: 6, NOSE: 7, MASK: 8, FLANK: 9,
@@ -106,12 +106,12 @@ export function sideOf(type, side) {
 // --- The lettering ----------------------------------------------------------------------------------------------------
 // One canvas for everything written on the train: the RhB's emblem with the railway's name (each car carries it in one
 // of the canton's three languages), the class figures, the unit's number, the displays, Graubünden's arms.
-const ATLAS = [1024, 384];
+const ATLAS = [1024, 512];
 const RECT = {
   names: { 'Rhätische Bahn': [0, 0, 832, 76], 'Viafier retica': [0, 80, 832, 76], 'Ferrovia retica': [0, 160, 832, 76] },
   arms: [852, 4, 164, 196], number: [336, 244, 176, 60], display: [0, 244, 320, 60], 1: [560, 244, 64, 104], 2: [640, 244, 64, 104]
 };
-const ROW = 64; // the next unit's number and the other destination, one row down
+const ROW = 64; // the next unit's number and destination, one row down
 const uvOf = ([x, y, w, h]) => [x / ATLAS[0], 1 - (y + h) / ATLAS[1], (x + w) / ATLAS[0], 1 - y / ATLAS[1]];
 const FACE = '"Futura", "Gill Sans", "Trebuchet MS", Arial, sans-serif';
 
@@ -562,7 +562,7 @@ const cover = (d) => { const w = fwidth(d).max(0.0015); return smoothstep(w.nega
 const roundBox = (p, hw, hh, r) => { const q = p.abs().sub(vec2(hw, hh)).add(r); return q.max(0).length().add(q.x.max(q.y).min(0)).sub(r).negate(); };
 
 let material = null;
-/** The one material of all the cars. `destinations`: the texts of aTrain.x 0 and 1 */
+/** The one material of all the cars. `destinations`: the texts of aTrain.x 0, 1, … (four at the most) */
 export function capricornMaterial(destinations) {
   if (material) return material;
   const m = vehicleMaterial({ roughness: 0.3, metalness: 0 });

@@ -21,7 +21,7 @@ export const loudness = (d, near, reach) => clamp(1 - (d - near) / (reach - near
 export function trainComing(rhb, x, z) {
   for (const t of rhb?.trains || []) {
     const left = t.nextStop - t.s;
-    if (t.off > 0 || t.manual || t.dwell > 0 || !(left > AHEAD[0] && left < AHEAD[1]) || t.speed < 4) continue;
+    if (t.off > 0 || t.manual || t.on?.id === 'albula' || t.dwell > 0 || !(left > AHEAD[0] && left < AHEAD[1]) || t.speed < 4) continue;
     const at = t.nextStop, key = `${t.dir}|${Math.round(at)}`, d = platformDistance(rhb, t.dir, at, x, z);
     if (d < HEAR * 0.8) return { t, dir: t.dir, key, at };
   }

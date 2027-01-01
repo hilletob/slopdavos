@@ -66,6 +66,7 @@ if (TRACKS) for (const r of DAVOS_DATA.roads) if (!r.bridge && !r.tunnel && !DRI
 const clear = (x, z, reach, paths = true) => { let d = reach; for (const s of near.get(`${Math.floor(x / 32)},${Math.floor(z / 32)}`) || []) if (paths || s.id !== 'path') d = Math.min(d, Math.max(0, toSeg(s, x, z) - s.r)); return d; };
 
 // The height of each road's middle line, smoothed
+const lines = [];
 for (const r of roads) {
   const P = [], half = r.width / 2;
   let s0 = 0;
@@ -84,6 +85,25 @@ for (const r of roads) {
   const smooth = (key, val, near = 0.12) => P.map((_, i) => { let n = 0, sum = 0, slope = 0, nn = 0; for (let j = Math.max(0, i - SPAN); j <= Math.min(P.length - 1, i + SPAN); j++) { const t = (j - i) * STEP, w = Math.exp((-t * t) / (2 * SIGMA * SIGMA)) * (val ? 1 / (1 + ((P[j][key] - val[j]) / near) ** 2) : 1); n += w; sum += w * P[j][key]; slope += w * t; nn += w * t * t; } const mean = sum / n, tm = slope / n; let c = 0; for (let j = Math.max(0, i - SPAN); j <= Math.min(P.length - 1, i + SPAN); j++) { const t = (j - i) * STEP, w = Math.exp((-t * t) / (2 * SIGMA * SIGMA)) * (val ? 1 / (1 + ((P[j][key] - val[j]) / near) ** 2) : 1); c += w * (t - tm) * (P[j][key] - mean); } const v = nn - n * tm * tm; return mean - tm * (v > 1e-6 ? c / v : 0); });
   let y = smooth('y');
   for (const near of TRACKS ? [0.5, 0.35, 0.25, 0.17, 0.12] : [0.12]) y = smooth('y', y, near);
+  lines.push({ r, P, all, half, at, y, smooth });
+}
+// (where tracks run together at a yard's switches they come to one height, or the step between them lies across both beds: in
+// Filisur, FILISUR; the stations up the valley lie right, and platforms and houses stand on their ground)
+if (TRACKS && !EDGE_ONLY) {
+  const cells = new Map(), key = (x, z) => `${Math.floor(x / 5)},${Math.floor(z / 5)}`, APART = 8, ONE = 5.5, FILISUR = -9000;
+  lines.forEach((l) => l.P.forEach((p, i) => { const k = key(p.x, p.z); if (!cells.has(k)) cells.set(k, []); cells.get(k).push({ l, i, p }); }));
+  for (const l of lines) l.beside = l.P.map((p) => {
+    if (p.x > FILISUR) return null;
+    let best = null, bd = APART;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const o of cells.get(key(p.x + a * 5, p.z + b * 5)) || []) if (o.l !== l) { const d = Math.hypot(o.p.x - p.x, o.p.z - p.z); if (d < bd) { bd = d; best = o; } }
+    return best && { l: best.l, i: best.i, w: Math.min(1, (APART - bd) / (APART - ONE)) / 2 };
+  });
+  for (let n = 0; n < 24; n++) {
+    const next = lines.map((l) => l.y.map((y, i) => { const o = l.beside[i], e = o ? o.l.y[o.i] - y : 0; return Math.abs(e) < 1.5 ? y + o?.w * e || y : y; })); // (more than that: a track on a level of its own)
+    lines.forEach((l, m) => { const v = next[m]; if (l.beside.some(Boolean)) l.y = v.map((y, i) => (v[Math.max(0, i - 3)] + 2 * y + v[Math.min(v.length - 1, i + 3)]) / 4); });
+  }
+}
+for (const { r, P, all, half, at, y, smooth } of lines) {
   const fall = TRACKS ? P.map(() => 0) : smooth('fall');
   // (the tracks only where they lie off it, and ROUND m before and after)
   if (TRACKS) {
@@ -92,6 +112,7 @@ for (const r of roads) {
   }
   // (out over the map's edge)
   if (EDGE_ONLY) for (const p of P) p.part = 0;
+  if (process.env.WEST_OF) for (const p of P) if (p.x > +process.env.WEST_OF) p.part = 0; // (a second run over one part of the map only)
   if (TRACKS) {
     const inMap = (p) => cellAt(grid, p.x, p.z) >= 0; // (the fields', on the file that has them: run it on the finished one, `edge`)
     for (const dir of [-1, 1]) {

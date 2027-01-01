@@ -2,31 +2,30 @@ import * as THREE from 'three/webgpu';
 import { attribute, float, floor, fract, hash, min, mix, mx_noise_float, positionWorld, select, smoothstep, step, uv, vec3 } from 'three/tsl';
 import { groundHeight } from './terrain.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
-import {
-  ABUTMENTS, ARCHES, BATTER, DECK, LINE, PIERS, RAILING, WIDTH, bottomSamples, deckAt, footprintRing, frameAt, pierTop, place, springOf, walkwayAt
-} from './wiesener-viadukt-data.js';
+import { WIESENER } from './wiesener-viadukt-data.js';
+import { LANDWASSER, SCHMITTENTOBEL } from './landwasser-viadukt-data.js';
 
-export { LINE as VIADUCT_LINE };
-
-// The Wiesener Viadukt (js/wiesener-viadukt-data.js), built by hand in place of the generic bridge the railway and the
-// footpath had there (a thin slab on posts, js/city-grid.js): the limestone masonry of the spandrel walls and the abutments,
-// the arches' barrels with their rings of voussoirs standing a hand proud of the faces, the battered piers down to the
-// gorge's floor on their footings with an impost band under each springing, the deck slab with its cornice, the curbs,
-// the walkway on its corbels to the south and the steel railings along both edges.
-// One merged geometry and one material (the masonry's courses, the voussoirs, the coping, the steel and the concrete told
+// js/viaduct.js
+// The railway's stone viaducts (js/viaduct-kit.js), built by hand in place of the generic bridge the railway had there (a thin
+// slab on posts, js/city-grid.js): the limestone masonry of the spandrel walls and the abutments, the arches' barrels with their
+// rings of voussoirs standing a hand proud of the faces, the battered piers down to the gorge's floor on their footings with an
+// impost band under each springing, the deck slab with its cornice, the curbs, the Wiesener Viadukt's walkway on its corbels
+// and the steel railings along both edges.
+// One merged geometry each and one material (the masonry's courses, the voussoirs, the coping, the steel and the concrete told
 // apart by a vertex attribute and drawn in the shader): a single draw, a few thousand triangles, also for the phones.
-// Its heights are the surveyed deck's (main.js placeOnTerrain leaves it be): the rails, the overhead line and the trains
+// Their heights are the surveyed decks' (main.js placeOnTerrain leaves them be): the rails, the overhead line and the trains
 // run on exactly the top of the masonry.
+
+const VIADUCTS = [WIESENER, LANDWASSER, SCHMITTENTOBEL];
+// No tree grows out of the piers or through the deck (js/city-grid.js leaves the surveyed footprints clear)
+for (const V of VIADUCTS) if (V.LINE) SURVEYED_FOOTPRINTS.set(V.name, [V.footprintRing(5)]);
 
 // Surface kinds (the aKind attribute)
 const K = { masonry: 0, voussoir: 1, coping: 2, steel: 3, concrete: 4, footing: 5 };
 
-// No tree grows out of the piers or through the deck (js/city-grid.js leaves the surveyed footprints clear)
-if (LINE) SURVEYED_FOOTPRINTS.set('wiesener-viadukt', [footprintRing(5)]);
-
 // --- Geometry ------------------------------------------------------------------------------------------------------------
 class Mesher {
-  constructor() { this.pos = []; this.uv = []; this.kind = []; }
+  constructor(V) { this.V = V; this.pos = []; this.uv = []; this.kind = []; }
   // A triangle, turned to face along `hint` (a world vector)
   tri(a, b, c, ua, ub, uc, kind, hint) {
     const e1x = b[0] - a[0], e1y = b[1] - a[1], e1z = b[2] - a[2], e2x = c[0] - a[0], e2y = c[1] - a[1], e2z = c[2] - a[2];
@@ -54,6 +53,7 @@ class Mesher {
    * the next). Two samples at the same s make the face across the bridge between their profiles (a step).
    */
   sweep(samples, { closed = false } = {}) {
+    const { frameAt } = this.V;
     for (let i = 0; i + 1 < samples.length; i++) {
       const A = samples[i], B = samples[i + 1], fa = frameAt(A.s), fb = frameAt(B.s), ds = B.s - A.s;
       const fm = frameAt((A.s + B.s) / 2);
@@ -98,11 +98,11 @@ class Mesher {
 }
 
 // The lowest ground across the masonry at s (and a margin under it): where the abutments and footings stop
-const lowestAcross = (ground, s, from, to) => Math.min(...[from, (from + to) / 2, to].map((o) => { const p = place(s, o, 0); return ground(p[0], p[2]); }));
+const lowestAcross = ({ place }, ground, s, from, to) => Math.min(...[from, (from + to) / 2, to].map((o) => { const p = place(s, o, 0); return ground(p[0], p[2]); }));
 
 // A box in the bridge's frame at s (straight: the frame of its middle): s0..s1 along, o0..o1 across, y0..y1
 function frameBox(M, s0, s1, o0, o1, y0, y1, kind, faces) {
-  const f = frameAt((s0 + s1) / 2), m = (s0 + s1) / 2;
+  const f = M.V.frameAt((s0 + s1) / 2), m = (s0 + s1) / 2;
   const P = (s, o, y) => [f.x + f.tx * (s - m) + f.nx * o, y, f.z + f.tz * (s - m) + f.nz * o];
   const ring = (y) => [P(s0, o0, y), P(s1, o0, y), P(s1, o1, y), P(s0, o1, y)];
   M.hexa(ring(y0), ring(y1), kind, { faces });
@@ -110,6 +110,7 @@ function frameBox(M, s0, s1, o0, o1, y0, y1, kind, faces) {
 
 // The piers: frustums from their tops (the springings) down into the ground, battered along and across, on a footing
 function buildPier(M, ground, i) {
+  const { BATTER, PIERS, WIDTH, frameAt, pierTop } = M.V;
   const pier = PIERS[i], top = pierTop(i), f = frameAt((pier.from + pier.to) / 2), half = (pier.to - pier.from) / 2;
   const P = (ds, o, y) => [f.x + f.tx * ds + f.nx * o, y, f.z + f.tz * ds + f.nz * o];
   const widths = (y) => [half + BATTER.along * (top - y), WIDTH / 2 + BATTER.across * (top - y)];
@@ -137,6 +138,7 @@ function buildPier(M, ground, i) {
 
 // An arch's ring of voussoirs on both faces, a hand proud of the wall, with its soffit edge and its back
 function buildArchRings(M, arch) {
+  const { WIDTH, frameAt, place, springOf } = M.V;
   const half = (arch.to - arch.from) / 2, mid = (arch.from + arch.to) / 2, yc = springOf(arch), N = arch.rise > 15 ? 48 : 28;
   const at = (th, grow) => [mid - Math.cos(th) * (half + grow), yc + Math.sin(th) * (arch.rise + grow)];
   const PROUD = 0.1;
@@ -164,12 +166,12 @@ function buildArchRings(M, arch) {
  * The viaduct's geometry (one BufferGeometry: position, normal, uv, aKind), its railings' colliders and a few numbers.
  * `ground(x, z)`: the terrain's height (js/terrain.js groundHeight).
  */
-export function viaductGeometry(ground = groundHeight) {
-  if (!LINE) return null;
-  const M = new Mesher();
+export function viaductGeometry(V, ground = groundHeight) {
+  if (!V.LINE) return null;
+  const { ABUTMENTS, ARCHES, DECK, PIERS, RAILING, WIDTH, bottomSamples, deckAt, frameAt, place, walkwayAt } = V, M = new Mesher(V);
   const [west, east] = ABUTMENTS;
   const top = (s) => deckAt(s) - DECK.slab + 0.02;
-  const abutmentFoot = (s) => lowestAcross(ground, s, -WIDTH / 2 - 0.5, WIDTH / 2 + 0.5) - 2;
+  const abutmentFoot = (s) => lowestAcross(V, ground, s, -WIDTH / 2 - 0.5, WIDTH / 2 + 0.5) - 2;
 
   // The masonry: the spandrel walls and abutments down to the arches' intrados, the piers' tops and the ground
   const bottoms = bottomSamples(abutmentFoot, 1);
@@ -186,10 +188,16 @@ export function viaductGeometry(ground = groundHeight) {
   for (const arch of ARCHES) buildArchRings(M, arch);
 
   // The deck slab: the cornice overhanging the north wall, the track's bed between its curbs, the step down to the
-  // walkway, the walkway on the south with its edge curb (closed profile, counter-clockwise)
+  // walkway, the walkway on the left with its edge curb (closed profile, counter-clockwise)
   const slab = [];
   const slabProfile = (s) => {
-    const D = deckAt(s), P = walkwayAt(s), wb = P - DECK.walkSlab;
+    const D = deckAt(s);
+    if (!V.walkway) { // (the same on both sides)
+      const e = -DECK.north;
+      return [[-e, D - DECK.slab, K.coping], [e, D - DECK.slab, K.coping], [e, D + DECK.curb, K.coping], [e - 0.3, D + DECK.curb, K.coping],
+        [e - 0.3, D, K.concrete], [0.3 - e, D, K.coping], [0.3 - e, D + DECK.curb, K.coping], [-e, D + DECK.curb, K.coping]];
+    }
+    const P = walkwayAt(s), wb = P - DECK.walkSlab;
     return [
       [DECK.north, D - DECK.slab, K.coping], [2.0, D - DECK.slab, K.coping], [2.0, wb, K.concrete], [DECK.edge, wb, K.concrete],
       [DECK.edge, P + 0.15, K.coping], [DECK.edge - 0.15, P + 0.15, K.coping], [DECK.edge - 0.15, P, K.concrete], [DECK.walkway, P, K.coping],
@@ -210,7 +218,7 @@ export function viaductGeometry(ground = groundHeight) {
   }
 
   // The walkway's corbels under its slab, every 2.5 m
-  for (let s = 1.25; s < east.from; s += 2.5) {
+  for (let s = 1.25; V.walkway && s < east.from; s += 2.5) {
     const P = walkwayAt(s) - DECK.walkSlab, f = frameAt(s);
     const Q = (ds, o, y) => [f.x + f.tx * ds + f.nx * o, y, f.z + f.tz * ds + f.nz * o];
     const ring = (o0, o1, y0, y1) => [Q(-0.22, o0, y0), Q(0.22, o0, y0), Q(0.22, o1, y1), Q(-0.22, o1, y1)];
@@ -242,7 +250,8 @@ export function viaductGeometry(ground = groundHeight) {
     }
   };
   railing(RAILING.north, west.from + 0.2, east.to - 0.2, (s) => deckAt(s) + DECK.curb);
-  railing(RAILING.south, 0.2, east.to - 0.2, (s) => walkwayAt(s) + 0.15);
+  if (V.walkway) railing(RAILING.south, 0.2, east.to - 0.2, (s) => walkwayAt(s) + 0.15);
+  else railing(-RAILING.north, west.from + 0.2, east.to - 0.2, (s) => deckAt(s) + DECK.curb);
 
   const geometry = M.geometry();
   return {
@@ -254,7 +263,9 @@ export function viaductGeometry(ground = groundHeight) {
 // --- Material ------------------------------------------------------------------------------------------------------------
 // Grey-beige limestone in courses of rough blocks with recessed mortar joints, the voussoirs cut radially, the coping in
 // long smooth stones, dark grey-green steel, grey concrete; weathered darker in streaks down the faces.
+let shared = null;
 function viaductMaterial() {
+  if (shared) return shared;
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 });
   const kind = attribute('aKind', 'float');
   const u = uv().x.add(5000), v = uv().y.add(5000);
@@ -293,24 +304,24 @@ function viaductMaterial() {
   m.colorNode = mix(mix(masonryColour, steelColour, steel), concreteColour, concrete);
   m.roughnessNode = mix(mix(float(0.93), float(0.55), steel), float(0.85), concrete).add(mortar.mul(0.05)).min(1);
   m.metalnessNode = steel.mul(0.45);
-  return m;
+  return shared = m;
 }
 
-/**
- * Builds the Wiesener Viadukt into `scene`. Returns { group, colliders } (the railings, at world heights: baseY set, so
- * liftColliders leaves them be).
- */
-export function buildWiesenerViadukt(scene) {
-  const group = new THREE.Group();
-  group.name = 'Wiesener Viadukt';
-  group.userData.terrain = 'absolute'; // its heights are surveyed (main.js placeOnTerrain leaves it be)
-  const built = viaductGeometry(groundHeight);
-  if (!built) return { group, colliders: [] };
-  const mesh = new THREE.Mesh(built.geometry, viaductMaterial());
-  mesh.name = 'Wiesener Viadukt';
-  mesh.castShadow = mesh.receiveShadow = true;
-  group.add(mesh);
+/** Builds the viaducts into `scene`. Returns { group, colliders } (the railings, at world heights: baseY set, so liftColliders
+ *  leaves them be) */
+export function buildViaducts(scene) {
+  const group = new THREE.Group(), colliders = [];
+  group.name = 'Viaducts';
+  group.userData.terrain = 'absolute'; // their heights are surveyed (main.js placeOnTerrain leaves them be)
+  for (const V of VIADUCTS) {
+    const built = viaductGeometry(V, groundHeight);
+    if (!built) continue;
+    const mesh = new THREE.Mesh(built.geometry, viaductMaterial());
+    mesh.name = V.name;
+    mesh.castShadow = mesh.receiveShadow = true;
+    group.add(mesh);
+    colliders.push(...built.colliders);
+  }
   scene.add(group);
-  return { group, colliders: built.colliders };
+  return { group, colliders };
 }
-

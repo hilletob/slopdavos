@@ -1175,7 +1175,7 @@ const RHB_FEATURE = {
     let train = rail.trains.find((t) => t.manual);
     if (!train && cm.activeMode === 'rhb') train = rail.takeOver(true);
     if (!train) return;
-    for (const t of rail.trains) if (t !== train) { t.off = Math.max(t.off, 900); t.dir = 'north'; t.speed = 0; t.dwell = 0; t.block = -1; }
+    for (const t of rail.trains) if (t !== train && t.on === train.on) { t.off = Math.max(t.off, 900); t.dir = 'north'; t.speed = 0; t.dwell = 0; t.block = -1; }
     for (const b of rail.blocks || []) b.owner = null;
     Object.assign(train, { dir: 'south', s: stops[0].s, speed: 0, off: 0, dwell: 0, served: stops[0].s, block: 0, y: undefined });
     if (rail.blocks?.[0]) rail.blocks[0].owner = train;

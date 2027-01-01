@@ -53,6 +53,7 @@ import { buildTerrainMeshes, carveRoads, drapeOverlay, fitEdge, displaceGeometry
 import { inFlatRing as inRing, inPairRing } from './ring.js';
 import { UNDERPASS, onLid, rampLine, underpassParts } from './underpass-parts.js';
 import { VIADUCT_WAYS } from './wiesener-viadukt-data.js';
+import { ALBULA_VIADUCTS } from './landwasser-viadukt-data.js';
 import { arch, bridgeLook, bridgeMaterials, girder, pieceBuilder, railBridgeLook, railing, span } from './bridges.js';
 
 // Live construction data consumed by the building and street-detail builders after buildCityGrid().
@@ -905,7 +906,7 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
   const BM = bridgeMaterials(), wayLength = (r) => { let L = 0; for (let i = 2; i < r.pts.length; i += 2) L += Math.hypot(r.pts[i] - r.pts[i - 2], r.pts[i + 1] - r.pts[i - 1]); return L; };
   const emit = (material, g) => collect(g, material, { world: true });
   for (const s of bridgeSlabs) {
-    if (VIADUCT_WAYS.has(s.road.id)) continue; // (the Wiesener Viadukt and its walkway: built by hand, js/wiesener-viadukt.js)
+    if (VIADUCT_WAYS.has(s.road.id) || ALBULA_VIADUCTS.has(s.road.id)) continue; // (the railway's stone viaducts and the walkway on one: built by hand, js/viaduct.js)
     const half = deckHalfWidth(s.road), n = { x: -s.uz, z: s.ux }, pts = s.road.pts;
     const deckAt = (x, z) => { const d = deckHeight(x, z); return d === d ? d : groundHeight(x, z); };
     const over = (p) => p.y - groundHeight(p.x, p.z), mid = (p, q) => ({ x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, y: (p.y + q.y) / 2 });
@@ -958,7 +959,7 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
   }
   // The railway's bridges: the track (js/rhb.js) runs on their decks
   for (const r of TOWN_DATA.railways || []) {
-    if (!r.bridge || r.tunnel || !r.ys || r.kind !== 'narrow_gauge' || VIADUCT_WAYS.has(r.id) || !region.owns(r.pts[0], r.pts[1])) continue;
+    if (!r.bridge || r.tunnel || !r.ys || r.kind !== 'narrow_gauge' || VIADUCT_WAYS.has(r.id) || ALBULA_VIADUCTS.has(r.id) || !region.owns(r.pts[0], r.pts[1])) continue;
     const total = wayLength(r), P = r.ys.map((y, i) => ({ x: r.pts[i * 2], z: r.pts[i * 2 + 1], y })), over = (p) => p.y - groundHeight(p.x, p.z);
     const along = (p, q, t) => ({ x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t, y: p.y + (q.y - p.y) * t });
     let high = 0; for (let i = 1; i < P.length; i++) for (let t = 0; t <= 1; t += 0.125) high = Math.max(high, over(along(P[i - 1], P[i], t)));
