@@ -5,6 +5,59 @@
 // (assets/sounds/<file>.mp3), with pictures or without. Every text German and English.
 export const CHANGELOG = [
   {
+    date: '2027-01-02',
+    models: [
+      {
+        id: 'doerfer-haeuser', shots: ['doerfer-haeuser-schmitten', 'doerfer-haeuser-laret'],
+        title: { de: 'Filisur, Schmitten und Laret: richtige Häuser', en: 'Filisur, Schmitten and Laret: real houses' },
+        text: {
+          de: 'Über 1100 Häuser, Ställe und Schuppen stehen jetzt in ihrer vermessenen Form und Höhe. In Filisur und Schmitten Steinhäuser mit Trichterfenstern und Rundbogentoren, in Laret Holz auf weissem Sockel, die Dächer in der Farbe des Luftbilds. Plätze und Zufahrten sind nach der amtlichen Vermessung befestigt, dazu kommen 19 Dorfbrunnen.',
+          en: 'More than 1100 houses, barns and sheds now stand in their surveyed shape and height. In Filisur and Schmitten stone houses with funnel windows and arched gates, in Laret timber on a white base, the roofs in the colours of the aerial picture. Squares and drives are paved after the cadastral survey, and there are 19 village fountains.'
+        }
+      },
+      {
+        id: 'kirche-filisur', shots: ['kirche-schmitten'],
+        title: { de: 'Die Kirchen von Filisur und Schmitten', en: 'The churches of Filisur and Schmitten' },
+        text: {
+          de: 'St. Martin und Allerheiligen haben ihre Türme mit Spitzhelm, Uhr und Schallöffnungen und Rundbogenfenster im Schiff.',
+          en: 'St. Martin and All Saints have their towers with spire, clock and sound openings, and round-headed windows in the nave.'
+        }
+      },
+      {
+        id: 'hotel-grischuna',
+        title: { de: 'Hotel Grischuna in Filisur', en: 'Hotel Grischuna in Filisur' },
+        text: {
+          de: 'Das Hotel beim Bahnhof nach Fotos: rotes Ziegeldach, braune Läden und der Schriftzug zu den Gleisen.',
+          en: 'The hotel by the station after photographs: red tiled roof, brown shutters and its name facing the tracks.'
+        }
+      },
+      {
+        id: 'joch-terrasse', shots: ['joch-terrasse-winter'],
+        title: { de: 'Die Terrasse auf dem Weissfluhjoch', en: 'The terrace on the Weissfluhjoch' },
+        text: {
+          de: 'Lange Tische, rote Sonnenschirme und Gäste in der Sonne, im Winter Liegestühle und Skiständer. Bei Wind und Schnee sind die Schirme zu. Eine Tafel nennt die Gipfel vom Pischahorn bis zum Chörbschhorn.',
+          en: 'Long tables, red parasols and guests in the sun, with deck chairs and ski racks in winter. In wind and snow the parasols are furled. A board names the peaks from the Pischahorn to the Chörbschhorn.'
+        }
+      },
+      {
+        id: 'bergbahn-stationen', shots: ['bergbahn-stationen-jschalp'],
+        title: { de: 'Bergbahnstationen geprüft', en: 'Lift stations checked' },
+        text: {
+          de: 'Der Bräma Jet fährt nicht mehr durch ein Haus, die Jakobshornbahn hat auf der Jschalp ihr rotes Dach, und die Drehkreuze der Sessellifte stehen auch am Hang auf dem Boden.',
+          en: 'The Bräma Jet no longer runs through a house, the Jakobshornbahn has its red roof at Jschalp, and the chairlifts\' turnstiles stand on the ground on a slope too.'
+        }
+      },
+      {
+        id: 'fahrer-scheibe',
+        title: { de: 'Fahrer hinter der Windschutzscheibe', en: 'Drivers behind the windscreen' },
+        text: {
+          de: 'In Lastwagen, Kipper, Müllwagen, Feuerwehr und Bussen sieht man vom Fahrer nur noch Kopf und Schultern über dem Armaturenbrett, hinter dunklerem Glas.',
+          en: 'In lorries, tippers, refuse lorries, fire engines and buses only the driver\'s head and shoulders are seen over the dashboard, behind darker glass.'
+        }
+      }
+    ]
+  },
+  {
     date: '2027-01-01',
     models: [
       {

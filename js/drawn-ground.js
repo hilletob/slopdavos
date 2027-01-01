@@ -5,6 +5,7 @@ import { inCornerCut, streetCorners, isCarriageway } from './street-corners.js';
 import { busBaySegments, streetBaySegments } from './bus-bays.js';
 import { TOWN_DATA } from './city-config.js';
 import { PARKING_DATA } from './parking-data.js';
+import { LARET_GROUND } from './laret-station-data.js';
 import { GROUND_CELLS, decodeMarkingsCell, inParkingBay } from './ground-markings-area.js';
 import { pointInSurface, ringBounds } from './ground-geometry.js';
 
@@ -23,6 +24,8 @@ const LOT_TOP = 0.09, YARD_TOP = 0.06, KIND_TOP = { pavement: 0.07, island: 0.12
 const PATH_TOP = 0.08; // m: a path's own surface over its bench
 const KEPT_CELLS = 24; // the cells whose yards stay in memory
 
+// (the lane and the turning place of Davos Laret's station, no traced cell's)
+const LARET = LARET_GROUND.sites[0].surfaces.map(({ ring }) => ({ ring, box: ringBounds(ring) }));
 let lots = null;
 /** The car parks with an asphalt of their own (js/parking.js lotSurface: the traced ones lie on their yard's) */
 const lotList = () => lots || (lots = (PARKING_DATA || []).filter((l) => l.kind !== 'traced' && l.ring?.length >= 6).map((l) => ({ ring: l.ring, box: ringBounds(l.ring) })));
@@ -68,6 +71,7 @@ export function yardsReady(x, z) {
 }
 /** The height of the highest yard, pavement or island at (x, z), 0 without one */
 function yardTop(x, z) {
+  if (LARET.some((y) => inBox(y.box, x, z) && pointInSurface(y, x, z))) return YARD_TOP;
   const cell = cellAt(x, z);
   if (!cell) return 0;
   const known = yards.get(cell.id);
