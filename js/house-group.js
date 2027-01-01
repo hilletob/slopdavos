@@ -552,7 +552,7 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
     }
     for (const [a, b] of roofEdges(R)) {
       if (Math.hypot(a[0] - b[0], a[2] - b[2]) < 0.05) continue;
-      quadOut(B, 'trim', [[a[0], a[1] + 0.03, a[2]], [b[0], b[1] + 0.03, b[2]], [b[0], b[1] - 0.26, b[2]], [a[0], a[1] - 0.26, a[2]]], [cx, cy - 1, cz], { colour: TRIM.fascia });
+      quadOut(B, 'trim', [[a[0], a[1] + 0.03, a[2]], [b[0], b[1] + 0.03, b[2]], [b[0], b[1] - 0.26, b[2]], [a[0], a[1] - 0.26, a[2]]], [cx, cy - 1, cz], { colour: own && R.kind === 2 ? R.colour : TRIM.fascia }); // (a flat roof or a garden wall's top has no board of timber)
     }
   }
   // A triangle of a roof in its own colour: uv in metres along the eaves and up the slope, its covering's kind in v
