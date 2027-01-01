@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  WEISSFLUHJOCH, facesPhoto, footprints, hallBoxes, skinOf, inBox, onWall, outFrame, outwardRing, partAt, partById, pointInRing, ringArea2, roofAt, ropeCrossing, wallFrame
+  WEISSFLUHJOCH, footprints, hallBoxes, skinOf, inBox, onWall, outFrame, outwardRing, partAt, partById, pointInRing, ringArea2, roofAt, ropeCrossing, wallFrame
 } from '../js/weissfluhjoch-data.js';
 import { BERGBAHNEN } from '../js/bergbahnen-data.js';
 import { funicularTrack } from '../js/funicular-track.js';
@@ -38,14 +38,12 @@ function* samples(mesh, n = 4) {
 
 test('the volumes: outlines of some size, roofs over the walls\' base, the footprints registered', () => {
   for (const p of W.parts) {
-    assert.ok(p.ring.length >= 4 && Math.abs(ringArea2(p.ring)) / 2 > 25, `${p.id}: an outline of some size`);
-    for (const [x, z] of p.ring) assert.ok(roofAt(p, x, z) > W.base + 8 && roofAt(p, x, z) < 1150, `${p.id}: its roof at ${roofAt(p, x, z)}`);
+    assert.ok(p.ring.length >= 4 && Math.abs(ringArea2(p.ring)) / 2 > 24, `${p.id}: an outline of some size`);
+    for (const [x, z] of p.ring) assert.ok(roofAt(p, x, z) > W.base + 6 && roofAt(p, x, z) < 1122, `${p.id}: its roof at ${roofAt(p, x, z)}`);
   }
   // the excluded batches: each centre lies in or within a few metres of a part
   for (const e of W.exclude) assert.ok(W.parts.some((p) => pointInRing(p.ring, e.x, e.z) || p.ring.some(([x, z]) => Math.hypot(x - e.x, z - e.z) < 8)), `${e.x} ${e.z}`);
-  const F = footprints();
-  assert.deepEqual(Object.keys(F).sort(), ['w107675929', 'w107675934', 'w1526307047', 'w25675180']);
-  assert.equal(F[W.osm].length, 10);
+  assert.deepEqual(Object.keys(footprints()).sort(), ['w107675929', 'w107675934', 'w1526307047', 'w25675180']);
 });
 
 test('the walls face outwards: a step out of a wall leaves the outline', () => {
@@ -63,62 +61,50 @@ test('the walls face outwards: a step out of a wall leaves the outline', () => {
   }
 });
 
-test('the skins\' bands add up to the surveyed heights', () => {
-  const S = W.slf, P = W.parsenn;
-  // the institute: the basement row, two storeys of stone, a band of panels, the larch storey, panels, the white storey
-  assert.ok(Math.abs(S.stone + 2 * S.storey - S.solar1) < 1e-9);
-  assert.ok(Math.abs(S.solar2 - S.larch - S.storey) < 1e-9 && S.larch - S.solar1 === 1 && Math.abs(S.white - S.solar2 - 1) < 1e-9);
-  assert.ok(Math.abs(partById('slf-main').top - (S.white + S.whiteStorey)) < 0.5, 'the white storey ends at the main roof');
-  // the restaurant over the track's end: the undercroft, the glazed floor, the lettering's band, one orange storey
-  // (its windows under the coping), the glazed floor over the ground before its fronts
-  assert.ok(P.terrace < P.glazed && P.glazed < P.band && P.band + P.storey < P.top);
-  // (one orange storey, its windows under the lower roof; the plain skin over it on the station)
-  assert.ok(P.band + P.storey <= partById('station-east').top - 0.15 && P.band + P.storey < partById('station').top);
-  for (const D of W.decks) {
-    const F = wallFrame(D.a, D.b);
-    for (const s of [D.from, (D.from + D.to) / 2, D.to]) assert.ok(groundHeight(...onWall(F, s, 0.5)) < P.terrace - 1.5, 'the glazed floor over the ground');
-  }
-  // the stone tower's head under its roof, its name on the head, the head over the ground
-  const T = partById('station-annex'), m = W.towerFront.name;
-  assert.ok(T.head < T.top - 5 && m.y0 > T.head && m.y1 < T.top - 0.3);
-  assert.ok(groundHeight(...onWall(outFrame(W.towerFront.a, W.towerFront.b, T.ring), 4, 0.5)) < T.head - 12, 'a tall stone shaft under the head');
-  // the station's storeys from its floor to its roofs
-  assert.ok((partById('station').top - W.station.floor) / W.station.storey > 7.5);
+test('the roofs lie where swissSURFACE3D has them, the skins\' bands end at them', () => {
+  // (read from the surface model at the middle of each roof, tools/surface.mjs; m in the world frame)
+  const SURVEY = { restaurant: [-1930, -4079, 1112.8], 'restaurant-top': [-1930, -4090, 1115.8], tower: [-1917, -4078, 1108.7], 'yard-west': [-1954, -4084, 1108.4], 'yard-east': [-1919, -4092, 1108.3], 'north-wing': [-1934, -4102, 1111.7],
+    'white-house': [-1963, -4088, 1113.7], 'slf-block': [-1895, -4096, 1115.4], 'slf-back': [-1892, -4104, 1120.4], 'slf-stair': [-1882, -4094, 1119.2], 'slf-tower': [-1906, -4096.5, 1118.1], 'yellow-house': [-1983, -4145, 1111.4], 'grey-box': [-1992, -4145, 1116.1],
+    'gipfel-bay': [-2001.5, -4133, 1109.8], 'gipfel-hall': [-1995, -4133, 1111.8], gondola: [-1959, -4148, 1111.8], 'hall-east': [-1941, -4151, 1110.9], pavilion: [-1968, -4142, 1110.1], 'low-wing': [-1974, -4152, 1102.8], garage: [-2001, -4118, 1108.4], gallery: [-1925, -4062, 1097.7] };
+  for (const [id, [x, z, y]] of Object.entries(SURVEY)) { assert.equal(partAt(x, z)?.id, id, `${id} at ${x} ${z}`); assert.ok(Math.abs(roofAt(partById(id), x, z) - y) < 0.55, `${id}: ${roofAt(partById(id), x, z).toFixed(1)} for ${y}`); }
+  const S = W.slf, P = W.parsenn, L = W.larch;
+  assert.ok(Math.abs(S.stone + 3 * S.storey - S.solar1) < 1e-6 && S.solar1 < S.larch && S.larch < S.solar2 && S.solar2 < S.top && S.top === partById('slf-block').top);
+  assert.ok(P.terrace < P.low[0] && P.low[1] < P.high[0] && P.high[1] < P.top && P.top === partById('restaurant').top && P.terrace === W.terrace.y);
+  assert.ok(L.sill < L.head && L.head < L.solar && L.top === partById('slf-back').top && L.sill > S.top);
 });
 
-test('the fronts: the names face the photograph\'s spot; the opening on the track; the ropes cross their walls', () => {
-  const P = partById('station'), F = outFrame(W.front.a, W.front.b, P.ring), n = W.front.name;
-  assert.ok(isWall(P, W.front.a, W.front.b));
-  assert.ok(F.n[1] > 0.9 && facesPhoto(F) && skinOf(P, F) === 'parsenn', 'the restaurant\'s name faces south, towards the track below');
-  for (const D of W.decks) assert.ok(W.parts.some((p) => isWall(p, D.a, D.b) && skinOf(p, outFrame(D.a, D.b, p.ring)) === 'parsenn'), 'a deck before the restaurant');
-  assert.ok(n.from >= 0 && n.to <= F.len && n.y0 > W.parsenn.glazed && n.y1 < W.parsenn.band);
-  const T = partById('station-annex'), Ft = outFrame(W.towerFront.a, W.towerFront.b, T.ring), m = W.towerFront.name;
-  assert.ok(isWall(T, W.towerFront.a, W.towerFront.b) && Ft.n[1] > 0.9 && facesPhoto(Ft));
-  assert.ok(m.from >= 0 && m.to <= Ft.len);
-  // the opening on the gallery's south wall, the track's axis through its middle, facing down the track
-  const O = W.portal, Fo = wallFrame(O.a, O.b);
-  assert.ok(isWall(partById('gallery-end'), O.a, O.b) && Fo.n[1] > 0.9 && facesPhoto(Fo));
-  const track = funicularTrack(BERGBAHNEN.funiculars.find((f) => f.id === W.hall.line))[0];
-  const k = track.findIndex((q) => q.z < O.a[1] - 0.6); // (the first point past the wall's line, going up)
-  const q = track[k];
-  const s = (q.x - O.a[0]) * Fo.u[0] + (q.z - O.a[1]) * Fo.u[1];
-  assert.ok(s - O.half > 0.3 && s + O.half < Fo.len - 0.3, `the track at ${s.toFixed(2)} m along the wall`);
-  // the lookout on the restaurant's roof
-  for (const [x, z] of W.lookout.ring) assert.equal(partAt(x, z), partById('station-east'));
+test('the fronts: the restaurant towards the valley, the terrace before it, the lifts\' openings', () => {
+  const P = partById('restaurant'), F = outFrame(W.front.a, W.front.b, P.ring), n = W.front.name;
+  assert.ok(isWall(P, W.front.a, W.front.b) && F.n[1] > 0.9 && skinOf(P, F) === 'parsenn');
+  assert.ok(n.from > W.front.pier && n.to <= F.len && n.y0 > W.parsenn.low[1] && n.y1 < W.parsenn.high[0], 'the lettering on the boards between the ribbons');
+  // the terrace: level with the ground at its west end, over the slope at its outer edge, walked on
+  const [x0, z0] = W.terrace.ring[0], [x1, z1] = W.terrace.ring[3];
+  assert.ok(Math.abs(groundHeight(x0, z0) - W.terrace.y) < 1 && groundHeight(x1, z1) < W.terrace.y - 5, `${groundHeight(x0, z0)} ${groundHeight(x1, z1)}`);
   for (const o of W.openings) {
-    const c = ropeCrossing(o), F2 = wallFrame(o.a, o.b);
-    assert.ok(c.s > 0 && c.s < F2.len, `${o.lift}: the rope crosses the wall at ${c.s}`);
-    const d = c.t * Math.hypot(c.next.x - c.node.x, c.next.z - c.node.z);
-    assert.ok(d > 5 && d < 20, `${o.lift}: the wall ${d} m out from its end`);
-    assert.ok(W.parts.some((p) => isWall(p, o.a, o.b)), `${o.lift}: a wall`);
-    assert.equal(partAt(...onWall(c.F, c.s, 0.4)), null, `${o.lift}: the opening faces out`);
+    const c = ropeCrossing(o), F2 = wallFrame(o.a, o.b), d = c.t * Math.hypot(c.next.x - c.node.x, c.next.z - c.node.z);
+    assert.ok(c.s > 0 && c.s < F2.len && d > 5 && d < 20, `${o.lift}: the rope crosses the wall at ${c.s}, ${d} m out from its end`);
+    assert.ok(W.parts.some((p) => isWall(p, o.a, o.b)) && partAt(...onWall(c.F, c.s, 0.4)) === null, `${o.lift}: the opening faces out`);
   }
 });
 
-test('the building in Node: every vertex finite, five meshes, nothing in the funicular\'s hall, the ropes free', async () => {
+test('the Gipfelbahn\'s ropes leave through its two mouths, its cabins stand on their floors', async () => {
+  const { LIFT_TERMINALS } = await import('../js/bergbahnen.js'), t = LIFT_TERMINALS.find((q) => q.lift === 'Gipfelbahn' && q.valley), { node: a, next: b } = t;
+  const L = Math.hypot(b.x - a.x, b.z - a.z), u = [(b.x - a.x) / L, (b.z - a.z) / L], n = [-u[1], u[0]];
+  for (const m of W.mouths) {
+    const F = outFrame(m.a, m.b, partById(m.part).ring); assert.ok(isWall(partById(m.part), m.a, m.b) && F.n[0] < -0.9);
+    const hit = [-1, 1].map((e) => { const p = [a.x + (n[0] * e * t.gauge) / 2, a.z + (n[1] * e * t.gauge) / 2], d = ((F.a[0] - p[0]) * F.n[0] + (F.a[1] - p[1]) * F.n[1]) / (u[0] * F.n[0] + u[1] * F.n[1]), q = [p[0] + u[0] * d, p[1] + u[1] * d]; return { d, s: (q[0] - F.a[0]) * F.u[0] + (q[1] - F.a[1]) * F.u[1] }; }).find((h) => h.s > 0 && h.s < F.len);
+    assert.ok(hit && Math.abs(hit.s - m.s) < 0.5, `${m.part}: the rope at ${hit?.s.toFixed(2)} m along the wall, the mouth at ${m.s}`);
+    assert.ok(hit.d > 1.5 && hit.d < 4, `${m.part}: the wall ${hit.d.toFixed(1)} m before the rope's end`);
+    const y = a.y + ((b.y - a.y) * hit.d) / L; assert.ok(y < m.y1 - 0.2 && y > m.y1 - 2, `${m.part}: the rope under the lintel: ${y}`);
+    // (5.4 m of hanger, 2.6 m of cabin: js/lift-cabins.js)
+    assert.ok(Math.abs(a.y - 8 - m.y0) < 0.35 && roofAt(partById(m.part), ...m.a) > m.y1 + 0.3);
+  }
+});
+
+test('the building in Node: every vertex finite, six meshes, nothing in the funicular\'s hall, the ropes free', async () => {
   const { group, colliders } = await build(false);
   assert.equal(group.userData.terrain, 'absolute');
-  assert.deepEqual(group.children.map((m) => m.name).sort(), ['Weissfluhjoch decal', 'Weissfluhjoch glass', 'Weissfluhjoch roof', 'Weissfluhjoch trim', 'Weissfluhjoch walls']);
+  assert.deepEqual(group.children.map((m) => m.name).sort(), ['Weissfluhjoch decal', 'Weissfluhjoch flag', 'Weissfluhjoch glass', 'Weissfluhjoch roof', 'Weissfluhjoch trim', 'Weissfluhjoch walls']);
   for (const m of group.children) {
     const p = m.geometry.attributes.position;
     assert.ok(p.count > 0);
@@ -158,57 +144,37 @@ test('the phone\'s profile: SIMPLE_SKINS on every wall, no full shader', async (
     const mat = m.material;
     const decal = mat.opacityNode && mat.transparent && !mat.emissiveNode && !mat.roughnessNode;
     const procedural = mat.colorNode || mat.emissiveNode || mat.roughnessNode || mat.normalNode || mat.positionNode;
-    assert.ok(marked.has(mat) || decal || !procedural, `${m.name}: a full shader on the phone`);
+    assert.ok(marked.has(mat) || decal || m.name.endsWith(' flag') || !procedural, `${m.name}: a full shader on the phone`);
   }
-  assert.ok(group.children.length <= 9);
+  assert.ok(group.children.length <= 10);
 });
 
-test('the places round it stay free: the helicopter\'s pad, the ground under the deck', () => {
-  // the helicopter's depot south-east of the station (js/vehicle-depots.js)
-  assert.equal(partAt(-1878.8, -4136.6), null);
+test('the places round it stay free: the helicopter\'s pad, the lifts\' stops; the decks are walked on', async () => {
+  const { surfaceHeight } = await import('../js/terrain.js'), { LIFT_STOPS, FUNICULAR_STOPS } = await import('../js/lift-stops-data.js');
   for (const p of W.parts) for (const [x, z] of p.ring) assert.ok(Math.hypot(x - -1878.8, z - -4136.6) > 15);
-  // the terrace's deck stands over the ground
-  const F = wallFrame(W.decks[0].a, W.decks[0].b);
-  const g = groundHeight(...onWall(F, 8, W.decks[0].out));
-  assert.ok(Number.isFinite(g) && g < W.parsenn.terrace - 1.2, `the ground under the deck at ${g}`);
+  const stops = [LIFT_STOPS.w20011876.valley, FUNICULAR_STOPS?.['Parsennbahn|1160']?.top || { x: -1938, z: -4112 }];
+  for (const s of stops) assert.equal(partAt(s.x, s.z), null, `a stop at ${s.x} ${s.z}`);
+  for (const [x, z, y] of [[-1930, -4070, W.terrace.y], [-1952, -4084, partById('yard-west').top], [-1919, -4090, partById('yard-east').top]]) assert.ok(Math.abs(surfaceHeight(x, z) - y) < 0.05, `${x} ${z}: ${surfaceHeight(x, z)}`);
 });
 
-test('the summer photograph from the north: the yellow block, the red-brown Gipfelbahn station, the gondola hall', () => {
-  const north = (id) => { const p = partById(id), r = outwardRing(p.ring); return r.map((q, i) => wallFrame(q, r[(i + 1) % r.length])).filter((F) => F.len > 4 && F.n[1] < -0.9).map((F) => skinOf(p, F)); };
-  assert.ok(north('slf-main').includes('yellow'));
-  assert.ok(north('slf-north').includes('oxblood'));
-  assert.ok(north('gondola').includes('redblock'));
-  // the Gipfelbahn's west wall, where the rope leaves, faces the summer photograph's spot (its ropes to the right)
-  const G = partById('gipfelbahn'), O = W.openings.find((o) => o.lift === 'Gipfelbahn');
-  assert.equal(skinOf(G, outFrame(O.a, O.b, G.ring)), 'oxblood');
-  // the walls no photograph shows are the plain skin
-  const S = partById('station-slab'), r = outwardRing(S.ring);
-  assert.ok(r.map((q, i) => skinOf(S, wallFrame(q, r[(i + 1) % r.length]))).every((k) => k === 'plain'));
-});
-
-test('the institute\'s long block east of the emblem\'s tower: its own footprint, the stone, panels and larch towards the valley, white behind', () => {
-  const B = partById('slf-block'), r = outwardRing(B.ring), walls = r.map((q, i) => wallFrame(q, r[(i + 1) % r.length]));
-  assert.ok(walls.filter((F) => F.len > 10 && F.n[1] > 0.9).every((F) => skinOf(B, F) === 'slf'), 'the long south front in the institute\'s skin');
-  assert.ok(walls.every((F) => skinOf(B, F) === 'slf'), 'all round');
-  for (const id of ['slf-top', 'slf-stair', 'slf-back']) assert.equal(partById(id).osm, 'w25675180');
-  assert.equal(footprints().w25675180.length, 4);
-  // (its windows from the sill up, the stone under the panels: the sill under the lowest panels, over the ground before it)
-  const S = W.slf, shift = S.white - B.top;
-  assert.ok(B.sill < S.solar1 - shift - 4 * S.storey + 0.1 && B.sill > groundHeight(-1890, -4086) + 5);
-  // the long block stands against the stone tower with the emblem (its west wall along the tower's east wall)
-  const T = partById('station-annex');
-  assert.ok(T.ring.some(([x, z]) => B.ring.some(([u, v]) => Math.hypot(x - u, z - v) < 1.2)));
+test('the skins after the photographs: what each side of the houses shows', () => {
+  const side = (id, test) => { const p = partById(id), r = outwardRing(p.ring); return r.map((q, i) => wallFrame(q, r[(i + 1) % r.length])).filter((F) => F.len > 3 && test(F.n)).map((F) => skinOf(p, F)); };
+  assert.ok(side('slf-back', (n) => n[1] > 0.7).every((k) => k === 'larch') && side('slf-back', (n) => n[0] < -0.7).every((k) => k === 'boards'));
+  assert.ok(side('restaurant', (n) => n[0] < -0.7).every((k) => k === 'stone'));
+  assert.ok(side('yellow-house', () => true).every((k) => k === 'yellow') && side('gondola', () => true).every((k) => k === 'redblock'));
+  // (the block stands against the low stone wing under the emblem's tower)
+  assert.ok(partById('slf-wing').ring.some(([x, z]) => partById('slf-block').ring.some(([u, v]) => Math.hypot(x - u, z - v) < 1.2)));
 });
 
 test('the lettering: each decal on a wall of its part, facing out, inside the wall, the atlas\' aspect kept', async () => {
   globalThis.document ||= { createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: () => () => ({ width: 10 }) }), style: {} }) };
   const { ATLAS } = await import('../js/weissfluhjoch.js');
-  const list = [...W.decals, { part: 'station', a: W.front.a, b: W.front.b, ...W.front.name, cell: 'parsenn' }, { part: 'station-annex', a: W.towerFront.a, b: W.towerFront.b, ...W.towerFront.name, cell: 'slf' }];
+  const list = [...W.decals, { part: 'restaurant', a: W.front.a, b: W.front.b, ...W.front.name, cell: 'parsenn' }];
   for (const d of list) {
     const P = partById(d.part), F = outFrame(d.a, d.b, P.ring);
     assert.ok(isWall(P, d.a, d.b), `${d.cell}: a wall of ${d.part}`);
     assert.ok(d.from >= 0 && d.to <= F.len && d.y1 < roofAt(P, ...d.a), `${d.cell}: inside the wall`);
-    assert.equal(partAt(...onWall(F, (d.from + d.to) / 2, 0.4)), null, `${d.cell}: on an open face`);
+    const before = onWall(F, (d.from + d.to) / 2, 0.4), q = partAt(...before); assert.ok(!q || roofAt(q, ...before) < d.y0, `${d.cell}: on an open face`);
     const [, , w, h] = ATLAS[d.cell];
     assert.ok(Math.abs((d.to - d.from) / (d.y1 - d.y0) / (w / h) - 1) < 0.08, `${d.cell}: the letters' aspect`);
   }

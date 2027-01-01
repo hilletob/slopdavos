@@ -1,5 +1,5 @@
 import { SHOP_EXCLUSIONS } from './shops.js';
-import { addLevelArea } from './terrain.js';
+import { addLevelArea, groundHeight } from './terrain.js';
 import { wallFrame } from './spital-data.js';
 import { BLACK, BOARD, CLOTH, DARK, FRAME, LOG_END, OLD, RAIL, RED, STEEL, WHITE, at, thinWall, tools } from './beiz-kit.js';
 
@@ -220,10 +220,61 @@ const fux = {
   }
 };
 
+// --- The Berggasthaus Parsennhütte --------------------------------------------------------------------------------------------------------
+const PH = 642.62;
+const parsennhuette = {
+  decks: [{ y: PH, ring: [[-514.01, -6066.43], [-507.95, -6051.69], [-499.58, -6055.1], [-502.2, -6062.5], [-504.5, -6069]], foot: 1.5 }],
+  rails: [[[-504.9, -6070.1], [-514, -6066.4], PH, 'planks'], [[-514, -6066.4], [-511.7, -6060.8], PH, 'planks'], [[-510.6, -6058.1], [-507.95, -6051.7], PH, 'planks'], [[-507.95, -6051.7], [-499.6, -6055.2], PH, 'planks']],
+  solids: [],
+  draw(T, B) {
+    const { box, win, door, upright, stones, table, parasol, flag, hut, steps } = T, F = W([-499.58, -6056.03], [-466.87, -6069.37]), L = F.len, y = PH, top = 644.95, back = -1.5;
+    const ground = (s) => 641.5 - (s / L) * 4.3; // (the foot comes out of the slope towards the valley)
+    // the foot of rubble, three arches in it filled with boards, a ring of stones round each
+    for (let s = 0; s < L - 0.1; s += L / 7) stones(F, s, s + L / 7, ground(s + L / 7) - 0.5, y - 0.1);
+    stones(W([-466.87, -6069.37], [-469.45, -6075.42]), 0, 6.5, 636.8, y - 0.1);
+    for (const m of [L - 15.2, L - 9.3, L - 3.4]) {
+      const r = 2.35, foot = ground(m + r) - 0.4, spring = y - 0.75 - r, n = 10, e = (i) => m - r * Math.cos((Math.PI * i) / n), h = (i) => spring + r * Math.sin((Math.PI * i) / n);
+      for (let i = 0; i < n; i++) { upright(F, e(i), e(i + 1), 0.13, foot, h(i), h(i + 1), GOLD); const g = (v, k) => at(F, m - (r + k) * Math.cos((Math.PI * v) / n), 0.16, spring + (r + k) * Math.sin((Math.PI * v) / n)); B.quad('trim', g(i, 0), g(i + 0.9, 0), g(i + 0.9, 0.42), g(i, 0.42), undefined, { colour: [[0.3, 0.27, 0.225], [0.24, 0.215, 0.18]][i % 2] }); }
+      if (foot < spring) for (const s of [m - r - 0.42, m + r]) stones(F, s, s + 0.42, foot, spring, 0.15);
+      box(F, m - 0.05, m + 0.05, 0.12, 0.18, foot, spring + r, HONEY); box(F, m - r, m + r, 0.12, 0.17, spring - 0.05, spring + 0.06, HONEY);
+    }
+    // the parapet: piers of stone with boards between them
+    for (let s = 0; s < L - 0.5; s += L / 13) { box(F, s, s + 0.75, -0.35, 0.06, y - 0.15, y + 1, [0.26, 0.24, 0.205]); box(F, s + 0.75, Math.min(L, s + L / 13), -0.16, -0.06, y - 0.05, y + 0.72, HONEY); }
+    // the glazed front room along the whole house under its low roof
+    const G = W(at(F, 0.3, back, 0).filter((_, i) => i !== 1), at(F, L - 0.2, back, 0).filter((_, i) => i !== 1)), n = 15, w = G.len / n, yellow = [0.5, 0.34, 0.15];
+    upright(G, 0, G.len, 0, y - 0.1, top, top, yellow);
+    for (let i = 0; i < n; i++) { if (i === 5) door(G, i * w + 0.3, i * w + 1.9, y, y + 2.1, DARK); else win(G, i * w + 0.18, (i + 1) * w - 0.18, y + 0.75, top - 0.35, { n: 2, frame: HONEY }); box(G, i * w - 0.09, i * w + 0.09, 0, 0.14, y, top, HONEY); }
+    for (const [a, b] of [[[0.3, -7.4], [0.3, back]], [[L - 0.2, back], [L - 0.2, -6.3]]]) { const E = W(...[a, b].map(([s, o]) => at(F, s, o, 0).filter((_, i) => i !== 1))); upright(E, 0, E.len, 0, y - 0.1, top + 0.3, top + 0.3, yellow); win(E, 0.6, E.len - 0.6, y + 0.75, top - 0.35, { n: 3, frame: HONEY }); }
+    { const P = (s, o, d) => at(F, s, o, top + 0.2 - (o - back) * 0.2 + d), R = [P(-0.3, back + 0.8, 0), P(L + 0.4, back + 0.8, 0), P(L + 0.4, -8.2, 0), P(-0.3, -8.2, 0)], U = R.map(([x, v, z]) => [x, v - 0.22, z]);
+      B.quad('roof', ...R); B.quad('trim', U[3], U[2], U[1], U[0], undefined, { colour: LOG_END }); B.quad('trim', U[0], U[1], R[1], R[0], undefined, { colour: OLD }); B.quad('trim', U[1], U[2], R[2], R[1], undefined, { colour: OLD }); B.quad('trim', U[3], U[0], R[0], R[3], undefined, { colour: OLD }); }
+    // the terrace: tables, parasols, two flags, the small bar by the way in
+    for (let i = 0; i < 3; i++) for (let k = 0; k < 4; k++) { const [x, , z] = at(F, -3 - i * 3, -1.4 - k * 2.9, 0); if (!(i === 2 && k === 0)) table(x, z, y, 1.18, k === 1 ? RED : null); }
+    for (const [s, o] of [[-4.5, -2.9], [-7.6, -8.8]]) { const [x, , z] = at(F, s, o, 0); parasol(x, z, y, 1.9); }
+    flag(-508.4, -6052.6, y, RED, 7); flag(-513.4, -6066, y, WHITE, 7); hut([-521.4, -6058.6], [-518, -6050.4], 4.6, 641.4, 2.5, { hatch: false }); steps([-511.7, -6060.8], [-510.6, -6058.1], [-0.92, 0.38], 641.6, y);
+  }
+};
+
+// --- The Mungga Hütta ---------------------------------------------------------------------------------------------------------------------
+const MH = 653.9;
+const mungga = {
+  decks: [{ y: MH, ring: [[-593.2, -5877.4], [-588.9, -5892.2], [-580.9, -5889.9], [-585.2, -5875.1]], foot: 3 }],
+  rails: [[[-588.6, -5892.1], [-580.9, -5889.9], MH, 'planks'], [[-580.9, -5889.9], [-585.2, -5875.1], MH, 'planks'], [[-585.2, -5875.1], [-589, -5876.2], MH, 'planks']],
+  solids: [],
+  draw(T) {
+    const { win, door, ends, table, parasol, flag, chair, steps, counter } = T, F = W([-593.89, -5877.72], [-589.66, -5891.84]), G = [0.15, 0.135, 0.12];
+    // the long side to the terrace, weathered logs with red-brown windows
+    band(T, F, 0.7, 6.1, 3, MH + 0.85, MH + 2.05, { frame: FRAME }); door(F, 6.7, 8.1, MH, MH + 2.05); band(T, F, 8.7, 14, 3, MH + 0.85, MH + 2.05, { frame: FRAME }); for (const s of [0.15, F.len - 0.15]) ends(F, s, 651.6, 657);
+    { const E = W([-601.57, -5880.02], [-593.89, -5877.72]); win(E, 1.4, 3, 654.9, 656); win(E, 4.6, 6.2, 654.9, 656); ends(E, 0.15, 652, 658.8); ends(E, E.len - 0.15, 651.4, 657); } { const E = W([-589.66, -5891.84], [-597.34, -5894.14]); win(E, 1.6, 3.2, 654.9, 656); win(E, 5, 6.2, 654.9, 656); ends(E, 0.15, 651.6, 657); }
+    for (let i = 0; i < 4; i++) for (let k = 0; k < 2; k++) table(-590.1 + i * 1.02 + k * 2.9, -5879.4 - i * 3.3 + k * 0.84, MH, -1.29, null);
+    counter([[-588.3, -5890.6], [-584.6, -5889.5]], MH, { front: G }); for (const [x, z] of [[-586.2, -5879.6], [-583.5, -5887.2]]) parasol(x, z, MH, 1.6, CLOTH, WHITE); flag(-585.5, -5875.7, MH, RED, 6);
+    for (let i = 0; i < 5; i++) { const x = -579.2 - i * 0.62, z = -5887 + i * 2.5; chair(x, z, groundHeight(x, z), Math.PI / 2, i % 2 ? RED : CLOTH); } steps([-592.8, -5877.3], [-589, -5876.2], [0.29, 0.96], 652.9, MH);
+  }
+};
+
 // (their names' boards hung in the air beside them; the Strelapass has its letters on the rail)
 for (const id of ['n659497089', 'n662154289', 'w25771453', 'n364133284']) SHOP_EXCLUSIONS.add(id);
 
-const SITES = { jatz, jatzmeder, wunderbar, gipfel, strelapass, clavadel, hubel, fux };
+const SITES = { jatz, jatzmeder, wunderbar, gipfel, strelapass, clavadel, hubel, fux, parsennhuette, mungga };
 for (const s of Object.values(SITES)) for (const d of s.decks) addLevelArea(d.ring.flat(), d.y);
 
 /** What js/house-group.js calls for a house whose `hand` is one of `names` */

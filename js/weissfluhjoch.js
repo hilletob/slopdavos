@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { settled } from './house-settle.js';
 import { abs, attribute, float, floor, fract, hash, mix, mx_noise_float, mx_worley_noise_vec2, smoothstep, step, uv, vec3 } from 'three/tsl';
-import { groundHeight } from './terrain.js';
+import { addLevelArea, groundHeight } from './terrain.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
 import { excludeBuildings } from './swissbuildings3d.js';
 import { QUALITY } from './quality.js';
@@ -9,6 +9,7 @@ import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { BERGBAHNEN } from './bergbahnen-data.js';
 import { funicularTrack } from './funicular-track.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, rectMask, twoTones, worldNoise } from './building-kit.js';
+import { thinWall, tools } from './beiz-kit.js';
 import { windowDepth } from './window-depth.js';
 import {
   WEISSFLUHJOCH, footprints, skinOf, hallBoxes, onWall, outFrame, outwardRing, partAt, partById, roofAt, ropeCrossing, segmentInBox, wallFrame
@@ -16,317 +17,164 @@ import {
 
 export { WEISSFLUHJOCH };
 
-// The Weissfluhjoch rebuilt by hand (js/weissfluhjoch-data.js), standing in for its swissBUILDINGS3D volumes, which the
-// streamed tiles drew as white blocks with the town houses' windows. Each wall carries the look of the photograph its
-// face is seen on (js/weissfluhjoch-data.js skinOf). Towards the Parsennbahn's track: the station's front over the
-// track's end as the Parsenn restaurant (dark timber, an orange storey, its name, its terrace on steel posts over the
-// dark undercroft, the glazed lookout on its roof), the stone tower beside it with the institute's name on its
-// concrete head, the dark opening where the track runs into the gallery, and behind them the SLF's faces (rubble
-// stone, solar panels, a larch storey, a white one). Towards the north: the institute's yellow block, the red-brown
-// Gipfelbahn station, the gondola's hall red-brown over light plaster under a red roof. Every other wall is light
-// plaster over a rubble-stone foot with some windows, a band of windows under the tallest roofs towards the valley.
-// The skins are drawn by one material from the walls' uv (metres along the wall from its middle; metres over y 1100
-// plus a thousand per skin), the windows in their bays. Five meshes: the walls, the roofs, the glass, the trim (one
-// vertex-coloured mesh) and the lettering (one canvas atlas). Nothing stands in the funicular's hall underground
-// (js/bergbahnen.js undergroundEnds): the walls over it start above its ceiling.
+// The Weissfluhjoch rebuilt by hand (js/weissfluhjoch-data.js: what stands where, how high, after which photographs),
+// standing in for its swissBUILDINGS3D volumes. The walls' skins are drawn by one material from their uv (metres along the
+// wall from its middle; metres over y 1100 plus a thousand per skin), the windows in their bays; the piers of field stones, the
+// rails, the awning, the terrace with its tables and parasols, the Gipfelbahn's mouths and the masts are boxes in one
+// vertex-coloured mesh, the lettering and the flags on one canvas atlas. Nothing stands in the funicular's hall
+// underground (js/bergbahnen.js undergroundEnds): the walls over it start above its ceiling.
 
 excludeBuildings(WEISSFLUHJOCH.exclude);
 // (the player's walls on the surveyed volumes, not on OSM's outlines: js/landmarks.js; the parts on no footprint of
-// OSM's bring their own colliders)
+// OSM's bring their own colliders; on the terrace and the yards one walks)
 for (const [osm, rings] of Object.entries(footprints())) SURVEYED_FOOTPRINTS.set(osm, rings);
+for (const p of WEISSFLUHJOCH.parts) if (p.deck) addLevelArea(p.ring.flat(), p.top);
+addLevelArea(WEISSFLUHJOCH.terrace.ring.flat(), WEISSFLUHJOCH.terrace.y);
 
-const STYLES = { slf: 0, tower: 1, parsenn: 2, band: 3, plain: 4, yellow: 5, oxblood: 6, redblock: 7, berghaus: 8 };
+const STYLES = { slf: 0, sheets: 1, parsenn: 2, panel: 3, plain: 4, yellow: 5, oxblood: 6, redblock: 7, stone: 8, larch: 9, boards: 10 };
 const Y0 = 1100; // v's zero
-const W = WEISSFLUHJOCH;
+const W = WEISSFLUHJOCH, RED = [0.56, 0.06, 0.018];
 // Each skin's rows of windows: [the storey's foot, the sill over it] (a wall's lowest windows start over the highest
-// ground along it, a closed plinth under them)
-const BAYS = { slf: 3.0, tower: 3.2, parsenn: 2.6, band: 2.8, plain: 5.6, yellow: 2.6, oxblood: 3.0, redblock: 2.8, berghaus: 2.6 };
+// ground along it, a closed plinth under them), in the skin's own heights (world + skinShift), and its bays
+const BAYS = { slf: 2.9, sheets: 3, parsenn: 2.45, panel: 2.7, plain: 5.6, yellow: 2.6, oxblood: 3.0, redblock: 2.8, stone: 3.1, larch: 2.3, boards: 4.2 };
+const up = (n, from, h, sill) => Array.from({ length: n }, (_, k) => [from + k * h, sill]);
 const ROWS = {
-  slf: [...Array.from({ length: 9 }, (_, k) => [W.slf.stone - (8 - k) * W.slf.storey, 0.9]), [W.slf.stone + W.slf.storey, 0.9], [W.slf.larch, 0.55],
-    ...[0, 1, 2, 3].map((k) => [W.slf.white + k * W.slf.whiteStorey, 0.8])],
-  tower: [0, 1, 2, 3].map((k) => [Y0 + k * W.tower.storey, 1.1]),
-  parsenn: [[W.parsenn.terrace, 0.12], [W.parsenn.band, 0.35]],
-  berghaus: [[W.parsenn.terrace, 0.12], [W.parsenn.band, 0.55]],
-  yellow: Array.from({ length: 8 }, (_, k) => [Y0 + k * W.yellow.storey, 0.9]),
-  oxblood: Array.from({ length: 8 }, (_, k) => [Y0 + k * W.yellow.storey, 1.0]),
-  redblock: Array.from({ length: 8 }, (_, k) => [Y0 + k * W.yellow.storey, 0.9])
+  slf: [[W.slf.stone, 1.75], [W.slf.stone + W.slf.storey, 0.85], [W.slf.stone + 2 * W.slf.storey, 0.85], [W.slf.larch, 0.4]],
+  sheets: [], parsenn: [[W.parsenn.terrace, 0.6], [W.parsenn.high[0], 0.1]], stone: [[W.parsenn.terrace, 0.6], [W.parsenn.high[0], 0.1]],
+  panel: up(8, Y0, W.panel.storey, 0.95), plain: up(5, W.station.floor, W.station.storey, 0.85), yellow: up(5, Y0, W.yellow.storey, 0.9),
+  oxblood: up(5, Y0, W.yellow.storey, 1.0), redblock: up(3, Y0, W.yellow.storey, 0.9), larch: [[W.larch.stone, W.larch.sill - W.larch.stone]], boards: [[W.larch.stone, 1.6]]
 };
 // The phone's plain skins: the mean colour, a row of windows per storey from `base`
 const SIMPLE = {
-  slf: { rgb: [0.34, 0.31, 0.27], base: W.slf.stone, h: W.slf.storey, lo: 0.9, hi: 2.3, bay: 3.0, half: 0.5 },
-  parsenn: { rgb: [0.3, 0.1, 0.04], base: W.parsenn.terrace, h: 3.25, lo: 0.2, hi: 2.9, bay: 2.6, half: 1.0 },
-  plain: { rgb: [0.5, 0.5, 0.48], base: W.station.floor, h: W.station.storey, lo: 0.85, hi: 2.45, bay: 5.6, half: 1.15 },
-  yellow: { rgb: [0.54, 0.37, 0.06], base: Y0, h: W.yellow.storey, lo: 0.9, hi: 2.3, bay: 2.6, half: 0.55 },
-  oxblood: { rgb: [0.2, 0.05, 0.035], base: Y0, h: W.yellow.storey, lo: 1.0, hi: 2.2, bay: 3.0, half: 0.5 }
+  slf: { rgb: [0.3, 0.25, 0.19], base: W.slf.stone + W.slf.storey, h: W.slf.storey, lo: 0.85, hi: 2.1, bay: 2.9, half: 0.55 },
+  parsenn: { rgb: [0.2, 0.1, 0.06], base: W.parsenn.terrace, h: 4.4, lo: 0.6, hi: 2.8, bay: 2.45, half: 1.0 },
+  plain: { rgb: [0.42, 0.42, 0.4], base: Y0, h: W.panel.storey, lo: 0.95, hi: 2.25, bay: 2.7, half: 0.6 },
+  yellow: { rgb: [0.5, 0.35, 0.07], base: Y0, h: W.yellow.storey, lo: 0.9, hi: 2.3, bay: 2.6, half: 0.55 },
+  oxblood: { rgb: [0.17, 0.045, 0.032], base: Y0, h: W.yellow.storey, lo: 1.0, hi: 2.2, bay: 3.0, half: 0.5 }
 };
+// (on the phone some skins share a mesh)
+const MOBILE_BUCKET = { slf: 'slf', stone: 'slf', larch: 'slf', boards: 'slf', parsenn: 'parsenn', sheets: 'plain', panel: 'plain', plain: 'plain', yellow: 'yellow', oxblood: 'oxblood', redblock: 'oxblood' };
 
 // --- Materials (linear colours) ----------------------------------------------------------------------------------------
-const ORANGE = [0.62, 0.12, 0.02];
-// (on the phone some skins share a mesh: the window band the plain one's, the tower the institute's, the gondola
-// hall's the red-brown one's)
-const MOBILE_BUCKET = { slf: 'slf', tower: 'slf', parsenn: 'parsenn', berghaus: 'parsenn', band: 'plain', plain: 'plain', yellow: 'yellow', oxblood: 'oxblood', redblock: 'oxblood' };
 function materials() {
   const M = {};
   M.roof = SIMPLE_SKINS.snowRoof([0.24, 0.24, 0.235], 0.92);
-  M.trim = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.65, metalness: 0.15 });
+  M.trim = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.1 });
+  M.glass = SIMPLE_SKINS.glow([0.1, 0.13, 0.14], 0.1, 0.8, [1.0, 0.8, 0.58], 0.15);
   if (QUALITY.simpleMaterials) {
     // (the mobile profile: a skin per mesh, the mean colours, a lit band per floor at night)
     for (const [k, s] of Object.entries(SIMPLE)) M[k] = SIMPLE_SKINS.windowed(s.rgb, s.h, s.lo / s.h, s.hi / s.h, 0.9, 0.35, { bay: s.bay, half: s.half });
-    M.glass = SIMPLE_SKINS.glow([0.12, 0.14, 0.15], 0.1, 0.8, [1.0, 0.8, 0.58], 0.35);
-    return M;
-  }
-  M.walls = wallMaterial();
-  // The pavilion's and the lookout's glazing: orange posts every 1.25 m, a rail at 1.1 m, a faint glow at night
-  {
-    const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.1, metalness: 0.8 });
-    const U = uv().x, V = uv().y;
-    const frame = smoothstep(0.44, 0.465, abs(fract(U.div(1.25)).sub(0.5))).max(smoothstep(0.035, 0.02, abs(V.sub(1.1)))).max(smoothstep(0.08, 0.06, V));
-    m.colorNode = mix(mix(vec3(0.05, 0.07, 0.08), vec3(0.12, 0.15, 0.17), worldNoise(0.2)), vec3(...ORANGE), frame);
-    m.roughnessNode = mix(float(0.1), float(0.6), frame);
-    m.metalnessNode = mix(float(0.8), float(0.1), frame);
-    m.emissiveNode = vec3(1.0, 0.8, 0.56).mul(float(1).sub(frame)).mul(nightGlow().mul(0.12));
-    M.glass = m;
-  }
+  } else M.walls = wallMaterial();
   return M;
 }
 
-// The walls' material: the nine skins, chosen by v's thousands
+// The walls' material: the skins, chosen by v's thousands
 function wallMaterial() {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 });
-  const U = uv().x, V = uv().y;
-  const style = floor(V.add(500).div(1000));
-  const y = V.sub(style.mul(1000)); // m over Y0
-  const half = attribute('aHalf', 'float');
-  const fine = fade(8, 28), mid = fade(20, 80);
-  const glow = nightGlow();
-  const one = float(1);
-  const is = (k) => step(abs(style.sub(k)), float(0.5));
-  const band = (lo, hi) => step(lo - Y0, y).mul(one.sub(step(hi - Y0, y)));
-  // a bay grid W m wide: the bay, metres from its middle, 1 where a window hw m each side fits in the wall
-  const grid = (w, hw) => { const bay = floor(U.div(w).add(0.5)); return { bay, bu: U.sub(bay.mul(w)), open: step(abs(bay.mul(w)).add(hw + 0.4), half) }; };
+  const U = uv().x, V = uv().y, style = floor(V.add(500).div(1000)), y = V.sub(style.mul(1000)); // m over Y0
+  const half = attribute('aHalf', 'float'), fine = fade(8, 28), mid = fade(20, 80), glow = nightGlow(), one = float(1);
+  const is = (k) => step(abs(style.sub(k)), float(0.5)), over = (h) => step(h - Y0, y), band = (lo, hi) => over(lo).mul(one.sub(over(hi)));
+  // a bay grid w m wide: the bay, metres from its middle, 1 where a window hw m each side fits in the wall
+  const grid = (w, hw) => { const bay = floor(U.div(w).add(0.5)); return { bay, bu: U.sub(bay.mul(w)), open: step(abs(bay.mul(w)).add(hw + 0.3), half) }; };
   // rows of storeys `h` m from `base`: the storey and metres up from its foot
   const rows = (base, h) => { const sv = y.sub(base - Y0), st = floor(sv.div(h)); return { st, fv: sv.sub(st.mul(h)) }; };
-  // The windows of all nine, sunk into the wall (js/window-depth.js): where they stand, chosen by the skin before the skins are drawn
-  // ([mask, along the bay, up the storey, half width, foot, head, 1 where there is one, 1 for a band of them])
+  const S = W.slf, P = W.parsenn, L = W.larch, Y = W.yellow.storey, some = (g, st, seed, share) => step(1 - share, hash(g.bay.mul(13.7).add(st.mul(7.1)).add(seed)));
+  // The windows of all skins, sunk into the wall (js/window-depth.js): where they stand, chosen by the skin before the skins are drawn
   const openings = () => {
-    const S = W.slf, P = W.parsenn, St = W.station, Y = W.yellow.storey, all = [];
-    const add = (k, zone, g, fv, hw, lo, hi, some = one, joined = 0) => all.push({ on: is(k).mul(zone), bu: g.bu, fv, hw, lo, hi, open: g.open.mul(some), joined });
-    const g0 = grid(3.0, 0.62), larch = band(S.larch, S.solar2), white = step(S.white - Y0, y);
-    add(0, one.sub(step(S.solar1 - Y0, y)), g0, rows(S.stone, S.storey).fv, 0.5, 0.9, 2.3);
-    add(0, larch, g0, y.sub(S.larch - Y0), 0.62, 0.55, 2.45); add(0, white, g0, rows(S.white, S.whiteStorey).fv, 0.6, 0.8, 2.35);
-    add(1, step(0, y).mul(one.sub(step(W.tower.head - Y0 - 0.4, y))), grid(3.2, 0.42), rows(Y0, W.tower.storey).fv, 0.42, 1.1, 2.2);
-    const gP = grid(2.6, 1.05), glazed = band(P.terrace, P.glazed), upper = step(P.band - Y0, y), uf = rows(P.band, P.storey).fv;
-    for (const k of [2, 8]) add(k, glazed, gP, y.sub(P.terrace - Y0), 1.12, 0.12, 3.3);
-    add(2, upper, gP, uf, 1.0, 0.35, 2.75);
-    add(8, upper, { bu: gP.bu, open: step(abs(U).add(0.7), half) }, uf, 1.3, 0.45, 2.65, one, 1);
-    const sr = rows(St.floor, St.storey), s = grid(5.6, 1.15), yr = rows(Y0, Y), g6 = grid(3.0, 0.5);
-    add(3, one, grid(2.8, 0.75), sr.fv, 0.75, 0.95, 2.45);
-    add(4, one, s, sr.fv, 1.15, 0.85, 2.45, step(0.55, hash(s.bay.mul(13.7).add(sr.st.mul(7.1)))).mul(step(7.5, y)));
-    add(5, one, grid(2.6, 0.55), yr.fv, 0.55, 0.9, 2.3);
-    add(6, one, g6, yr.fv, 0.5, 1.0, 2.2, step(0.75, hash(g6.bay.mul(17.3).add(yr.st.mul(5.9)))));
-    add(7, one, grid(2.8, 0.6), yr.fv, 0.6, 0.9, 2.2);
+    const all = [], add = (k, zone, g, fv, hw, lo, hi, there = one) => all.push({ on: is(k).mul(zone), bu: g.bu, fv, hw, lo, hi, open: g.open.mul(there) });
+    const g0 = grid(BAYS.slf, 0.6), sr = rows(S.stone, S.storey).fv, above = over(S.stone + S.storey);
+    add(0, one.sub(above), g0, sr, 0.5, 1.75, 2.3); add(0, above.mul(one.sub(over(S.solar1))), g0, sr, 0.58, 0.85, 2.1);
+    add(0, band(S.larch, S.solar2), g0, y.sub(S.larch - Y0), 1.05, 0.4, 1.62);
+    for (const [k, w, hw] of [[2, BAYS.parsenn, 0.98], [8, BAYS.stone, 1.0]]) {
+      const g = grid(w, hw), high = over(P.high[0] - 0.8);
+      add(k, one.sub(high), g, y.sub(P.terrace - Y0), hw, P.low[0] - P.terrace + 0.1, P.low[1] - P.terrace - 0.1); add(k, high, g, y.sub(P.high[0] - Y0), hw, 0.1, P.high[1] - P.high[0] - 0.1);
+    }
+    const pr = rows(Y0, W.panel.storey), g3 = grid(BAYS.panel, 0.6), yr = rows(Y0, Y), g6 = grid(BAYS.oxblood, 0.5), t = rows(W.station.floor, W.station.storey), g4 = grid(BAYS.plain, 1.15);
+    add(3, one, g3, pr.fv, 0.6, 0.95, 2.25); add(4, one, g4, t.fv, 1.15, 0.85, 2.45, some(g4, t.st, 0, 0.45));
+    add(5, one, grid(BAYS.yellow, 0.55), yr.fv, 0.55, 0.9, 2.3); add(6, one, g6, yr.fv, 0.5, 1.0, 2.2, some(g6, yr.st, 3, 0.35));
+    add(7, one.sub(over(Y0 + 3 * Y)), grid(BAYS.redblock, 0.75), yr.fv, 0.75, 0.9, 2.2);
+    add(9, one, grid(BAYS.larch, 0.95), y.sub(L.stone - Y0), 0.95, L.sill - L.stone, L.head - L.stone); add(10, one, grid(BAYS.boards, 0.75), y.sub(L.stone - Y0), 0.75, 1.6, 2.9);
     const sum = (f) => all.reduce((a, o) => a.add(o.on.mul(f(o))), float(0)).toVar();
     // (where no window can be, one of a metre that is shut)
-    return { bu: sum((o) => o.bu), fv: sum((o) => o.fv), open: sum((o) => o.open), half: sum((o) => o.hw).max(0.1), lo: sum((o) => o.lo), hi: sum((o) => o.hi).max(0.2), joined: sum((o) => o.joined) };
+    return { bu: sum((o) => o.bu), fv: sum((o) => o.fv), open: sum((o) => o.open), half: sum((o) => o.hw).max(0.1), lo: sum((o) => o.lo), hi: sum((o) => o.hi).max(0.2) };
   };
-  const sunk = windowDepth({ ...openings(), ribbon: 2.6 });
-  // a window: its outline (with the frame) and its pane
-  const win = (f = 0.07) => [sunk.win, sunk.shape(f)];
+  const sunk = windowDepth(openings()), frame = sunk.win, pane = sunk.shape(0.07);
   const glassC = mix(vec3(0.02, 0.026, 0.032), vec3(0.075, 0.09, 0.1), worldNoise(0.08));
   const warm = twoTones([1.0, 0.74, 0.46], [0.86, 0.9, 1.0], 0.7);
 
-  // Rubble stone: rounded field stones of 0.2–0.4 m (the cells, darker towards their rims, each its own tone) in
-  // darker mortar (the cells' borders); the stones stay to ~40 m, then ease into the mottled mean
+  // Rubble stone: rounded field stones of 0.2–0.4 m (the cells, darker towards their rims, each its own tone) in lime
+  // mortar (the cells' borders); the stones stay to ~40 m, then ease into the mottled mean
   const cells = mx_worley_noise_vec2(vec3(U.mul(3.3), y.mul(3.9), style.mul(5.1)));
-  const joint = smoothstep(0.26, 0.08, cells.y.sub(cells.x));
-  const rim = smoothstep(0.25, 0.8, cells.x);
-  const tone = mx_noise_float(vec3(U.mul(3.3), y.mul(3.9), float(11.3))).mul(0.35).add(mx_noise_float(vec3(U.mul(0.9), y.mul(1.1), float(2.1))).mul(0.25)).add(0.5);
-  // (the photographs: grey-brown field stones, some dark, set in a light lime mortar that shows between them)
-  const stones = mix(vec3(0.09, 0.085, 0.075), vec3(0.34, 0.31, 0.25), tone.clamp(0, 1)).mul(one.sub(rim.mul(0.25)));
-  const mottle = mix(vec3(0.19, 0.18, 0.155), vec3(0.25, 0.235, 0.2), worldNoise(0.4));
-  const rubble = mix(mottle, mix(stones, vec3(0.3, 0.285, 0.255), joint.mul(fade(10, 60).mul(0.3).add(0.6))), fade(40, 110));
-
-  // 0 the institute: storeys of rubble stone with brown shutters (down to the ground), the panels, the larch storey,
-  // the panels, the white storeys
-  let c0, r0, m0, e0;
+  const joint = smoothstep(0.26, 0.08, cells.y.sub(cells.x)), rim = smoothstep(0.25, 0.8, cells.x);
+  const tone = mx_noise_float(vec3(U.mul(3.3), y.mul(3.9), float(11.3))).mul(0.45).add(mx_noise_float(vec3(U.mul(0.9), y.mul(1.1), float(2.1))).mul(0.25)).add(0.5).clamp(0, 1);
+  const rubble = (dark, light, mortar, mean) => mix(vec3(...mean).mul(worldNoise(0.4).mul(0.3).add(0.85)), mix(mix(vec3(...dark), vec3(...light), tone).mul(one.sub(rim.mul(0.25))), vec3(...mortar), joint.mul(fade(10, 60).mul(0.3).add(0.6))), fade(40, 110));
+  // (the institute's: ochre-grey with the darker stones at its corners; the restaurant's: green-grey serpentine in light mortar)
+  const warmStone = rubble([0.1, 0.085, 0.06], [0.4, 0.33, 0.22], [0.4, 0.34, 0.25], [0.28, 0.23, 0.155]), greyStone = rubble([0.045, 0.05, 0.048], [0.2, 0.205, 0.185], [0.25, 0.24, 0.215], [0.135, 0.135, 0.125]);
+  // Boards: upright or lying ones w m wide, streaked along their length
+  const boards = (across, along, w, a, b) => mix(vec3(...a), vec3(...b), mx_noise_float(vec3(floor(across.div(w)).mul(3.7), along.mul(0.5), float(4.7))).mul(0.35).add(worldNoise(0.5).mul(0.35)).add(0.35).clamp(0, 1))
+    .mul(one.sub(smoothstep(0.38, 0.47, abs(fract(across.div(w)).sub(0.5))).mul(fade(14, 50)).mul(0.5)));
+  // Solar panels: blue-black cells in silver frames every 1.05 m and along the strip's edges (`from` its foot, h its height)
+  const solar = (from, h) => { const v = y.sub(from - Y0).div(h), line = smoothstep(0.455, 0.48, abs(fract(U.div(1.05)).sub(0.5))).max(smoothstep(0.44, 0.47, abs(v.sub(0.5)))).mul(mid); return mix(mix(vec3(0.016, 0.022, 0.036), vec3(0.045, 0.055, 0.08), worldNoise(0.6)), vec3(0.3, 0.31, 0.32), line); };
+  const oxblood = mix(vec3(0.13, 0.032, 0.024), vec3(0.2, 0.052, 0.038), worldNoise(0.3)).mul(one.sub(smoothstep(0.46, 0.49, abs(fract(U.div(0.9)).sub(0.5))).mul(mid).mul(0.35)));
+  const light = mix(vec3(0.42, 0.415, 0.39), vec3(0.5, 0.495, 0.47), worldNoise(0.3));
+  const skins = []; // [the wall's colour, its frames', roughness, metalness, the share of lit windows, their bay, storey]
+  const skin = (c, f, { rough = float(0.9), metal = float(0), share = 0.2, bay = 2.8, storey = 3 } = {}) => skins.push({ c: mix(c, f, frame), rough, metal, lit: litWindow(floor(U.div(bay).add(0.5)), floor(y.div(storey)), 41 + skins.length * 2, { share, late: share / 4, tone: warm }) });
   {
-    const S = W.slf, g = grid(3.0, 0.62);
-    const stone = one.sub(step(S.solar1 - Y0, y));
-    const solar = band(S.solar1, S.larch).add(band(S.solar2, S.white)), larch = band(S.larch, S.solar2), white = step(S.white - Y0, y);
-    const sr = rows(S.stone, S.storey), [so, sp] = win();
-    const [lo, lp] = win();
-    const [wo, wp] = win();
-    const outer = so.mul(stone).add(lo.mul(larch)).add(wo.mul(white)).mul(g.open);
-    const pane = sp.mul(stone).add(lp.mul(larch)).add(wp.mul(white)).mul(g.open);
-    // (the shutters: two leaves of orange-brown boards, their slats across)
-    const shutter = rectMask(abs(g.bu).sub(0.82), sr.fv, 0.3, 0.9, 2.3).mul(stone).mul(g.open);
-    const slats = one.sub(smoothstep(0.38, 0.48, abs(fract(sr.fv.div(0.16)).sub(0.5))).mul(fine).mul(0.35));
-    // (the solar bands: dark blue-black cells, the modules' silver frames every 1.05 m and along the band's edges)
-    const sv = mix(abs(fract(y.sub(S.solar1 - Y0)).sub(0.5)), abs(fract(y.sub(S.solar2 - Y0)).sub(0.5)), step(S.larch - Y0, y));
-    const frameLine = smoothstep(0.46, 0.485, abs(fract(U.div(1.05)).sub(0.5))).max(smoothstep(0.44, 0.47, sv)).mul(mid);
-    const panels = mix(mix(vec3(0.02, 0.028, 0.05), vec3(0.06, 0.07, 0.1), worldNoise(0.6)), vec3(0.36, 0.37, 0.38), frameLine);
-    // (the larch: vertical boards weathered to a pale silver-brown, darker in streaks)
-    const boards = one.sub(smoothstep(0.4, 0.47, abs(fract(U.div(0.13)).sub(0.5))).mul(fine).mul(0.3));
-    const streaks = mx_noise_float(vec3(U.mul(3.1), y.mul(0.25), float(4.7))).mul(0.5).add(0.5);
-    const larchC = mix(vec3(0.22, 0.12, 0.055), vec3(0.36, 0.22, 0.12), streaks.mul(0.6).add(worldNoise(0.5).mul(0.4))).mul(boards);
-    let c = mix(rubble, larchC, larch);
-    c = mix(c, mix(vec3(0.6, 0.6, 0.58), vec3(0.68, 0.68, 0.66), worldNoise(0.3)), white);
-    c = mix(c, panels, solar);
-    c = mix(c, mix(vec3(0.36, 0.15, 0.05), vec3(0.46, 0.22, 0.09), worldNoise(0.9)).mul(slats), shutter);
-    // (brown window frames in the stone and the larch, white ones in the white storey; the stone's light sills)
-    c = mix(c, mix(vec3(0.14, 0.07, 0.035), vec3(0.62, 0.62, 0.6), white), outer);
-    c = mix(c, vec3(0.5, 0.49, 0.46), rectMask(g.bu, sr.fv, 0.62, 0.78, 0.9).mul(stone).mul(g.open));
-    c0 = mix(c, glassC, pane);
-    r0 = mix(mix(float(0.9), float(0.3), solar), float(0.12), pane);
-    m0 = solar.mul(0.35).add(pane.mul(0.5));
-    // (a research station: a few rooms lit in the evening)
-    e0 = litWindow(g.bay, floor(y.div(3.1)), 41, { share: 0.3, late: 0.08, tone: warm }).mul(pane).mul(glow);
+    // 0 the institute's long block: field stones with brown shutters, panels, the larch storey, panels
+    const g = grid(BAYS.slf, 0.6), sr = rows(S.stone, S.storey), stone = one.sub(over(S.solar1)), strip = band(S.solar1, S.larch).add(over(S.solar2));
+    // (the shutters: two leaves of orange-brown boards, their slats across, none in the basement)
+    const shutter = rectMask(abs(g.bu).sub(0.9), sr.fv, 0.27, 0.8, 2.15).mul(stone).mul(over(S.stone + S.storey)).mul(g.open);
+    let c = mix(warmStone, boards(U, y, 0.14, [0.15, 0.065, 0.03], [0.34, 0.17, 0.085]), over(S.larch));
+    c = mix(c, mix(vec3(0.3, 0.095, 0.03), vec3(0.38, 0.14, 0.05), worldNoise(0.9)).mul(one.sub(smoothstep(0.38, 0.48, abs(fract(sr.fv.div(0.16)).sub(0.5))).mul(fine).mul(0.35))), shutter);
+    c = mix(c, vec3(0.42, 0.4, 0.35), rectMask(g.bu, sr.fv, 0.68, 0.73, 0.85).mul(stone).mul(over(S.stone + S.storey)).mul(g.open));
+    c = mix(mix(c, solar(S.solar1, 1), band(S.solar1, S.larch)), solar(S.solar2, S.top - S.solar2), over(S.solar2));
+    skin(c, vec3(0.24, 0.1, 0.045), { rough: mix(float(0.9), float(0.3), strip), metal: strip.mul(0.35), share: 0.3, bay: BAYS.slf });
   }
-  // 1 the stone tower and the low wing: rubble stone with small windows, the light concrete head
-  let c1, r1, m1, e1;
   {
-    const T = W.tower, g = grid(3.2, 0.42), tr = rows(Y0, T.storey);
-    const head = step(T.head - Y0, y), low = step(0, y).mul(one.sub(step(T.head - Y0 - 0.4, y)));
-    const [o, p] = win();
-    // (the head: a cube clad in light blue-grey sheet, tall panels with standing seams every 1.2 m and a joint every
-    // 2.4 m up, as the photographs show it under the emblem)
-    const seams = smoothstep(0.455, 0.49, abs(fract(U.div(1.2)).sub(0.5))).max(smoothstep(0.47, 0.495, abs(fract(y.div(2.4)).sub(0.5)))).mul(mid);
-    const sheet = mx_noise_float(vec3(U.mul(0.7), y.mul(0.3), float(5.3))).mul(0.5).add(0.5);
-    const concrete = mix(mix(vec3(0.46, 0.52, 0.56), vec3(0.56, 0.61, 0.64), sheet.mul(0.6).add(worldNoise(0.35).mul(0.4))), vec3(0.3, 0.33, 0.35), seams.mul(0.6));
-    const outer = o.mul(low).mul(g.open), pane = p.mul(low).mul(g.open);
-    let c = mix(rubble, concrete, head);
-    c = mix(c, vec3(0.28, 0.1, 0.035), outer);
-    c1 = mix(c, glassC, pane);
-    r1 = mix(float(0.9), float(0.12), pane);
-    m1 = pane.mul(0.5);
-    e1 = litWindow(g.bay, tr.st, 43, { share: 0.2, late: 0.05, tone: warm }).mul(pane).mul(glow);
+    // 1 tall grey sheets (the emblem's tower, the box on the yellow house): a seam every 1.2 m, a joint every 2.6 m up
+    const seam = smoothstep(0.46, 0.49, abs(fract(U.div(1.2)).sub(0.5))).max(smoothstep(0.475, 0.495, abs(fract(y.div(2.6)).sub(0.5)))).mul(mid);
+    skin(mix(vec3(0.27, 0.285, 0.29), vec3(0.36, 0.375, 0.38), worldNoise(0.45)).mul(one.sub(seam.mul(0.35))), vec3(0.2), { rough: float(0.55), metal: float(0.25) });
   }
-  // 2 the restaurant: the dark plinth under the terrace, the glazed floor in orange, the timber band, the orange storey
-  // with its windows
-  let c2, r2, m2, e2;
   {
-    const P = W.parsenn, g = grid(2.6, 1.05);
-    const plinth = one.sub(step(P.terrace - Y0, y)), glazed = band(P.terrace, P.glazed), upper = step(P.band - Y0, y);
-    const [, gp] = win(0.1);
-    const [uo, up] = win(0.06);
-    const boards = one.sub(smoothstep(0.4, 0.47, abs(fract(y.div(0.18)).sub(0.5))).mul(fine).mul(0.35));
-    const timber = mix(vec3(0.1, 0.06, 0.032), vec3(0.16, 0.095, 0.05), worldNoise(0.6)).mul(boards);
-    const pane = gp.mul(glazed).add(up.mul(upper)).mul(g.open);
-    let c = mix(timber, vec3(0.13, 0.125, 0.12), plinth);
-    c = mix(c, vec3(...ORANGE), glazed.add(upper));
-    c = mix(c, vec3(0.55, 0.53, 0.5), uo.mul(upper).mul(g.open));
-    c2 = mix(c, glassC, pane);
-    r2 = mix(float(0.85), float(0.1), pane);
-    m2 = pane.mul(0.55);
-    // (shut at night: a faint glow behind the panes, a few lit)
-    e2 = vec3(1.0, 0.72, 0.42).mul(0.05).add(litWindow(g.bay, floor(y.div(3.3)), 47, { share: 0.12, late: 0.03, tone: warm })).mul(pane).mul(glow);
+    // 2 the restaurant's boards, lying, dark brown, with the two ribbons of windows in red; 8 its other walls, field stones
+    // with single windows in red frames
+    const red = mix(vec3(0.5, 0.05, 0.015), vec3(0.6, 0.075, 0.022), worldNoise(0.5)), ribbon = band(...P.low).add(band(...P.high)).mul(step(0.1, half));
+    const timber = boards(y, U, 0.19, [0.045, 0.026, 0.016], [0.13, 0.078, 0.046]);
+    skin(mix(timber, red, ribbon), red, { rough: mix(float(0.88), float(0.55), ribbon), share: 0.25, bay: BAYS.parsenn });
+    // 3 light panels (the white house, the institute's top storey): joints every 1.35 m, dark frames
+    const joints = smoothstep(0.47, 0.492, abs(fract(U.div(1.35)).sub(0.5))).mul(mid);
+    skin(light.mul(one.sub(joints.mul(0.3))), vec3(0.12, 0.12, 0.12), { share: 0.2, bay: BAYS.panel });
+    // 4 board-marked concrete: the formwork's boards every 0.55 m, damp streaking down it
+    const streak = mx_noise_float(vec3(U.mul(2.6), y.mul(0.12), float(9.1))).mul(0.5).add(0.5), form = one.sub(smoothstep(0.44, 0.49, abs(fract(y.div(0.55)).sub(0.5))).mul(fine).mul(0.15));
+    skin(mix(vec3(0.27, 0.265, 0.25), vec3(0.38, 0.375, 0.355), worldNoise(0.25).mul(0.5).add(streak.mul(0.5))).mul(form), vec3(0.14), { rough: float(0.93), bay: BAYS.plain });
+    // 5 the yellow house: plaster, white frames; 6 red-brown sheets with standing seams
+    skin(mix(vec3(0.46, 0.31, 0.06), vec3(0.55, 0.39, 0.085), worldNoise(0.3)), vec3(0.6, 0.6, 0.58), { share: 0.3, bay: BAYS.yellow });
+    skin(oxblood, vec3(0.05), { rough: float(0.55), metal: float(0.25), bay: BAYS.oxblood });
+    // 7 the lifts' halls: light plaster under a red-brown upper storey with its row of windows
+    const upper = over(W.redblock.upper);
+    skin(mix(light, oxblood, upper), mix(vec3(0.3), vec3(0.06, 0.05, 0.05), upper), { rough: mix(float(0.9), float(0.55), upper), metal: upper.mul(0.25), bay: BAYS.redblock });
+    skin(greyStone, red, { rough: float(0.92), share: 0.25, bay: BAYS.stone });
   }
-  // 3 and 4 the station's blocks and the walls no photograph shows: board-marked concrete, light grey (the formwork's
-  // boards every 0.55 m, rows of tie holes, a slab line at each floor, rust and damp streaking down from the openings)
-  // over a rubble-stone foot; 3 a band of windows (its quads' v put on the sixth storey), 4 few, large openings: a
-  // window of 2.3 m with a mullion in some of the 5.6 m bays, a closed wall between
-  let c3, r3, m3, e3, c4, r4, m4, e4;
   {
-    const St = W.station, g = grid(2.8, 0.75), sr = rows(St.floor, St.storey);
-    const streak = mx_noise_float(vec3(U.mul(2.6), y.mul(0.12), float(9.1))).mul(0.5).add(0.5);
-    const formwork = one.sub(smoothstep(0.44, 0.49, abs(fract(y.div(0.55)).sub(0.5))).mul(fine).mul(0.12));
-    const tie = smoothstep(0.05, 0.03, abs(fract(U.div(1.1)).sub(0.5)).mul(1.1).sub(0.55).abs())
-      .mul(smoothstep(0.05, 0.03, abs(fract(y.div(0.55).add(0.5)).sub(0.5)).mul(0.55).sub(0.275).abs())).mul(fine);
-    const slab = rectMask(float(0), sr.fv, 1e4, -0.01, 0.24).mul(mid);
-    const concrete = mix(vec3(0.43, 0.43, 0.415), vec3(0.56, 0.555, 0.535), worldNoise(0.25).mul(0.55).add(streak.mul(0.45)))
-      .mul(formwork).mul(one.sub(tie.mul(0.35))).mul(one.sub(slab.mul(0.1)));
-    const wall = mix(concrete, rubble, one.sub(step(7.5, y)));
-    const [o, p] = win(0.08);
-    const bandOuter = o.mul(g.open), bandPane = p.mul(g.open);
-    c3 = mix(mix(concrete, vec3(0.08, 0.08, 0.085), bandOuter), glassC, bandPane);
-    r3 = mix(float(0.92), float(0.12), bandPane);
-    m3 = bandPane.mul(0.5);
-    e3 = litWindow(g.bay, sr.st, 59, { share: 0.22, late: 0.06, tone: warm }).mul(bandPane).mul(glow);
-    const s = grid(5.6, 1.15), some = step(0.55, hash(s.bay.mul(13.7).add(sr.st.mul(7.1)))).mul(step(7.5, y)).mul(s.open);
-    const [so, sp] = win(0.1);
-    const mullion = smoothstep(0.06, 0.04, abs(sunk.u));
-    const outer = so.mul(some), pane = sp.mul(some).mul(one.sub(mullion));
-    // (the dirt running down under each opening)
-    const drip = rectMask(s.bu, sr.fv, 1.1, 0.0, 0.85).mul(streak).mul(some).mul(0.18);
-    c4 = mix(mix(wall.mul(one.sub(drip)), vec3(0.16, 0.165, 0.17), outer), glassC, pane);
-    r4 = mix(float(0.93), float(0.12), pane);
-    m4 = pane.mul(0.5).add(outer.sub(pane).mul(0.3));
-    e4 = litWindow(s.bay, sr.st, 61, { share: 0.18, late: 0.05, tone: warm }).mul(pane).mul(glow);
+    // 9 the house behind the institute's block towards the sun: boards, a long row of windows, panels up to the roof; 10 its
+    // other sides: silver-grey boards over a foot of stones
+    const grey = mix(greyStone, boards(U, y, 0.16, [0.12, 0.1, 0.08], [0.27, 0.235, 0.19]), over(L.stone)), strip = over(L.solar);
+    skin(mix(mix(warmStone, boards(U, y, 0.14, [0.11, 0.05, 0.026], [0.25, 0.125, 0.065]), over(L.stone)), solar(L.solar, L.top - L.solar), strip), vec3(0.2, 0.09, 0.04), { rough: mix(float(0.9), float(0.3), strip), metal: strip.mul(0.35), share: 0.3, bay: BAYS.larch });
+    skin(grey, vec3(0.16, 0.08, 0.04), { bay: BAYS.boards });
   }
-  // 5 the institute's north front: yellow plaster, a white-framed window in every bay of every storey
-  let c5, r5, m5, e5;
-  {
-    const g = grid(2.6, 0.55), yr = rows(Y0, W.yellow.storey), [o, p] = win(0.08);
-    const yellow = mix(vec3(0.48, 0.32, 0.045), vec3(0.58, 0.41, 0.07), worldNoise(0.3));
-    const outer = o.mul(g.open), pane = p.mul(g.open);
-    c5 = mix(mix(yellow, vec3(0.6, 0.6, 0.58), outer), glassC, pane);
-    r5 = mix(float(0.9), float(0.12), pane);
-    m5 = pane.mul(0.5);
-    e5 = litWindow(g.bay, yr.st, 67, { share: 0.3, late: 0.08, tone: warm }).mul(pane).mul(glow);
-  }
-  // 6 the Gipfelbahn's station: red-brown sheet with standing seams, a dark opening in few bays; 7 the gondola's hall:
-  // light plaster with a window per bay under a red-brown storey with its row of windows
-  let c6, r6, m6, e6, c7, r7, m7, e7;
-  {
-    const seams = one.sub(smoothstep(0.46, 0.49, abs(fract(U.div(0.9)).sub(0.5))).mul(mid).mul(0.35));
-    const oxblood = mix(vec3(0.16, 0.038, 0.026), vec3(0.24, 0.06, 0.04), worldNoise(0.3)).mul(seams);
-    const yr = rows(Y0, W.yellow.storey);
-    const g = grid(3.0, 0.5), few = step(0.75, hash(g.bay.mul(17.3).add(yr.st.mul(5.9)))).mul(g.open);
-    const [o, p] = win(0.06);
-    const pane6 = p.mul(few);
-    c6 = mix(mix(oxblood, vec3(0.05, 0.05, 0.055), o.mul(few)), glassC, pane6);
-    r6 = mix(float(0.55), float(0.12), pane6);
-    m6 = mix(float(0.3), float(0.5), pane6);
-    e6 = litWindow(g.bay, yr.st, 71, { share: 0.2, late: 0.05, tone: warm }).mul(pane6).mul(glow);
-    const R = W.redblock, h = grid(2.8, 0.6), up = step(R.upper - Y0, y);
-    const [o7, p7] = win();
-    const pane7 = p7.mul(h.open);
-    const light = mix(vec3(0.42, 0.42, 0.4), vec3(0.5, 0.5, 0.48), worldNoise(0.3));
-    c7 = mix(mix(mix(light, oxblood, up), mix(vec3(0.58, 0.58, 0.56), vec3(0.06, 0.05, 0.05), up), o7.mul(h.open)), glassC, pane7);
-    r7 = mix(mix(float(0.9), float(0.55), up), float(0.12), pane7);
-    m7 = mix(up.mul(0.3), float(0.5), pane7);
-    e7 = litWindow(h.bay, yr.st, 73, { share: 0.25, late: 0.06, tone: warm }).mul(pane7).mul(glow);
-  }
-  // 8 the Berghaus' other faces (the photographs from the west and at dusk): rubble stone up to the terrace, the
-  // restaurant's glazing in red frames over it, a band of stone (BERGHAUS on it), then the timber storey of horizontal
-  // brown boards with its red ribbon of windows
-  let c8, r8, m8, e8;
-  {
-    const P = W.parsenn, g = grid(2.6, 1.05);
-    const plinth = one.sub(step(P.terrace - Y0, y)), glazed = band(P.terrace, P.glazed), stoneBand = band(P.glazed, P.band), upper = step(P.band - Y0, y);
-    const [, gp] = win(0.1);
-    // (the ribbon: a red band the length of the wall, panes between red mullions every 1.3 m)
-    const ribbon = sunk.win.mul(upper);
-    const mull = smoothstep(0.05, 0.07, abs(fract(U.add(sunk.shift).div(1.3).add(0.5)).sub(0.5)).mul(1.3));
-    const rp = sunk.shape(0.15).mul(mull).mul(upper);
-    const boards = one.sub(smoothstep(0.4, 0.47, abs(fract(y.div(0.18)).sub(0.5))).mul(fine).mul(0.35));
-    const timber = mix(vec3(0.12, 0.07, 0.035), vec3(0.2, 0.12, 0.06), worldNoise(0.6)).mul(boards);
-    const pane = gp.mul(glazed).mul(g.open).add(rp);
-    let c = mix(timber, rubble, plinth.add(stoneBand));
-    c = mix(c, vec3(...ORANGE), glazed.add(ribbon).min(1));
-    c8 = mix(c, glassC, pane);
-    r8 = mix(float(0.88), float(0.1), pane);
-    m8 = pane.mul(0.55);
-    e8 = vec3(1.0, 0.72, 0.42).mul(0.05).add(litWindow(floor(U.div(1.3)), floor(y.div(3.3)), 49, { share: 0.15, late: 0.03, tone: warm })).mul(pane).mul(glow);
-  }
-  const pick = (...k) => k.slice(1).reduce((acc, n, i) => mix(acc, n, is(i + 1)), k[0]);
-  sunk.finish(m, pick(c0, c1, c2, c3, c4, c5, c6, c7, c8));
-  m.roughnessNode = pick(r0, r1, r2, r3, r4, r5, r6, r7, r8);
-  m.metalnessNode = pick(m0, m1, m2, m3, m4, m5, m6, m7, m8);
-  m.emissiveNode = pick(e0, e1, e2, e3, e4, e5, e6, e7, e8);
+  const pick = (f) => skins.slice(1).reduce((acc, k, i) => mix(acc, f(k), is(i + 1)), f(skins[0]));
+  sunk.finish(m, mix(pick((k) => k.c), glassC, pane));
+  m.roughnessNode = mix(pick((k) => k.rough), float(0.12), pane);
+  m.metalnessNode = mix(pick((k) => k.metal), float(0.5), pane);
+  m.emissiveNode = pick((k) => k.lit).mul(pane).mul(glow);
   // (the metal of a wall's sheets is no glass)
   sunk.mirror(m, sunk.shape(0.1), floor(U.div(2.6)).add(floor(y.div(3.1)).mul(7.3)));
   return m;
 }
 
-// --- The lettering: one canvas atlas ---------------------------------------------------------------------------------------
+// --- The lettering and the flags: one canvas atlas -------------------------------------------------------------------------
 const ATLAS_SIZE = [1024, 512];
-export const ATLAS = {
-  parsenn: [0, 0, 1024, 256],
-  slf: [0, 260, 512, 252],
-  sign: [512, 260, 512, 160],
-  berghaus: [512, 424, 512, 88]
-};
+export const ATLAS = { parsenn: [0, 0, 1024, 190], slf: [0, 196, 512, 252], sign: [516, 196, 300, 94], swiss: [820, 196, 64, 300], gr: [888, 196, 64, 300], house: [956, 196, 64, 300] };
 
 /** The institute's emblem, simplified: a six-armed snowflake (each arm with two pairs of twigs) round a plain cross */
 function snowflake(g, cx, cy, r, colour) {
@@ -347,43 +195,34 @@ function snowflake(g, cx, cy, r, colour) {
 }
 
 function atlasTexture() {
-  const { canvas: c, g, cell } = atlasCanvas(ATLAS_SIZE, ATLAS);
+  const { canvas: c, g, cell } = atlasCanvas(ATLAS_SIZE, ATLAS), font = (px, style = 'bold') => { g.font = `${style} ${px}px Helvetica, Arial, sans-serif`; };
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  // the restaurant's name: PARSENN in orange-red, WEISSFLUHJOCH in white under it
-  cell('parsenn', (w) => {
-    g.fillStyle = '#ff4a12'; g.font = 'bold italic 120px Helvetica, Arial, sans-serif';
-    g.fillText('PARSENN', w / 2, 76, w - 24);
-    g.fillStyle = '#f2f0ea'; g.font = 'bold 66px Helvetica, Arial, sans-serif';
-    g.fillText('WEISSFLUHJOCH', w / 2, 196, w - 40);
+  // the restaurant's lettering on the boards: BERGRESTAURANT in white, a blue triangle and a yellow disc, PARSENN in red
+  // and WEISSFLUHJOCH in white under it
+  cell('parsenn', () => {
+    g.fillStyle = '#f2f0ea'; font(62); g.fillText('BERGRESTAURANT', 245, 142, 440); font(44); g.fillText('WEISSFLUHJOCH', 850, 150, 330);
+    g.fillStyle = '#2f6fd0'; g.beginPath(); g.moveTo(420, 92); g.lineTo(458, 14); g.lineTo(496, 92); g.fill();
+    g.fillStyle = '#f4b81c'; g.beginPath(); g.ellipse(552, 54, 31, 40, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ff3a17'; font(112); g.fillText('PARSENN', 812, 62, 400);
   });
-  // the institute's emblem and name on the light cubes (simplified: a plain flake, plain letters)
-  cell('slf', (w, h) => {
-    snowflake(g, h / 2, h / 2, h * 0.44, '#3fb4e6');
-    g.fillStyle = '#26303a'; g.font = 'bold 150px Helvetica, Arial, sans-serif';
-    g.fillText('SLF', h + (w - h) / 2 - 6, h / 2 + 6, w - h - 20);
-  });
-  // the station's name high on its tallest block
-  cell('sign', (w) => {
-    g.fillStyle = '#b8231a'; g.font = 'bold 84px Helvetica, Arial, sans-serif';
-    g.fillText('WEISSFLUHJOCH', w / 2, 52, w - 24);
-    g.fillStyle = '#2a2d30'; g.font = 'bold 60px Helvetica, Arial, sans-serif';
-    g.fillText('2662 m', w / 2, 122, w - 60);
-  });
-  // BERGHAUS in light letters on the stone
-  cell('berghaus', (w, h) => {
-    g.fillStyle = '#efece4'; g.font = 'bold 76px Helvetica, Arial, sans-serif';
-    g.fillText('BERGHAUS', w / 2, h / 2 + 4, w - 30);
-  });
+  // the institute's emblem and name on the grey sheets (simplified: a plain flake, plain letters)
+  cell('slf', (w, h) => { snowflake(g, h / 2, h / 2, h * 0.44, '#3fb4e6'); g.fillStyle = '#1d242b'; font(104); g.fillText('SLF', h + (w - h) / 2 - 20, h / 2 + 26, w - h - 40); });
+  // the board between the Gipfelbahn's two mouths
+  cell('sign', (w, h) => { g.fillStyle = '#eceae4'; g.fillRect(0, 0, w, h); g.fillStyle = '#1b4fa0'; font(40); g.fillText('GIPFELBAHN', w / 2, 32, w - 24); font(28); g.fillText('Weissfluh 2844 m', w / 2, 70, w - 24); });
+  // the long flags before the terrace
+  cell('swiss', (w, h) => { g.fillStyle = '#d3121f'; g.fillRect(0, 0, w, h); g.fillStyle = '#f5f3ee'; g.fillRect(w / 2 - 6, 24, 12, 40); g.fillRect(w / 2 - 20, 38, 40, 12); });
+  cell('gr', (w, h) => { g.fillStyle = '#eceae4'; g.fillRect(0, 0, w, h); g.fillStyle = '#17181a'; g.fillRect(w / 2, 0, w / 2, h); g.fillStyle = '#1d5fb0'; g.fillRect(0, 0, w, 70); g.fillStyle = '#f2c230'; g.fillRect(w / 2, 0, w / 2, 35); g.fillRect(0, 35, w / 2, 35); });
+  cell('house', (w, h) => { g.fillStyle = '#eceae4'; g.fillRect(0, 0, w, h); g.fillStyle = '#d3121f'; g.fillRect(0, 90, w, h); g.fillStyle = '#2f6fd0'; g.beginPath(); g.moveTo(14, 66); g.lineTo(32, 24); g.lineTo(50, 66); g.fill(); });
   return canvasTexture(c);
 }
 
 // --- Geometry ------------------------------------------------------------------------------------------------------------
 // The colours of the trim (linear)
 const C = {
-  coping: [0.3, 0.3, 0.3], timber: [0.12, 0.07, 0.04], steel: [0.2, 0.21, 0.22], rail: ORANGE, galv: [0.42, 0.43, 0.44],
-  slab: [0.32, 0.32, 0.31], dark: [0.015, 0.016, 0.02], frame: [0.18, 0.19, 0.2], mast: [0.5, 0.5, 0.52]
+  coping: [0.13, 0.12, 0.11], timber: [0.085, 0.05, 0.03], steel: [0.2, 0.21, 0.22], rail: RED, galv: [0.42, 0.43, 0.44], slab: [0.2, 0.198, 0.19], board: [0.3, 0.21, 0.15], board2: [0.25, 0.175, 0.125],
+  dark: [0.015, 0.016, 0.02], mast: [0.5, 0.5, 0.52], oxblood: [0.12, 0.03, 0.022], ochre: [0.42, 0.25, 0.05], inside: [0.1, 0.1, 0.1], yellow: [0.5, 0.35, 0.06]
 };
-const COPING = { berghaus: C.timber, slf: C.coping, tower: [0.4, 0.4, 0.39], parsenn: C.timber, plain: [0.36, 0.36, 0.35], yellow: [0.4, 0.4, 0.39], oxblood: [0.14, 0.035, 0.025], redblock: [0.14, 0.035, 0.025] };
+const COPING = { slf: C.coping, stone: C.timber, parsenn: C.timber, larch: C.coping, boards: C.coping, sheets: C.steel, panel: C.coping, plain: C.slab, yellow: C.coping, oxblood: C.oxblood, redblock: C.oxblood };
 
 /** The funicular's hall underground, as js/bergbahnen.js carves it */
 export const HALL_BOXES = hallBoxes(funicularTrack(BERGBAHNEN.funiculars.find((f) => f.id === W.hall.line))[0]);
@@ -415,91 +254,84 @@ function hallPieces(F, base) {
   return out;
 }
 
-// v of a wall at height y in a skin (`shift` moves the skin's bands: the tower's head, the window band's storey)
+// v of a wall at height y in a skin (`shift` moves the skin's rows)
 const vOf = (style, y, windows, shift = 0) => {
   if (!QUALITY.simpleMaterials) return y + shift - Y0 + STYLES[style] * 1000;
   return windows ? y + shift - SIMPLE[MOBILE_BUCKET[style]].base : y - 3000; // (the phone's skins: no windows under v 0)
 };
 const bucketOf = (style) => (QUALITY.simpleMaterials ? MOBILE_BUCKET[style] : 'walls');
-// (the valley lies to the south-east)
-const towardsValley = (F) => F.n[0] * 0.6 + F.n[1] * 0.8 > 0.2;
+
+/** How far a wall's skin is moved up (v = world height + shift): the panels' rows end 0.3 m under the roof, the yellow
+ *  house's storeys begin at its floor */
+export function skinShift(part, style) {
+  if (style === 'panel' && part.top != null) return Y0 + 6 * W.panel.storey - (part.top - 0.3);
+  return style === 'yellow' ? Y0 - W.yellow.from : 0;
+}
 
 // A volume: its walls from the base (over the hall) up to its roof, a closed plinth under the lowest windows (bay by
-// bay over the ground before it), the parapet or coping, the roof. The walls facing the photograph's spot carry the
-// part's skin, the others the plain one
+// bay over the ground before it), a mouth left open in it, the coping, the roof
 function buildPart(B, part) {
-  const ring = outwardRing(part.ring);
+  const ring = outwardRing(part.ring), mouth = W.mouths.find((m) => m.part === part.id);
   for (let i = 0; i < ring.length; i++) {
     const a = ring[i], b = ring[(i + 1) % ring.length], F = wallFrame(a, b);
     if (F.len < 0.05) continue;
-    const style = skinOf(part, F), shift = skinShift(part, style);
-    const mid = F.len / 2, P = (s, y) => { const [x, z] = onWall(F, s); return [x, y, z]; };
-    const topAt = (s) => roofAt(part, ...onWall(F, s));
-    const windows = part.windows !== false && F.len >= 2.4;
-    const quad = (st, s0, s1, y0a, y0b, y1a, y1b, open, sh = shift) => {
-      if (y1a - y0a < 0.01 && y1b - y0b < 0.01) return;
-      const v = (y) => vOf(st, y, open, sh);
-      B.quad(bucketOf(st), P(s0, y0a), P(s1, y0b), P(s1, y1b), P(s0, y1a),
-        [[s0 - mid, v(y0a)], [s1 - mid, v(y0b)], [s1 - mid, v(y1b)], [s0 - mid, v(y1a)]], { half: open ? mid : 0 });
+    const style = skinOf(part, F), shift = skinShift(part, style), mid = F.len / 2, windows = part.windows !== false && F.len >= 2.2;
+    const P = (s, y) => { const [x, z] = onWall(F, s); return [x, y, z]; }, topAt = (s) => roofAt(part, ...onWall(F, s));
+    const quad = (s0, s1, y0, y1a, y1b, open) => {
+      if (y1a - y0 < 0.01 && y1b - y0 < 0.01) return;
+      const v = (y) => vOf(style, y, open, shift);
+      B.quad(bucketOf(style), P(s0, y0), P(s1, y0), P(s1, y1b), P(s0, y1a), [[s0 - mid, v(y0)], [s1 - mid, v(y0)], [s1 - mid, v(y1b)], [s0 - mid, v(y1a)]], { half: open ? mid : 0 });
     };
-    // (the plinth bay by bay: each bay's windows start over the highest ground before it)
-    const bay = BAYS[style], bays = [];
-    for (let k = Math.ceil(-mid / bay - 0.5); mid + (k + 0.5) * bay < F.len; k++) if (mid + (k + 0.5) * bay > 0) bays.push(mid + (k + 0.5) * bay);
-    const pieces = [];
-    for (const h of hallPieces(F, W.base)) {
-      let at = h.s0;
-      for (const e of bays) if (e > h.s0 + 0.01 && e < h.s1 - 0.01) { pieces.push({ s0: at, s1: e, y0: h.y0 }); at = e; }
-      pieces.push({ s0: at, s1: h.s1, y0: h.y0 });
-    }
-    // the mountain station's band of windows under the roof towards the valley
-    const St = W.station, band = style === 'plain' && part.band && part.top != null && windows && F.len >= 4 && towardsValley(F) && exposed(F, mid)
-      ? part.top - 0.6 - St.storey : null;
-    for (const { s0, s1, y0 } of pieces) {
-      const t0 = topAt(s0), t1 = topAt(s1), hi = groundAlong(F, Math.max(0, s0 - 0.2), Math.min(F.len, s1 + 0.2)).hi;
-      if (style === 'plain') {
-        const c = Math.max(y0, hi + 0.6);
-        const c0 = Math.min(c, t0), c1 = Math.min(c, t1);
-        quad('plain', s0, s1, y0, y0, c0, c1, false);
-        if (band !== null && band > c) {
-          quad('plain', s0, s1, c, c, band, band, windows);
-          quad('band', s0, s1, band, band, band + St.storey, band + St.storey, true, St.floor + 6 * St.storey - band);
-          quad('plain', s0, s1, band + St.storey, band + St.storey, t0, t1, false);
-        } else quad('plain', s0, s1, c0, c1, t0, t1, windows);
-        continue;
+    if (mouth && Math.hypot(a[0] - mouth.a[0], a[1] - mouth.a[1]) < 0.06 && Math.hypot(b[0] - mouth.b[0], b[1] - mouth.b[1]) < 0.06) buildMouth(B, F, mouth, (s0, s1, y0, y1) => quad(s0, s1, y0, y1 ?? topAt(s0), y1 ?? topAt(s1), false));
+    else {
+      // (the plinth bay by bay: each bay's windows start over the highest ground before it)
+      const bay = BAYS[style], bays = [], pieces = [];
+      for (let k = Math.ceil(-mid / bay - 0.5); mid + (k + 0.5) * bay < F.len; k++) if (mid + (k + 0.5) * bay > 0) bays.push(mid + (k + 0.5) * bay);
+      for (const h of hallPieces(F, W.base)) {
+        let at = h.s0;
+        for (const e of bays) if (e > h.s0 + 0.01 && e < h.s1 - 0.01) { pieces.push({ s0: at, s1: e, y0: h.y0 }); at = e; }
+        pieces.push({ s0: at, s1: h.s1, y0: h.y0 });
       }
-      // (the restaurant is its undercroft, glazed floor, lettering band and one orange storey, the Berghaus' other faces
-      // the same bands in stone and timber: the plain skin over them)
-      const cap = style === 'parsenn' || style === 'berghaus' ? W.parsenn.band + W.parsenn.storey : Infinity, u0 = Math.min(t0, cap), u1 = Math.min(t1, cap);
-      // (the skin's rows in the skin's heights: world + shift)
-      // (a part's `sill`: no windows under it, the stone closed down to the slope)
-      const cut = windows ? Math.max(firstRow(style, hi + 0.25 + shift) - shift, style === 'slf' && part.sill != null ? part.sill : -Infinity) : Infinity;
-      const c0 = Math.min(Math.max(cut, y0), u0), c1 = Math.min(Math.max(cut, y0), u1);
-      quad(style, s0, s1, y0, y0, c0, c1, false);
-      quad(style, s0, s1, c0, c1, u0, u1, windows);
-      if (t0 > cap || t1 > cap) quad('plain', s0, s1, u0, u1, t0, t1, windows);
+      for (const { s0, s1, y0 } of pieces) {
+        const t0 = topAt(s0), t1 = topAt(s1), hi = groundAlong(F, Math.max(0, s0 - 0.2), Math.min(F.len, s1 + 0.2)).hi;
+        const cut = windows ? Math.max(firstRow(style, hi + 0.25 + shift) - shift, y0) : Infinity, low = Math.min(t0, t1);
+        if (cut >= low - 0.5) quad(s0, s1, y0, t0, t1, false);
+        else { quad(s0, s1, y0, cut, cut, false); quad(s0, s1, cut, t0, t1, true); }
+      }
     }
-    if (style === 'parsenn' || style === 'berghaus') B.box('trim', F, -0.05, F.len + 0.05, 0, 0.18, W.parsenn.band + W.parsenn.storey - 0.12, W.parsenn.band + W.parsenn.storey + 0.1, ORANGE);
-    // the parapet's flashing or the coping along a flat roof's edge
-    if (part.top != null) {
-      if (style === 'plain') B.box('trim', F, -0.05, F.len + 0.05, -0.3, 0.1, part.top - 0.2, part.top + 0.4, COPING.plain);
-      else B.box('trim', F, -0.05, F.len + 0.05, -0.25, 0.07, part.top - 0.12, part.top + 0.1, COPING[style]);
+    // the coping along the roof's edge (the decks' have none: one walks over it)
+    if (!part.deck) {
+      const out = style === 'parsenn' || part.id === 'restaurant' ? 0.32 : style === 'redblock' ? 0.4 : 0.1, tall = style === 'redblock' ? 0.5 : 0.28;
+      if (part.top != null) B.box('trim', F, -0.05, F.len + 0.05, -0.25, out, part.top - tall, part.top + 0.1, COPING[style]);
+      else if (part.id.startsWith('gipfel')) {
+        // (along a falling edge)
+        const R = (s, o, d) => { const [x, z] = onWall(F, s, o); return [x, topAt(s) + d, z]; }, q = (...c) => B.quad('trim', ...c, undefined, { colour: COPING[style] }), L = F.len;
+        q(R(0, out, -tall), R(L, out, -tall), R(L, out, 0.1), R(0, out, 0.1)); q(R(0, out, 0.1), R(L, out, 0.1), R(L, -0.25, 0.1), R(0, -0.25, 0.1)); q(R(L, -0.25, 0), R(0, -0.25, 0), R(0, -0.25, 0.1), R(L, -0.25, 0.1));
+      }
     }
   }
-  // (the gondola hall's roof red, as on the summer photograph)
-  if (part.redRoof) flatRoof(B, ring, (q) => roofAt(part, q[0], q[1]) + 0.02, { bucket: 'trim', colour: [0.3, 0.045, 0.03] });
-  else flatRoof(B, ring, (q) => roofAt(part, q[0], q[1]));
+  const lid = (q) => roofAt(part, q[0], q[1]) + 0.02;
+  if (part.deck) flatRoof(B, ring, part.top, { bucket: 'trim', colour: C.slab });
+  else if (part.redRoof) flatRoof(B, ring, lid, { bucket: 'trim', colour: [0.2, 0.105, 0.085] });
+  else flatRoof(B, ring, lid);
   for (const [fx, fz, h] of part.antennas || []) mast(B, part, fx, fz, h);
   if (part.weatherMast) weatherMast(B, part, ...part.weatherMast);
 }
 
-/** How far a wall's skin is moved up (v = world height + shift): the tower's head to its height; the institute's bands
- *  so that its second band of panels ends under the roof (its stone storeys over the ground they stand on), or its
- *  white storeys from the part's `white` up */
-export function skinShift(part, style) {
-  if (style === 'tower') return part.head ? W.tower.head - part.head : 0;
-  if (style === 'slf' && part.white != null) return W.slf.white - part.white;
-  if (style === 'slf' && part.top != null) return W.slf.white - part.top;
-  return 0;
+// A mouth the Gipfelbahn's cabins enter: the wall round the hole, the dark room behind it with its floor, a steel frame, the
+// floor's edge towards the valley with the yellow bumpers
+function buildMouth(B, F, m, wall) {
+  const s0 = m.s - m.half, s1 = m.s + m.half, P = (s, o, y) => { const [x, z] = onWall(F, s, o); return [x, y, z]; }, D = -m.deep;
+  wall(0, s0, W.base); wall(s1, F.len, W.base); wall(s0, s1, W.base, m.y0); wall(s0, s1, m.y1);
+  const q = (c, ...p) => B.quad('trim', ...p, undefined, { colour: c });
+  q(C.inside, P(s0, D, m.y0), P(s1, D, m.y0), P(s1, D, m.y1), P(s0, D, m.y1));
+  q(C.inside, P(s0, 0, m.y0), P(s0, D, m.y0), P(s0, D, m.y1), P(s0, 0, m.y1));
+  q(C.inside, P(s1, D, m.y0), P(s1, 0, m.y0), P(s1, 0, m.y1), P(s1, D, m.y1));
+  q(C.slab, P(s0, 0, m.y0), P(s1, 0, m.y0), P(s1, D, m.y0), P(s0, D, m.y0));
+  q(C.dark, P(s0, D, m.y1), P(s1, D, m.y1), P(s1, 0, m.y1), P(s0, 0, m.y1));
+  for (const e of [s0, s1]) B.box('trim', F, e - 0.1, e + 0.1, -0.1, 0.1, m.y0, m.y1, C.steel);
+  B.box('trim', F, s0 - 0.1, s1 + 0.1, -0.1, 0.1, m.y1 - 0.1, m.y1 + 0.12, C.steel);
+  for (const e of [s0 + 0.25, s1 - 0.25]) B.box('trim', F, e - 0.12, e + 0.12, D + 0.1, -0.2, m.y0, m.y0 + 0.3, C.yellow);
 }
 
 // The weather mast on the institute's roof: a lattice of three posts, arms with the anemometers at two heights, the
@@ -542,74 +374,107 @@ function mast(B, part, fx, fz, h) {
 const exposed = (F, s) => { const [x, z] = onWall(F, s, 0.4); return !partAt(x, z); };
 
 // A railing along a wall's frame from s0 to s1, `o` m out, its foot at y: posts, a top rail and a middle one
-function railing(B, F, s0, s1, o, y, colour, { h = 1.05, every = 2.0 } = {}) {
+function railing(B, F, s0, s1, o, y, colour, { h = 1.05, every = 2.0, bars = 1 } = {}) {
   if (s1 - s0 < 0.3) return;
   B.box('trim', F, s0, s1, o - 0.04, o + 0.04, y + h - 0.06, y + h, colour);
-  B.box('trim', F, s0, s1, o - 0.02, o + 0.02, y + h * 0.5 - 0.025, y + h * 0.5 + 0.025, colour);
+  for (let k = 1; k <= bars; k++) { const v = y + (h * k) / (bars + 1); B.box('trim', F, s0, s1, o - 0.02, o + 0.02, v - 0.02, v + 0.02, colour); }
   const n = Math.max(1, Math.round((s1 - s0) / every));
   for (let k = 0; k <= n; k++) { const s = s0 + ((s1 - s0) * k) / n; B.box('trim', F, s - 0.03, s + 0.03, o - 0.03, o + 0.03, y, y + h, colour); }
 }
 
-// The railing round the restaurant's roof (its open edges towards the track), and the galvanised ones round the flat
-// roofs marked `roofRail` (along every edge over a drop)
+// The rails round the roofs (`roofRail`): along every edge over a drop, red ones on the restaurant and the stone tower
 function buildRailings(B) {
-  for (const [id, colour] of [['station-east', C.rail]]) {
-    const part = partById(id), ring = outwardRing(part.ring);
-    for (let i = 0; i < ring.length; i++) {
-      const F = wallFrame(ring[i], ring[(i + 1) % ring.length]);
-      if (F.len < 1 || !exposed(F, F.len / 2) || skinOf(part, F) !== 'parsenn') continue;
-      railing(B, F, 0.15, F.len - 0.15, -0.25, part.top + 0.1, colour);
-    }
-  }
   for (const part of W.parts.filter((p) => p.roofRail)) {
-    const ring = outwardRing(part.ring);
+    const ring = outwardRing(part.ring), red = part.roofRail === 'red';
     for (let i = 0; i < ring.length; i++) {
       const F = wallFrame(ring[i], ring[(i + 1) % ring.length]);
       if (F.len < 1 || !dropsAt(part, F, F.len / 2)) continue;
-      railing(B, F, 0.15, F.len - 0.15, -0.3, part.top + 0.1, C.galv, { every: 2.4 });
+      railing(B, F, 0.1, F.len - 0.1, red ? 0.12 : -0.3, part.top + 0.1, red ? C.rail : C.galv, red ? { h: 1.1, every: 1.9, bars: 4 } : { every: 2.4 });
     }
   }
 }
 
-// The restaurant's terrace before its fronts towards the track: a deck on steel posts where the ground lies a storey
-// under it, its railing; the colliders of the posts (none in the funicular's hall)
-function buildDeck(B, colliders, D) {
-  const has = (r, q) => r.some((v) => Math.hypot(v[0] - q[0], v[1] - q[1]) < 0.06);
-  const part = W.parts.find((p) => has(p.ring, D.a) && has(p.ring, D.b)), F = outFrame(D.a, D.b, part.ring), y = W.parsenn.terrace;
-  // (the stretch of the front where the ground before it lies at least 1.2 m under the deck)
-  let s0 = null, s1 = null;
-  for (let s = D.from; s <= D.to + 1e-6; s += 0.5) {
-    if (groundHeight(...onWall(F, s, D.out)) < y - 1.2 && groundHeight(...onWall(F, s, 0.5)) < y - 0.6) { if (s0 === null) s0 = s; s1 = s; }
+// The restaurant's front: the pier of field stones at its corner, the awning, the glass against the wind on its roof, the
+// ochre edge of its top storey
+function buildRestaurant(B) {
+  const R = partById('restaurant'), F = outFrame(W.front.a, W.front.b, R.ring), n = W.front.name, [s0, s1] = W.front.awning, y = W.parsenn.low[1];
+  stonePier(B, F, -0.25, W.front.pier, -0.3, 0.5, W.base + 14, R.top + 0.12);
+  B.decal(F, n.from, n.to, 0.05, n.y0, n.y1, 'parsenn');
+  const P = (s, o, h) => { const [x, z] = onWall(F, s, o); return [x, h, z]; }, q = (c, ...p) => B.quad('trim', ...p, undefined, { colour: c });
+  q(RED, P(s0, 1.7, y - 0.55), P(s1, 1.7, y - 0.55), P(s1, 0.05, y + 0.15), P(s0, 0.05, y + 0.15)); q(C.timber, P(s0, 0.05, y + 0.1), P(s1, 0.05, y + 0.1), P(s1, 1.7, y - 0.6), P(s0, 1.7, y - 0.6));
+  B.box('trim', F, s0, s1, 1.66, 1.72, y - 0.8, y - 0.5, RED);
+  for (const e of [s0, s1]) B.tri('trim', ...(e === s0 ? [P(e, 0.05, y - 0.55), P(e, 1.7, y - 0.55), P(e, 0.05, y + 0.15)] : [P(e, 1.7, y - 0.55), P(e, 0.05, y - 0.55), P(e, 0.05, y + 0.15)]), undefined, { colour: RED });
+  B.box('trim', F, s0 + 0.5, s1 - 0.5, 0.02, 0.07, W.parsenn.terrace, y - 0.75, C.dark);
+  // (the glass on the roof's east corner, in red frames)
+  const G = wallFrame(onWall(F, F.len - 0.15, -0.3), onWall(F, F.len - 0.15, -5.3)), h = R.top + 0.1, Q = (s, v) => { const [x, z] = onWall(G, s); return [x, v, z]; };
+  B.quad('glass', Q(0, h), Q(G.len, h), Q(G.len, h + 2), Q(0, h + 2)); B.quad('glass', Q(G.len, h), Q(0, h), Q(0, h + 2), Q(G.len, h + 2));
+  for (let k = 0; k <= 3; k++) B.box('trim', G, (G.len * k) / 3 - 0.04, (G.len * k) / 3 + 0.04, -0.05, 0.05, h, h + 2.05, RED);
+  B.box('trim', G, 0, G.len, -0.05, 0.05, h + 1.98, h + 2.06, RED);
+  const T = outwardRing(partById('restaurant-top').ring);
+  for (let i = 0; i < T.length; i++) { const E = wallFrame(T[i], T[(i + 1) % T.length]); if (E.n[1] > 0.7 || E.n[0] > 0.7) B.box('trim', E, -0.3, E.len + 0.3, 0.02, 0.4, 1115.35, 1115.85, C.ochre); }
+}
+// A pier or wall of field stones (the stone skin, closed)
+function stonePier(B, F, s0, s1, o0, o1, y0, y1) {
+  const st = QUALITY.simpleMaterials ? -3000 : STYLES.stone * 1000 - Y0, P = (s, o, y) => { const [x, z] = onWall(F, s, o); return [x, y, z]; };
+  const face = (a, b) => { const u = a[0] + a[1], w = u + Math.hypot(b[0] - a[0], b[1] - a[1]); B.quad(bucketOf('stone'), P(...a, y0), P(...b, y0), P(...b, y1), P(...a, y1), [[u, y0 + st], [w, y0 + st], [w, y1 + st], [u, y1 + st]], { half: 0 }); };
+  face([s0, o1], [s1, o1]); face([s0, o0], [s0, o1]); face([s1, o1], [s1, o0]);
+  B.box('trim', F, s0 - 0.03, s1 + 0.03, o0, o1 + 0.03, y1, y1 + 0.1, C.slab);
+}
+// The stone tower's piers down the slope, the dark space between them
+function buildPiers(B, colliders) {
+  const K = W.piers, T = partById('tower'), F = outFrame(K.a, K.b, T.ring), low = groundAlong(F).lo - 0.5;
+const over = (p, q) => Math.max(low, ...HALL_BOXES.filter((b) => segmentInBox(b, ...onWall(F, p, 0.03), ...onWall(F, q, 0.03), 0.4)).map((b) => b.y1 + 0.05));
+  for (let i = 1; i < K.at.length; i++) B.box('trim', F, K.at[i - 1] + K.half, K.at[i] - K.half, 0.02, 0.05, over(K.at[i - 1], K.at[i]), K.foot, C.dark);
+  for (const s of K.at) {
+    const [x, z] = onWall(F, s, K.out / 2), hall = HALL_BOXES.filter((b) => segmentInBox(b, ...onWall(F, s - K.half, K.out / 2), ...onWall(F, s + K.half, K.out / 2), 0.5)).map((b) => b.y1 + 0.05);
+    const g = Math.max(groundHeight(...onWall(F, s, K.out)) - 0.6, ...hall);
+    stonePier(B, F, s - K.half, s + K.half, 0, K.out, g, T.top + 0.1); colliders.push(box(x, z, K.half, K.out / 2, F.u[0], -F.u[1], g, T.top));
   }
-  if (s0 === null || s1 - s0 < 3) return null;
-  B.box('trim', F, s0, s1, 0, D.out, y - 0.28, y, C.slab, { top: 'trim' });
-  railing(B, F, s0 + 0.1, s1 - 0.1, D.out - 0.1, y, C.rail);
-  railing(B, wallFrame(onWall(F, s0, D.out), onWall(F, s0, 0)), 0.1, D.out - 0.1, 0.1, y, C.rail, { every: 1.6 });
-  railing(B, wallFrame(onWall(F, s1, 0), onWall(F, s1, D.out)), 0.1, D.out - 0.1, 0.1, y, C.rail, { every: 1.6 });
-  const n = Math.max(1, Math.round((s1 - s0) / D.posts));
-  for (let k = 0; k <= n; k++) {
-    const s = s0 + 0.15 + ((s1 - s0 - 0.3) * k) / n, [x, z] = onWall(F, s, D.out - 0.3), g = groundHeight(x, z);
-    if (HALL_BOXES.some((b) => segmentInBox(b, x - 0.2, z, x + 0.2, z, 0.3) && b.y1 > g - 0.5)) continue;
-    B.box('trim', F, s - 0.1, s + 0.1, D.out - 0.4, D.out - 0.2, g - 0.4, y - 0.28, C.steel);
-    colliders.push(box(x, z, 0.16, 0.16, 1, 0, g - 0.4, y));
-  }
-  return { s0, s1 };
 }
 
-// The glazed lookout on the restaurant's roof, its flat lid and corner posts
-function buildLookout(B) {
-  const L = W.lookout, ring = outwardRing(L.ring), y0 = partById('station-east').top, y1 = y0 + L.height;
-  for (let i = 0; i < ring.length; i++) {
-    const F = wallFrame(ring[i], ring[(i + 1) % ring.length]), Q = (s, y) => { const [x, z] = onWall(F, s); return [x, y, z]; };
-    B.quad('glass', Q(0, y0 + 0.1), Q(F.len, y0 + 0.1), Q(F.len, y1), Q(0, y1), [[0, 0], [F.len, 0], [F.len, y1 - y0 - 0.1], [0, y1 - y0 - 0.1]]);
-    B.box('trim', F, -0.08, 0.08, -0.08, 0.08, y0, y1, C.rail);
-    B.box('trim', F, -0.15, F.len + 0.15, -0.15, 0.3, y1, y1 + 0.22, C.frame, { top: 'roof' });
+// The terrace: larch boards on a slab, posts where it stands over the slope, its rail, the tables and parasols, the flags
+function buildTerrace(B, colliders) {
+  const T = W.terrace, y = T.y, ring = outwardRing(T.ring), K = tools(B, null), F = outFrame(W.front.a, W.front.b, partById('restaurant').ring);
+  flatRoof(B, ring, y - 0.03, { bucket: 'trim', colour: C.slab });
+  for (let i = 0; i < ring.length; i++) { const E = wallFrame(ring[i], ring[(i + 1) % ring.length]), g = groundAlong(E).lo; if (g < y - 0.1) B.box('trim', E, 0, E.len, -0.2, 0, Math.max(g - 0.1, y - 0.42), y - 0.03, C.slab); }
+  // (the boards: strips along the front, each cut at the terrace's east edge)
+  for (let o = 0.6, k = 0; o < 11.1; o += 0.32, k++) B.box('trim', F, 7.2 - o * 0.05, F.len - 0.2 - o * 0.02, o, o + 0.29, y - 0.03, y + 0.012, k % 3 ? C.board : C.board2, { back: false, under: false });
+  for (const [a, b] of T.rail) {
+    const E = wallFrame(a, b); railing(B, E, 0.05, E.len - 0.05, 0, y, C.galv, { every: 1.5, bars: 3 }); colliders.push(thinWall(a, b, y - 0.4, y + 1.1));
+    for (let s = 0.4; s < E.len; s += 4.2) { const [x, z] = onWall(E, s, 0), g = groundHeight(x, z); if (g < y - 1 && !HALL_BOXES.some((b2) => segmentInBox(b2, x - 0.2, z, x + 0.2, z, 0.3) && b2.y1 > g - 0.5)) { B.box('trim', E, s - 0.12, s + 0.12, -0.12, 0.12, g - 0.4, y - 0.4, C.steel); colliders.push(box(x, z, 0.16, 0.16, 1, 0, g - 0.4, y - 0.4)); } }
   }
-  flatRoof(B, ring, y1 + 0.2);
+  const turn = Math.atan2(F.u[1], F.u[0]);
+  for (let r = 0; r < 3; r++) for (let k = 0; k < 5; k++) {
+    const s = 9 + k * 3.1 + (r % 2) * 0.5, o = 2.9 + r * 2.9; if (s > F.len - 1.6 || (r === 0 && s > W.front.awning[0] - 1.2 && s < W.front.awning[1] + 1.2)) continue;
+    const [x, z] = onWall(F, s, o); K.table(x, z, y, turn, (k + r) % 3 ? null : RED, 0.95); colliders.push(box(x, z, 1, 0.8, F.u[0], -F.u[1], y, y + 0.8));
+    if ((k + r) % 2) { const [px, pz] = onWall(F, s + 1.35, o); K.parasol(px, pz, y, 1.5, [0.55, 0.03, 0.03], [0.5, 0.024, 0.026]); }
+  }
+  T.flags.forEach(([x, z], i) => {
+    const E = wallFrame([x, z], [x + 0.95, z + 0.1]), g = Math.min(y, groundHeight(x, z)), key = ['house', 'gr', 'swiss'][i];
+    B.box('trim', E, -0.05, 0.05, -0.05, 0.05, g - 0.3, y + 8.2, C.galv); B.box('trim', E, 0, 1.0, -0.025, 0.025, y + 8.05, y + 8.1, C.galv);
+    B.decal(E, 0.08, 0.98, 0.01, y + 3.9, y + 8.05, key, { fly: 1, hang: true }); const back = wallFrame(onWall(E, 1.06), onWall(E, 0)); B.decal(back, 0.08, 0.98, 0.01, y + 3.9, y + 8.05, key, { fly: -1, hang: true, mirror: true });
+    colliders.push(box(x, z, 0.1, 0.1, 1, 0, g, y + 3));
+  });
 }
 
-// The ropes' openings (dark, under a steel lintel), the track's way into the gallery (a dark opening in a concrete
-// frame, centred on the track) and the names on the restaurant's front and the tower's head
+// The way in under the yard (the dark space the containers stand in), its rail; the glazed corridor at the institute
+function buildYard(B, colliders) {
+  for (const id of ['yard-west', 'yard-east']) {
+    const part = partById(id), ring = outwardRing(part.ring);
+    for (let i = 0; i < ring.length; i++) {
+      const F = wallFrame(ring[i], ring[(i + 1) % ring.length]); if (F.len < 0.5 || !exposed(F, F.len / 2)) continue;
+      const g = groundAlong(F); if (g.hi > part.top - 1) continue;
+      railing(B, F, 0.05, F.len - 0.05, -0.12, part.top, C.galv, { bars: 3 }); colliders.push(thinWall(onWall(F, 0, -0.12), onWall(F, F.len, -0.12), part.top - 0.3, part.top + 1.1));
+      if (F.n[1] > 0.7 && F.len > 4) B.box('trim', F, 0.5, F.len - 0.5, 0.01, 0.05, g.lo, part.top - 0.85, C.dark);
+    }
+  }
+  const S = outwardRing(partById('slf-back').ring).map((p, i, r) => wallFrame(p, r[(i + 1) % r.length])).find((F) => F.n[1] > 0.7), y = partById('slf-block').top, q = (s, o, h) => { const [x, z] = onWall(S, s, o); return [x, h, z]; };
+  B.quad('glass', q(0, 2, y), q(S.len - 7, 2, y), q(S.len - 7, 2, y + 1.9), q(0, 2, y + 1.9)); B.quad('glass', q(0, 0, y), q(0, 2, y), q(0, 2, y + 1.9), q(0, 0, y + 1.9));
+  for (let s = 0; s <= S.len - 7; s += 1.6) B.box('trim', S, s - 0.03, s + 0.03, 1.97, 2.05, y, y + 1.9, C.galv);
+  B.box('trim', S, -0.1, S.len - 7, 0, 2.15, y + 1.9, y + 2.05, C.coping, { top: 'roof' });
+}
+
+// The gondola's opening (dark, under a steel lintel) and the lettering
 function buildFronts(B) {
   for (const o of W.openings) {
     const { s, F } = ropeCrossing(o), s0 = Math.max(0.25, s - o.half), s1 = Math.min(F.len - 0.25, s + o.half);
@@ -617,29 +482,7 @@ function buildFronts(B) {
     B.box('trim', F, s0 - 0.2, s1 + 0.2, 0, 0.18, o.y1, o.y1 + 0.3, C.steel);
     for (const e of [s0, s1]) B.box('trim', F, e - 0.12, e + 0.12, 0, 0.12, o.y0, o.y1, C.steel);
   }
-  {
-    const o = W.portal, { s, F } = trackCrossing(o), s0 = s - o.half, s1 = s + o.half;
-    B.box('trim', F, s0, s1, 0, 0.04, o.y0, o.y1, C.dark);
-    B.box('trim', F, s0 - 0.45, s1 + 0.45, 0, 0.35, o.y1, o.y1 + 0.55, C.slab);
-    for (const e of [s0 - 0.2, s1 + 0.2]) B.box('trim', F, e - 0.25, e + 0.25, 0, 0.35, o.y0, o.y1, C.slab);
-  }
   for (const d of W.decals) B.decal(outFrame(d.a, d.b, partById(d.part).ring), d.from, d.to, 0.06, d.y0, d.y1, d.cell);
-  const P = partById('station'), Fp = outFrame(W.front.a, W.front.b, P.ring), n = W.front.name;
-  B.decal(Fp, n.from, n.to, 0.06, n.y0, n.y1, 'parsenn');
-  const T = partById('station-annex'), Ft = outFrame(W.towerFront.a, W.towerFront.b, T.ring), m = W.towerFront.name;
-  B.decal(Ft, m.from, m.to, 0.05, m.y0, m.y1, 'slf');
-}
-
-/** Where the funicular's track crosses the wall of the gallery's opening: { s (m along it), F } */
-export function trackCrossing(o) {
-  const F = wallFrame(o.a, o.b), track = funicularTrack(BERGBAHNEN.funiculars.find((f) => f.id === W.hall.line))[0];
-  for (let i = 1; i < track.length; i++) {
-    const A = track[i - 1], Q = track[i], da = (A.x - F.a[0]) * F.n[0] + (A.z - F.a[1]) * F.n[1], dq = (Q.x - F.a[0]) * F.n[0] + (Q.z - F.a[1]) * F.n[1];
-    if ((da > 0) === (dq > 0)) continue;
-    const t = da / (da - dq), x = A.x + (Q.x - A.x) * t, z = A.z + (Q.z - A.z) * t, s = (x - F.a[0]) * F.u[0] + (z - F.a[1]) * F.u[1];
-    if (s > -3 && s < F.len + 3) return { s, F };
-  }
-  return { s: F.len / 2, F };
 }
 
 // A collider: an oriented box centred at (x, z), hx × hz half sizes along (cs, −sn) and across, from y0 to y1
@@ -657,8 +500,8 @@ export function ownColliders() {
     for (let i = 0; i < ring.length; i++) {
       const F = wallFrame(ring[i], ring[(i + 1) % ring.length]);
       if (F.len < 0.3 || !exposed(F, F.len / 2)) continue;
-      const [cx, cz] = onWall(F, F.len / 2, -0.2), top = Math.min(roofAt(part, ...F.a), roofAt(part, ...onWall(F, F.len)));
-      out.push(box(cx, cz, F.len / 2, 0.2, F.u[0], -F.u[1], groundAlong(F).lo - 0.5, top));
+      const [cx, cz] = onWall(F, F.len / 2, -0.2), top = Math.min(roofAt(part, ...F.a), roofAt(part, ...onWall(F, F.len))) - (part.deck ? 0.3 : 0), low = groundAlong(F);
+      if (top > low.hi + 0.4) out.push(box(cx, cz, F.len / 2, 0.2, F.u[0], -F.u[1], low.lo - 0.5, top));
     }
   }
   return out;
@@ -666,21 +509,17 @@ export function ownColliders() {
 
 /**
  * Builds the Weissfluhjoch into `scene`. Returns { group, colliders }: the walls of the parts on no footprint of OSM's
- * (the others are js/buildings.js' on the registered outlines) and the terrace's posts, at world heights (baseY set,
- * so liftColliders leaves them be).
+ * (the others are js/buildings.js' on the registered outlines), the piers, the rails and the terrace's tables, at world
+ * heights (baseY set, so liftColliders leaves them be).
  */
 export function buildWeissfluhjoch(scene) {
   const root = new THREE.Group();
   root.name = 'Weissfluhjoch';
   root.userData.terrain = 'absolute'; // its heights are surveyed (main.js placeOnTerrain leaves it be)
   const walls = QUALITY.simpleMaterials ? Object.keys(SIMPLE) : 'walls';
-  const B = new Builder({ atlas: ATLAS, atlasSize: ATLAS_SIZE, walls, name: 'Weissfluhjoch' }), M = materials();
-  const colliders = ownColliders();
+  const B = new Builder({ atlas: ATLAS, atlasSize: ATLAS_SIZE, walls, name: 'Weissfluhjoch' }), M = materials(), colliders = ownColliders();
   for (const part of W.parts) buildPart(B, part);
-  buildRailings(B);
-  for (const D of W.decks) buildDeck(B, colliders, D);
-  buildLookout(B);
-  buildFronts(B);
+  buildRailings(B); buildRestaurant(B); buildPiers(B, colliders); buildTerrace(B, colliders); buildYard(B, colliders); buildFronts(B);
   M.decal = decalMaterial(atlasTexture());
   root.add(...B.meshes(M));
   scene.add(root);

@@ -7,8 +7,7 @@
 // from above; tests/lift-rides.test.mjs checks them again. At the top the heading is the way down the piste that begins
 // there (js/ski-pistes-data.js). `r`: from how far off one gets on (else STOP_REACH), `name`: the place, where it has one.
 //
-// Not here: the Totalp, Meierhofertäli and Schiferbahn 2 lifts and the Parsennhüttenbahn, one end of which lies north of the
-// terrain one can walk on (js/terrain.js: the surroundings beyond it are only a picture); and the T-bars.
+// Not here: the T-bars.
 
 const at = (x, z, heading, name = null, r = undefined) => ({ x, z, heading, name, r });
 
@@ -22,7 +21,11 @@ export const LIFT_STOPS = {
   w30092545: { valley: at(-746.4, 839.7, -2.68, 'Carjöl'), top: at(-508.9, 1288.7, 2.14, 'Carjöler Rank', 14) },
   w30092547: { valley: at(-508.9, 1288.7, 2.14, 'Carjöler Rank'), top: at(498.4, 2238.4, -0.95, 'Fuxägufer') },
   w260996481: { valley: at(-960.1, -669.1, 2.1, 'Schatzalp'), top: at(-1367.6, -1241.2, -0.4, 'Strelaalp') }, // Schatzalp-Strelaberg
-  // The gondola and the aerial tramways
+  w20011874: { valley: at(-512.8, -5949.5, -0.66, 'Totalp'), top: at(-1891.3, -4175.8, -2.88, 'Weissfluhjoch') }, // Totalp
+  w30718127: { valley: at(-320.4, -4075.1, -1.74, 'Meierhofertäli'), top: at(-1882.1, -4374.8, 1.63) }, // Meierhofertäli
+  // The gondolas and the aerial tramways
+  w20011878: { valley: at(-1786.7, -7662.8, 1.6, 'Schifer', 14), top: at(-1958, -4124, -1.6, 'Weissfluhjoch', 12) }, // Schiferbahn
+  w29258980: { valley: at(-518.4, -6104.3, 2.5, 'Parsennhütte'), top: at(-1903, -4171, -2.5, 'Weissfluhjoch') }, // Parsennhüttenbahn
   w37088200: { valley: at(-3573, 5706, -1.31, 'Davos Glaris', 12), top: at(-1857, 5803, -1.3, 'Jatzmeder', 12) }, // Rinerhornbahn
   w29262311: { valley: at(-536, 470, -0.5, 'Davos Platz', 12), top: at(281, 978, 2.62, 'Jschalp', 12) }, // Jakobshornbahn Sektion 1
   w31064394: { valley: at(262, 1012, 1.83, 'Jschalp', 12), top: at(1559, 2562, 0.8, 'Jakobshorn', 12) }, // Jakobshornbahn Sektion 2
@@ -37,6 +40,6 @@ export const LIFT_STOPS = {
 
 /** What the lines are called where the map's name is not what is on the station */
 export const LIFT_NAMES = {
-  w29262311: 'Jakobshornbahn 1', w31064394: 'Jakobshornbahn 2', w30092545: 'Carjöl', w30092547: 'Fuxägufer', w29262641: 'Usser Isch',
+  w29262311: 'Jakobshornbahn 1', w31064394: 'Jakobshornbahn 2', w20011878: 'Schiferbahn', w30092545: 'Carjöl', w30092547: 'Fuxägufer', w29262641: 'Usser Isch',
   'Schatzalp-Bahn|750': 'Schatzalpbahn', 'Parsennbahn|2200': 'Parsennbahn', 'Parsennbahn|1160': 'Parsennbahn'
 };

@@ -34,7 +34,7 @@ import { inFlatRing as inRing } from './ring.js';
 const SAG = { cable_car: 0.035, gondola: 0.022, mixed_lift: 0.022, chair_lift: 0.02, 't-bar': 0.012, drag_lift: 0.012, platter: 0.012 };
 const GAUGE = { cable_car: 10, gondola: 5.6, mixed_lift: 5.6, chair_lift: 5, 't-bar': 2.6, drag_lift: 2.6, platter: 2.6 }; // rope spacing
 // (the Güggelbahn has a single cabin on one pair of ropes: no spacing; it stops at the landing before its station, js/gueggel.js)
-const GUEGGEL = 'w31065221', gaugeOf = (r) => (r.id === GUEGGEL ? 0 : GAUGE[r.kind] || 4);
+const GUEGGEL = 'w31065221', gaugeOf = (r) => (r.id === GUEGGEL ? 0 : r.name === 'Parsennhüttenbahn' ? 6 : r.name === 'Gipfelbahn' ? 13 : GAUGE[r.kind] || 4); // (the Parsennhütte's hall is under ten metres wide; the Gipfelbahn's two mouths stand 13 m apart)
 
 // --- Funiculars -------------------------------------------------------------------------------------------------------------
 // The passing loop: half-way up, the two cars swing apart (±1.7 m from the centre line over ~60 m)
@@ -400,6 +400,9 @@ function ropeSupports(r) {
   // (the Güggelbahn's rope ends before its valley station's north wall, its cabin at the landing's level: js/gueggel.js)
   if (r.id === GUEGGEL) return r.supports.map((s, i) => (i ? s : { ...s, x: 1595.2, z: 2826.2, ground: 911.6, y: 920.2 }));
   if (r.name === 'Jakobshornbahn Sektion 1') return r.supports.map((s, i) => (i ? s : { ...s, y: s.y + 0.8 }));
+  // (the Gipfelbahn's ends in its two towers' mouths, its cabins on their floor; the Schiferbahn's wheel under its hall's roof: js/weissfluhjoch-data.js)
+  if (r.name === 'Gipfelbahn') return r.supports.map((s, i) => (i ? s : { ...s, x: -2002.2, z: -4133.4, ground: 1103.8, y: 1112 }));
+  if (r.name === 'Schiferbahn 2') return r.supports.map((s, i, all) => (i < all.length - 1 ? s : { ...s, y: s.y - 1.3 }));
   const S = r.id === BUENDA_ID ? [{ ...r.supports[0], ...BUENDA_WHEEL, kind: 'station' }, ...r.supports.slice(1)] : r.supports;
   const list = LIFT_TOWERS[r.id], fix = TOWER_FIXES[r.id];
   if (!list && !fix) return S;
@@ -457,9 +460,8 @@ excludeBuildings([[-6, 9], [-1, 10], [4, 10]].map(([d, o]) => { const S = BERGBA
 // release or new lift data); an end missing from it keeps the footprint's exit.
 // <lift-portals> (generated)
 export const LIFT_PORTALS = {
-  'Gipfelbahn|valley': { d: 13.24, left: 14, right: 1, top: 11.5, foot0: -5, footL: -4.75, footR: -5, osm: 7.5 },
   'Gipfelbahn|top': { d: 5.5, left: 5, right: 4.75, top: 16.25, foot0: -4.5, footL: -4.5, footR: -4.5, osm: 7 },
-  'Schiferbahn 2|top': { d: 15.89, left: 5, right: 4.75, top: 12, foot0: -6.25, footL: -6.25, footR: -6.25, osm: 13.25 },
+  'Schiferbahn 2|top': { d: 15.89, left: 5, right: 4.75, top: 7.5, foot0: -6.25, footL: -6.25, footR: -6.25, osm: 13.25 },
   'Parsennhüttenbahn|top': { d: 14.71, left: 6.75, right: 3.5, top: 13, foot0: -6, footL: -6, footR: -6, osm: 12.5 },
   'Jakobshornbahn Sektion 2|top': { d: 7.09, left: 5.75, right: 6.5, top: 16.75, foot0: -3.75, footL: -3.75, footR: -3.75, osm: 5.5 },
   'Bolgen|valley': { d: 5.31, left: 3, right: 4.25, top: 8, foot0: -0.75, footL: -0.75, footR: -0.75, osm: 7.25 },
@@ -475,7 +477,7 @@ export const LIFT_PORTALS = {
   'Bünda|valley': { d: 0.2, left: 9, right: 0.5, top: 8, foot0: -0.5, footL: -0.5, footR: -0.5, osm: 2 },
   'Strelaberg-Strelapass|valley': { d: 6.37, left: 3.5, right: 2.5, top: 11.5, foot0: -0.75, footL: -0.75, footR: -0.75, osm: 6.5 },
   'Schiferbahn 2|valley': { d: 24.71, left: 2.75, right: 5.75, top: 10, foot0: -3.25, footL: -3.25, footR: -3.25, osm: 27.75 },
-  'Parsennhüttenbahn|valley': { d: 1.05, left: 4.5, right: 4, top: 11.5, foot0: -6.25, footL: -6.25, footR: -6.25, osm: 9.5 },
+  'Parsennhüttenbahn|valley': { d: 3.2, left: 5.5, right: 5.5, top: 15.5, foot0: -6.25, footL: -6.25, footR: -6.25, osm: 9.5 },
   'Seetäli|top': { d: 2.4, left: 4.75, right: 1, top: 5.25, foot0: -4.5, footL: -4.5, footR: -4.5, osm: 3.25 },
   'Kreuzweg|top': { d: 2.96, left: 1.5, right: 5.5, top: 7.25, foot0: -4, footL: -4, footR: -4, osm: 3.5 }
 };
@@ -505,6 +507,8 @@ export const LIFT_TERMINALS = (() => {
       if (valley && (r.id === GUEGGEL || /^Jakobshornbahn Sektion 1/.test(r.name))) { t.mode = 'custom'; continue; }
       // (Jschalp's two halls are js/jschalp.js's: the red portal of Sektion 1's top, Sektion 2's valley station)
       if ((!valley && /^Jakobshornbahn Sektion 1/.test(r.name)) || (valley && /^Jakobshornbahn Sektion 2/.test(r.name))) { t.mode = 'custom'; continue; }
+      // (the Gipfelbahn's two mouths on the Weissfluhjoch are js/weissfluhjoch.js')
+      if (valley && r.name === 'Gipfelbahn') { t.mode = 'custom'; continue; }
       const home = buildings.find((b) => inRing(b.ring, node.x, node.z));
       t.exit = home ? exitDistance(home.ring, node, next) : null;
       t.mode = t.exit != null ? 'housed' : type === 'aerial' ? 'station' : 'frame';

@@ -14,7 +14,8 @@ import { QUALITY } from './quality.js';
 // tiles drew as blocks of flats): the Rinerhornbahn's valley station (a broad timber house over a concrete foot, its orange
 // name and the mountain's line on the gable, green machinery in the mouth) and top station on Jatzmeder (the low timber
 // restaurant with the gondolas' shed), the Pischabahn's raked concrete hall by the Flüela road and its brown one at the
-// top (with the Bergrestaurant Pischa and its terrace), the Parsennhüttenbahn's top on the Weissfluhjoch, the Gipfelbahn's on the Weissfluhgipfel; and the drive hall of the
+// top (with the Bergrestaurant Pischa and its terrace), the Parsennhüttenbahn's valley hall behind the Parsennhütte and its top on the Weissfluhjoch, the Schiferbahn's
+// white gabled valley station, the Gipfelbahn's on the Weissfluhgipfel; and the drive hall of the
 // T-bar to the Strelapass below the Strelaberg with its ticket house.
 // Each on its mapped footprint, in the terminal's frame (js/lift-terminals.js): the origin on the ground under the rope's
 // end, z along the rope outwards, x across; `H` the rope.
@@ -33,6 +34,8 @@ const SITES = {
   'Pischabahn|valley': { osm: 'w255807595', build: pischaValley },
   'Pischabahn|top': { osm: 'w255808856', build: pischaTop },
   'Strelaberg-Strelapass|valley': { osm: 'w1528449963', build: strelabergValley },
+  'Parsennhüttenbahn|valley': { osm: 'w1528379290', build: huetteValley },
+  'Schiferbahn 2|valley': { osm: 'w25708829', build: schiferValley },
   'Parsennhüttenbahn|top': { osm: 'w107675930', build: huetteTop },
   'Gipfelbahn|top': { osm: 'w326999829', build: gipfelTop }
 };
@@ -92,14 +95,14 @@ function saddle(k, x0, x1, z0, z1, eave, ridge, o, roof, gable, { cross = false,
   if (gable) for (const [b, e] of [[b1, 1], [b0, -1]]) { const l = a1 - a0, P = [at(a0, eave, b), at(a1, eave, b), at(mid, ridge - 0.05, b)]; k.face(order(P, e < 0), gable, e < 0 !== cross ? [[l / 2, 1], [l, 0], [0, 0]] : [[0, 0], [l, 0], [l / 2, 1]]); }
 }
 /** The gondolas' machinery in a mouth: rails, tyres, the wheel, on posts */
-function machinery(k, R, H, z0, z1, m, zw) {
+function machinery(k, R, H, z0, z1, m, zw, beam = 2 * R + 1.6) {
   bullwheel(k, R, H + 0.02, m, zw);
   for (const e of [-1, 1]) {
     k.box(0.3, 0.34, z1 - z0, e * (R - 0.45), H + 0.55, (z0 + z1) / 2, m);
     const n = Math.floor((z1 - z0) / (FINE ? 0.75 : 1.5));
     for (let i = 0; i < n; i++) k.wheel([e * R, H + 0.42, z0 + 0.4 + ((i + 0.5) * (z1 - z0 - 0.8)) / n], 0.09, 0.27, STEEL.rubber, { seg: FINE ? 9 : 6, side: STEEL.rim });
   }
-  for (let z = z0 + 0.6; z < z1; z += 3.2) { k.box(2 * R + 1.6, 0.32, 0.26, 0, H + 0.95, z, m); }
+  for (let z = z0 + 0.6; z < z1; z += 3.2) k.box(beam, 0.32, 0.26, 0, H + 0.95, z, m);
 }
 function rail(k, a, b, m = STEEL.galv, bars = 2) {
   const l = Math.hypot(b[0] - a[0], b[2] - a[2]), n = Math.max(1, Math.round(l / 1.6)), at = (t, y) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t + y, a[2] + (b[2] - a[2]) * t];
@@ -292,6 +295,54 @@ function pischaTop(t, { H, R, ground, near }) {
     }
     for (const [x, z] of [[24, -20], [9.4, -19.8]]) { k.tube([[x, 5.2, z], [x, 11.4, z]], 0.05, STEEL.galv); k.box(0.05, 3.4, 0.8, x, 9.4, z - 0.45, paint(0x1d3557, 0.8)); }
   }
+  return k;
+}
+/** The Parsennhütte's: a brown box behind the restaurant, its roof rising to the glass over the mouth (two winter pictures of it, from
+ * the slope and from the piste: remontees-mecaniques.net, Destination Davos Klosters; the sides not seen there are guessed) */
+function huetteValley(t, { H, R, ground, near }) {
+  const k = new Kit(), red = boards(0x6e3a26), x0 = -5.5, x1 = 5.75, z0 = -9.3, z1 = 3.2, f = lowest(ground, x0, x1, z0, z1) - 0.9, floor = H - 8.2;
+  tramHall(k, { rise: riseOf(t), x0, x1, z0, z1, over: 1.2, yf: 15.6, yb: 12.1, floor, f, side: red, edge: paint(0x6e3a26, 0.7), inner: paint(0x6a5a4c, 0.8), beam: STEEL.galv, roof: snowed(0x4e4a48), R, H, near });
+  if (near) {
+    windows(k, [x1 + 0.05, z1], [x1 + 0.05, z0], 0.08, 0.5, 3, 1.5, 2.2, 8.4); windows(k, [x0 - 0.05, z0], [x0 - 0.05, z1], 0.5, 0.92, 3, 1.5, 2.2, 8.4); windows(k, [x1, z0 - 0.05], [x0, z0 - 0.05], 0.1, 0.9, 4, 1.4, 1.2, 6.2);
+    k.box(1.3, 2.2, 0.08, x0 - 0.02, floor - 0.2, -6, paint(0x3a2618, 0.8), { ry: Math.PI / 2 });
+  }
+  return k;
+}
+/** The Schifer's: a low white gabled house with the gondolas' dark mouth and its name on the gable, a pale edge along its
+ * roof; the broad house behind it, white with boards in its gables, a third one across its back (two pictures, 2019 and after) */
+function schiferValley(t, { H, R, ground, near }) {
+  const k = new Kit(), c = near ? 0 : 0.12, white = paint(0xe6e3da, 0.92), roof = near ? snowed(0x6a5a4c) : paint(0x96928d, 0.8), wood = near ? umber : paint(0x5a3626, 0.85), pale = paint(0xb9cdd6, 0.7);
+  const f = lowest(ground, -14.3, 9, -26, 25) - 0.8, x0 = -6.1 + c, x1 = 3.2 - c, z1 = 25 - c, zb = 8.6, eave = 8, ridge = 11.1, a = -R - 1.5, b = Math.min(x1 - 0.3, R + 1.4), floor = H - 4.6, head = H + 1.15;
+  // the broad house and the one behind it
+  for (const [p0, p1, q0, q1, e, r] of [[-14.3, 9.1, -8.6, 8.9, 7.1, 11.7], [-8.9, 5.9, -25.8, -8.6, 7.5, 10.7]]) {
+    const X0 = p0 + c, X1 = p1 - c, Z0 = q0 + c, Z1 = q1 - c;
+    for (const [p, q] of [[[X0, Z0], [X0, Z1]], [[X1, Z1], [X1, Z0]], [[X1, Z0], [X0, Z0]], [[X0, Z1], [X1, Z1]]]) wall(k, p, q, f, e, white);
+    saddle(k, X0, X1, Z0, Z1, e, r, 1.1 - c, roof, wood, { near });
+    if (near) {
+      windows(k, [X0, Z0], [X0, Z1], 0.06, 0.94, Math.round((Z1 - Z0) / 3.1), 1.15, 1.3, 1.1); windows(k, [X1, Z1], [X1, Z0], 0.06, 0.94, Math.round((Z1 - Z0) / 3.1), 1.15, 1.3, 1.1);
+      windows(k, [X0, Z0], [X0, Z1], 0.06, 0.94, Math.round((Z1 - Z0) / 3.1), 1.15, 1.3, 4.1); windows(k, [X1, Z1], [X1, Z0], 0.06, 0.94, Math.round((Z1 - Z0) / 3.1), 1.15, 1.3, 4.1);
+      windows(k, [X0, Z1], [X1, Z1], 0.05, 0.32, 2, 1.15, 1.3, 4.1); windows(k, [X0, Z1], [X1, Z1], 0.82, 0.97, 1, 1.15, 1.3, 4.1); windows(k, [X1, Z0], [X0, Z0], 0.08, 0.92, 5, 1.15, 1.3, 4.1); windows(k, [X0, Z1], [X1, Z1], 0.3, 0.7, 3, 1.1, 1.1, e + 0.5);
+    }
+  }
+  // the gondolas' hall
+  wall(k, [x0, zb], [x0, z1], f, eave, white); wall(k, [x1, z1], [x1, zb], f, eave, white);
+  for (const [p, q, y0, y1] of [[x0, a, f, eave], [b, x1, f, eave], [a, b, f, floor], [a, b, head, eave]]) wall(k, [p, z1], [q, z1], y0, y1, white);
+  saddle(k, x0, x1, zb - 0.6, z1, eave, ridge, 1.1 - c, roof, white, { near });
+  const d = 8;
+  if (!near) { k.face([[a, floor, z1 - d], [b, floor, z1 - d], [b, head, z1 - d], [a, head, z1 - d]], black); return k; }
+  for (const e of [-1, 1]) { const m = (x0 + x1) / 2, w = (x1 - x0) / 2 + 1.1, y = eave - ((ridge - eave) * 1.1) / ((x1 - x0) / 2); k.bar([m + e * w, y + 0.06, z1 + 1.16], [m, ridge + 0.06, z1 + 1.16], 0.1, 0.42, pale); }
+  k.sign([[-4.2, eave + 0.25, z1 + 0.02], [1.3, eave + 0.25, z1 + 0.02], [1.3, eave + 1.1, z1 + 0.02], [-4.2, eave + 1.1, z1 + 0.02]], 'schifer', white);
+  k.face([[a, floor, z1], [b, floor, z1], [b, floor, z1 - d], [a, floor, z1 - d]], STEEL.grate);
+  k.face([[a, floor, z1 - d], [b, floor, z1 - d], [b, head + 0.5, z1 - d], [a, head + 0.5, z1 - d]], black);
+  const dim = paint(0x8d8a82, 0.9, 0, KIND.LIT), blue = paint(0x2c5c9c, 0.5, 0.2);
+  wall(k, [a, z1], [a, z1 - d], floor, head, dim); wall(k, [b, z1 - d], [b, z1], floor, head, dim);
+  k.face([[a, head, z1 - d], [b, head, z1 - d], [b, head, z1], [a, head, z1]], paint(0x55524c, 0.9));
+  machinery(k, R, H, z1 - d + 0.4, z1 + 0.6, blue, z1 - d + 2.6, 2 * R - 0.3);
+  for (const x of [-R, 0, R]) k.box(0.22, 0.07, 1.6, x, head - 0.08, z1 - 3, lamp);
+  rail(k, [-R + 1.2, floor, z1 - 0.1], [R - 1.2, floor, z1 - 0.1]);
+  // the lit window beside the mouth, a flight of steps down from the platform
+  for (let i = 0; i < 6; i++) k.box(1.6, 0.1, 0.34, a + 0.9, floor - 0.05 - i * 0.36, z1 + 0.25 + i * 0.34, STEEL.grate);
+  windows(k, [x0, zb], [x0, z1], 0.1, 0.9, 4, 1.2, 1.3, 4.1); windows(k, [x1, z1], [x1, zb], 0.1, 0.9, 4, 1.2, 1.3, 4.1);
   return k;
 }
 function huetteTop(t, { H, R, ground, near }) {

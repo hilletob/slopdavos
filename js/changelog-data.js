@@ -8,6 +8,22 @@ export const CHANGELOG = [
     date: '2027-01-01',
     models: [
       {
+        id: 'weissfluhjoch-neu', shots: ['weissfluhjoch-gipfelbahn'],
+        title: { de: 'Weissfluhjoch', en: 'Weissfluhjoch' },
+        text: {
+          de: 'Die Häuser auf dem Weissfluhjoch standen bis zu 25 Meter zu hoch da, und das Restaurant steckte in einem weissen Block. Jetzt haben alle Dächer die Höhe aus der Laservermessung von swisstopo, und die Fassaden folgen Fotos: das Bergrestaurant mit Terrasse, Steinpfeilern und roten Fenstern, das Institut für Schnee- und Lawinenforschung mit seinen Solarbändern und dem grauen Turm, das gelbe Haus und die Gipfelbahn, deren Kabinen in zwei rote Türme einfahren.',
+          en: 'The houses on the Weissfluhjoch stood up to 25 metres too high, and the restaurant was stuck in a white block. Now every roof has its height from the laser survey by swisstopo, and the fronts follow photographs: the restaurant with its terrace, stone piers and red windows, the institute for snow and avalanche research with its bands of solar panels and the grey tower, the yellow house, and the Gipfelbahn, whose cabins enter two red towers.'
+        }
+      },
+      {
+        id: 'parsennhuette', fresh: 'news', shots: ['mungga-huette', 'schifer'],
+        title: { de: 'Parsennhütte, Totalp und Schifer', en: 'Parsennhütte, Totalp and Schifer' },
+        text: {
+          de: 'Die Nordseite der Parsenn gehört jetzt zur Karte. Die Parsennhütte, die Mungga Hütta und die Talstation Schifer sind nach Fotos und Vermessung gebaut. Die Parsennhüttenbahn, der Sessellift Totalp, die Schiferbahn und der Lift im Meierhofertäli nehmen Gäste mit.',
+          en: 'The north side of the Parsenn is now part of the map. The Parsennhütte, the Mungga Hütta and the valley station at Schifer are built after photographs and the survey. The Parsennhüttenbahn, the Totalp chair lift, the Schiferbahn and the lift in the Meierhofertäli take guests along.'
+        }
+      },
+      {
         id: 'lampen-masten', shots: ['lampen-masten-quartier'],
         title: { de: 'Strassenlampen', en: 'Street lamps' },
         text: {
