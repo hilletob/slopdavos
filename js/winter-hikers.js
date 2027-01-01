@@ -543,10 +543,11 @@ export function buildWinterHikers(scene) {
         active++;
         if (!inView) continue;
         // Trekking poles, set down with the steps (js/character/hike.js)
-        if (w.poles && distance < POLE_DRAW) {
+        // (the arms hold them from afar already: begun where the poles are drawn, the hands jumped up there)
+        if (w.poles) {
           w.walk ??= { rig, reach: (i, target, pole) => rig.reachArm(i, target, pole) };
           (w.hike ??= new Hike()).step(w.walk, (x, z) => groundAt(x, z, g.onRoad) - 0.03, dt);
-          for (const { hand, dir, long } of w.hike.poles) if (placeStick(poleMesh, poles, grip.copy(hand).addScaledVector(dir, -0.05), tip.copy(hand).addScaledVector(dir, long), w.poleColor, 1)) poles++;
+          if (distance < POLE_DRAW) for (const { hand, dir, long } of w.hike.poles) if (placeStick(poleMesh, poles, grip.copy(hand).addScaledVector(dir, -0.05), tip.copy(hand).addScaledVector(dir, long), w.poleColor, 1)) poles++;
         }
         people.add(rig, distance);
       }

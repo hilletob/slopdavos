@@ -7,7 +7,11 @@
 // every corner of every triangle under the carriageway is laid onto it, level across but for the evened crossfall. What
 // belongs to another street, the track's own bed and the heads of bridges and tunnels stay; towards them the change fades.
 // At a retaining wall only the road's side moves. Running it twice changes next to nothing.
-// usage: node tools/smooth-carriageway.mjs [in.bin] [out.bin]
+//
+// `tracks`: the same for the railway's bed (js/trams.js lays ballast and rails on the ground): level across for the ballast's
+// whole width and without humps, where the 8 m grid drew the bank beside it up over the sleepers. Only round the places that
+// lie more than OFF_BY m off; streets, other than the track's own, and bridges stay as they are.
+// usage: node tools/smooth-carriageway.mjs [in.bin] [out.bin] [tracks]
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,8 +22,9 @@ import { readTerrain, terrainBytes } from './terrain-file.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const IN = process.argv[2] || path.join(DIR, '..', 'data', 'davos-terrain.bin'), OUT = process.argv[3] || IN;
+const TRACKS = process.argv[4] === 'tracks', BALLAST = 2.8, OFF_BY = 0.07, ROUND = 8;
 const ROADS = (r) => r.name === 'Landwasserstrasse' && /^(primary|secondary)$/.test(r.kind) && !r.bridge && !r.tunnel;
-const SIGMA = 9, STEP = 2, OVER = 0.6, HEAD = 14, FADE = 16, TRACK = 2.2, MOST = 1.6; // m
+const SIGMA = 9, STEP = TRACKS ? 1 : 2, SPAN = 28 / STEP, OVER = TRACKS ? 0.3 : 0.6, HEAD = TRACKS ? 3 : 14, FADE = TRACKS ? 8 : 16, TRACK = 2.2, MOST = TRACKS ? 2.6 : 1.6; // m
 const DRIVE = /^(motorway|trunk|primary|secondary|tertiary)(_link)?$|^(residential|unclassified|living_street|service)$/;
 
 const { raw, grid } = readTerrain(IN), { cols, cell, minX, minZ, heights, fine, channels } = grid, R = fine.R, V = R + 1, step = cell / R, CHUNK_LINE = 64;
@@ -32,23 +37,76 @@ const px = (q) => minX + (q % FW) * step, pz = (q) => minZ + Math.floor(q / FW) 
 // The other things near a road, by cells of 32 m: { pts, r }: a point within r of the line is theirs
 const near = new Map(), put = (pts, r, id) => { for (let i = 0; i + 3 < pts.length; i += 2) { const [ax, az, bx, bz] = pts.slice(i, i + 4); for (let c = Math.floor((Math.min(ax, bx) - r) / 32); c <= Math.floor((Math.max(ax, bx) + r) / 32); c++) for (let d = Math.floor((Math.min(az, bz) - r) / 32); d <= Math.floor((Math.max(az, bz) + r) / 32); d++) { const k = `${c},${d}`; if (!near.has(k)) near.set(k, []); near.get(k).push({ ax, az, bx, bz, r, id }); } } };
 const toSeg = (s, x, z) => { const dx = s.bx - s.ax, dz = s.bz - s.az, t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz || 1e-9))); return Math.hypot(s.ax + dx * t - x, s.az + dz * t - z); };
-const roads = DAVOS_DATA.roads.filter(ROADS), own = new Set(roads.map((r) => r.id));
+/** The tracks on the ground, the pieces that follow one another put together */
+function trackLines() {
+  const lines = DAVOS_DATA.railways.filter((r) => r.kind === 'narrow_gauge' && !r.bridge && !r.tunnel).map((r) => ({ id: r.id, width: BALLAST, pts: [...r.pts] }));
+  const head = (l, end) => (end ? l.pts.slice(-2) : l.pts.slice(0, 2)).map((v) => v.toFixed(2)).join(), turned = (l) => { const o = []; for (let i = l.pts.length - 2; i >= 0; i -= 2) o.push(l.pts[i], l.pts[i + 1]); l.pts = o; };
+  for (let again = true; again;) {
+    again = false;
+    const at = new Map();
+    for (const l of lines) for (const e of [0, 1]) { const k = head(l, e); at.set(k, [...(at.get(k) || []), [l, e]]); }
+    for (const two of at.values()) {
+      if (two.length !== 2 || two[0][0] === two[1][0]) continue; // (at a switch three meet: each ends there)
+      const [[a, ea], [b, eb]] = two;
+      if (!ea) turned(a);
+      if (eb) turned(b);
+      a.pts.push(...b.pts.slice(2)); lines.splice(lines.indexOf(b), 1); again = true;
+      break;
+    }
+  }
+  return lines;
+}
+const roads = TRACKS ? trackLines() : DAVOS_DATA.roads.filter(ROADS), own = new Set(roads.map((r) => r.id));
 for (const r of DAVOS_DATA.roads) if (r.bridge || r.tunnel) put(r.pts, HEAD, r.id); else if (DRIVE.test(r.kind) && !own.has(r.id)) put(r.pts, r.width / 2 + 1, r.id);
-for (const r of DAVOS_DATA.railways) put(r.pts, r.bridge || r.tunnel ? HEAD : TRACK, r.id);
+for (const r of DAVOS_DATA.railways) if (!TRACKS || r.bridge || r.tunnel) put(r.pts, r.bridge || r.tunnel ? HEAD : TRACK, r.id);
+// (a path up in the bank by the track keeps its bed, but for the corners right beside the ballast)
+if (TRACKS) for (const r of DAVOS_DATA.roads) if (!r.bridge && !r.tunnel && !DRIVE.test(r.kind)) put(r.pts, (r.width || 1.5) / 2 + 1, 'path');
 /** How far (x, z) is from the nearest place that is not the road's own (0: on it) */
-const clear = (x, z, reach) => { let d = reach; for (const s of near.get(`${Math.floor(x / 32)},${Math.floor(z / 32)}`) || []) d = Math.min(d, Math.max(0, toSeg(s, x, z) - s.r)); return d; };
+const clear = (x, z, reach, paths = true) => { let d = reach; for (const s of near.get(`${Math.floor(x / 32)},${Math.floor(z / 32)}`) || []) if (paths || s.id !== 'path') d = Math.min(d, Math.max(0, toSeg(s, x, z) - s.r)); return d; };
+
+// The height of each road's middle line, smoothed
+for (const r of roads) {
+  const P = [], half = r.width / 2;
+  let s0 = 0;
+  for (let i = 0; i + 3 < r.pts.length; i += 2) {
+    const [ax, az, bx, bz] = r.pts.slice(i, i + 4), L = Math.hypot(bx - ax, bz - az);
+    for (let s = Math.ceil(s0 / STEP) * STEP - s0; s < L; s += STEP) P.push({ x: ax + ((bx - ax) * s) / L, z: az + ((bz - az) * s) / L, ux: (bx - ax) / L, uz: (bz - az) / L });
+    s0 += L;
+  }
+  // (the Arosa line leaves the grid: not out there)
+  if (TRACKS) { const on = P.filter((p) => p.x > minX + 2 * cell && p.z > minZ + 2 * cell && p.x < minX + (cols - 3) * cell && p.z < minZ + (grid.rows - 3) * cell); P.length = 0; P.push(...on); }
+  if (P.length < 8) continue;
+  const at = (p, o) => surf(p.x - p.uz * o, p.z + p.ux * o);
+  for (const p of P) { const h = [-0.7, -0.35, 0, 0.35, 0.7].map((o) => at(p, o * half)).sort((a, b) => a - b); p.y = (h[1] + h[2] + h[3]) / 3; p.fall = Math.max(-0.05, Math.min(0.05, (at(p, 0.7 * half) - at(p, -0.7 * half)) / (1.4 * half))); }
+  // (twice, the tracks' oftener: the pits and lumps left out of the mean the second time)
+  const smooth = (key, val, near = 0.12) => P.map((_, i) => { let n = 0, sum = 0, slope = 0, nn = 0; for (let j = Math.max(0, i - SPAN); j <= Math.min(P.length - 1, i + SPAN); j++) { const t = (j - i) * STEP, w = Math.exp((-t * t) / (2 * SIGMA * SIGMA)) * (val ? 1 / (1 + ((P[j][key] - val[j]) / near) ** 2) : 1); n += w; sum += w * P[j][key]; slope += w * t; nn += w * t * t; } const mean = sum / n, tm = slope / n; let c = 0; for (let j = Math.max(0, i - SPAN); j <= Math.min(P.length - 1, i + SPAN); j++) { const t = (j - i) * STEP, w = Math.exp((-t * t) / (2 * SIGMA * SIGMA)) * (val ? 1 / (1 + ((P[j][key] - val[j]) / near) ** 2) : 1); c += w * (t - tm) * (P[j][key] - mean); } const v = nn - n * tm * tm; return mean - tm * (v > 1e-6 ? c / v : 0); });
+  let y = smooth('y');
+  for (const near of TRACKS ? [0.5, 0.35, 0.25, 0.17, 0.12] : [0.12]) y = smooth('y', y, near);
+  const fall = TRACKS ? P.map(() => 0) : smooth('fall');
+  // (the tracks only where they lie off it, and ROUND m before and after)
+  if (TRACKS) {
+    const off = P.map((p, i) => [-1, -0.5, 0, 0.5, 1].some((o) => Math.abs(at(p, o * half) - y[i]) > OFF_BY));
+    P.forEach((p, i) => { let d = Infinity; for (let j = Math.max(0, i - 2 * ROUND); j <= Math.min(P.length - 1, i + 2 * ROUND); j++) if (off[j]) d = Math.min(d, Math.abs(i - j) * STEP); p.part = Math.max(0, Math.min(1, 2 - d / ROUND)); });
+  }
+  r.profile = { P, y, fall, half };
+}
 
 // The fine level reaches a cell beyond the carriageway's edges: where it ended there, the edge hung on the line between two
 // nodes of the 8 m grid, one on the road and one up the bank, and came out in teeth.
 let added = 0;
 {
   const add = new Set();
-  for (const r of roads) for (let i = 0; i + 3 < r.pts.length; i += 2) {
-    const [ax, az, bx, bz] = r.pts.slice(i, i + 4), L = Math.hypot(bx - ax, bz - az) || 1, n = Math.ceil(L / 2), w = r.width / 2 + OVER + step;
-    for (let m = 0; m <= n; m++) for (let o = -1; o <= 1; o += 0.25) {
-      const k = Math.floor((az + ((bz - az) * m) / n + ((bx - ax) / L) * o * w - minZ) / cell) * cols + Math.floor((ax + ((bx - ax) * m) / n - ((bz - az) / L) * o * w - minX) / cell);
-      if (!isFine(k)) add.add(k);
+  const reach = (r, x, z, ux, uz) => {
+    const w = r.width / 2 + OVER + step;
+    for (let o = -1; o <= 1; o += 0.25) {
+      const k = Math.floor((z + ux * o * w - minZ) / cell) * cols + Math.floor((x - uz * o * w - minX) / cell);
+      if (k >= 0 && k < cols * grid.rows && !isFine(k)) add.add(k);
     }
+  };
+  if (TRACKS) { for (const r of roads) for (const p of r.profile?.P || []) if (p.part > 0) reach(r, p.x, p.z, p.ux, p.uz); }
+  else for (const r of roads) for (let i = 0; i + 3 < r.pts.length; i += 2) {
+    const [ax, az, bx, bz] = r.pts.slice(i, i + 4), L = Math.hypot(bx - ax, bz - az) || 1, n = Math.ceil(L / 2);
+    for (let m = 0; m <= n; m++) reach(r, ax + ((bx - ax) * m) / n, az + ((bz - az) * m) / n, (bx - ax) / L, (bz - az) / L);
   }
   if (add.size) {
     const cells = [...fine.slot.keys(), ...add].sort((p, q) => p - q), res = new Float32Array(cells.length * V * V), slot = new Map();
@@ -58,22 +116,12 @@ let added = 0;
   }
 }
 const want = new Map(), region = new Map(); // vertex -> { d, y } (from the nearest place of a road); `cell/region/vertex of the cell` -> the same, in a retaining wall's cell
-const take = (map, key, d, y) => { const o = map.get(key); if (!o || d < o.d) map.set(key, { d, y }); };
+const take = (map, key, d, y, part, off) => { const o = map.get(key); if (!o || d < o.d) map.set(key, { d, y, part, off }); };
 for (const r of roads) {
-  const P = [], half = r.width / 2;
-  let s0 = 0;
-  for (let i = 0; i + 3 < r.pts.length; i += 2) {
-    const [ax, az, bx, bz] = r.pts.slice(i, i + 4), L = Math.hypot(bx - ax, bz - az);
-    for (let s = Math.ceil(s0 / STEP) * STEP - s0; s < L; s += STEP) P.push({ x: ax + ((bx - ax) * s) / L, z: az + ((bz - az) * s) / L, ux: (bx - ax) / L, uz: (bz - az) / L });
-    s0 += L;
-  }
-  if (P.length < 8) continue;
-  const at = (p, o) => surf(p.x - p.uz * o, p.z + p.ux * o);
-  for (const p of P) { const h = [-0.7, -0.35, 0, 0.35, 0.7].map((o) => at(p, o * half)).sort((a, b) => a - b); p.y = (h[1] + h[2] + h[3]) / 3; p.fall = Math.max(-0.05, Math.min(0.05, (at(p, 0.7 * half) - at(p, -0.7 * half)) / (1.4 * half))); }
-  // (twice: the pits and lumps left out of the mean the second time)
-  const smooth = (key, val) => P.map((_, i) => { let n = 0, sum = 0, slope = 0, nn = 0; for (let j = Math.max(0, i - 14); j <= Math.min(P.length - 1, i + 14); j++) { const t = (j - i) * STEP, w = Math.exp((-t * t) / (2 * SIGMA * SIGMA)) * (val ? 1 / (1 + ((P[j][key] - val[j]) / 0.12) ** 2) : 1); n += w; sum += w * P[j][key]; slope += w * t; nn += w * t * t; } const mean = sum / n, tm = slope / n; let c = 0; for (let j = Math.max(0, i - 14); j <= Math.min(P.length - 1, i + 14); j++) { const t = (j - i) * STEP, w = Math.exp((-t * t) / (2 * SIGMA * SIGMA)) * (val ? 1 / (1 + ((P[j][key] - val[j]) / 0.12) ** 2) : 1); c += w * (t - tm) * (P[j][key] - mean); } const v = nn - n * tm * tm; return mean - tm * (v > 1e-6 ? c / v : 0); });
-  const y = smooth('y', smooth('y')), fall = smooth('fall');
+  const { P, y, fall, half } = r.profile || {};
+  if (!P) continue;
   P.forEach((p, i) => {
+    if (TRACKS && !(p.part > 0)) return;
     // (towards the ends the road goes over into the next piece, one of ROADS too, or into a bridge)
     const n = Math.max(2, Math.ceil(half));
     for (let o = -n; o <= n; o++) for (const along of [0, 1]) {
@@ -84,8 +132,8 @@ for (const r of roads) {
       for (const [da, db] of [[0, 0], [1, 1], u >= v ? [1, 0] : [0, 1]]) {
         const q = vert(k, a + da, b + db), vx = px(q), vz = pz(q), t = (vx - p.x) * p.ux + (vz - p.z) * p.uz, side = (vx - p.x) * -p.uz + (vz - p.z) * p.ux;
         const d = Math.hypot(vx - p.x, vz - p.z), j = Math.max(0, Math.min(P.length - 1, i + Math.round(t / STEP))), h = y[j] + fall[j] * Math.max(-half, Math.min(half, side));
-        if (!c || cutRegion(c, vx, vz) === g) take(want, q, d, h);
-        if (c) take(region, `${k}/${g}/${(b + db) * V + a + da}`, d, h);
+        if (!c || cutRegion(c, vx, vz) === g) take(want, q, d, h, p.part ?? 1, Math.abs(side));
+        if (c) take(region, `${k}/${g}/${(b + db) * V + a + da}`, d, h, p.part ?? 1);
       }
     }
   });
@@ -95,7 +143,7 @@ const ends = DAVOS_DATA.roads.concat(DAVOS_DATA.railways).filter((r) => r.bridge
 const toEnd = (x, z) => { let d = Infinity; for (const r of ends) for (let i = 0; i + 3 < r.pts.length; i += 2) { const [ax, az, bx, bz] = r.pts.slice(i, i + 4); if (Math.min(ax, bx) - x > 40 || x - Math.max(ax, bx) > 40 || Math.min(az, bz) - z > 40 || z - Math.max(az, bz) > 40) continue; d = Math.min(d, toSeg({ ax, az, bx, bz }, x, z)); } return d; };
 // (under the tracks: every corner of a triangle their rails lie on)
 const share = new Map();
-for (const r of DAVOS_DATA.railways) for (let i = 0; i + 3 < r.pts.length; i += 2) {
+if (!TRACKS) for (const r of DAVOS_DATA.railways) for (let i = 0; i + 3 < r.pts.length; i += 2) {
   const [ax, az, bx, bz] = r.pts.slice(i, i + 4), L = Math.hypot(bx - ax, bz - az) || 1, n = Math.ceil(L / 0.8);
   for (let m = 0; m <= n; m++) for (const o of [-1.1, 0, 1.1]) {
     const x = ax + ((bx - ax) * m) / n - ((bz - az) / L) * o, z = az + ((bz - az) * m) / n + ((bx - ax) / L) * o, k = Math.floor((z - minZ) / cell) * cols + Math.floor((x - minX) / cell), w = isFine(k) ? step : cell;
@@ -103,8 +151,9 @@ for (const r of DAVOS_DATA.railways) for (let i = 0; i + 3 < r.pts.length; i += 
     for (const p of [q, q + f * (FW + 1), u - I >= v - J ? q + f : q + f * FW]) share.set(p, 0);
   }
 }
-const shareAt = (q) => { let w = share.get(q); if (w === undefined) { const x = px(q), z = pz(q); share.set(q, (w = Math.min(1, clear(x, z, 3) / 1.5) * Math.max(0, Math.min(1, (toEnd(x, z) - HEAD) / FADE)))); } return w; };
-const moved = (was, o, q) => was + Math.max(-MOST, Math.min(MOST, o.y - was)) * shareAt(q);
+const BESIDE = 3; // m from the track's middle: its own, whatever path runs by
+const shareAt = (q) => { let w = share.get(q); if (w === undefined) { const x = px(q), z = pz(q); share.set(q, (w = Math.min(1, clear(x, z, 3, !(want.get(q)?.off < BESIDE)) / 1.5) * Math.max(0, Math.min(1, (toEnd(x, z) - HEAD) / FADE)))); } return w; };
+const moved = (was, o, q) => was + Math.max(-MOST, Math.min(MOST, o.y - was)) * shareAt(q) * o.part;
 
 // Into the grid: the absolute heights of every cell touched, the nodes that cannot carry a residual moved themselves
 const dirty = new Set();
@@ -143,4 +192,4 @@ for (const [k, { W, C, o, c }] of abs) {
 // (the crossfall is evened out: where a bank reached into the carriageway a pit may be left, filled as in the build before)
 const bytes = terrainBytes(raw, grid, channels?.list), filled = fillStreetHoles(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
 fs.writeFileSync(OUT, filled.moved ? Buffer.from(filled.buffer) : bytes);
-console.log(`[carriageway] ${roads.length} pieces of road, ${added} cells made fine, ${want.size} vertices under them, ${count} moved (mean ${(sum / Math.max(1, count)).toFixed(2)} m, the most ${most.toFixed(2)} m); wrote ${OUT}`);
+console.log(`[${TRACKS ? 'tracks' : 'carriageway'}] ${roads.length} pieces, ${added} cells made fine, ${want.size} vertices under them, ${count} moved (mean ${(sum / Math.max(1, count)).toFixed(2)} m, the most ${most.toFixed(2)} m); wrote ${OUT}`);

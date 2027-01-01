@@ -895,6 +895,8 @@ if (process.env.TERRAIN_CHANNELS !== '0') execFileSync(process.execPath, [path.j
 if (process.env.TERRAIN_TEETH !== '0') execFileSync(process.execPath, [path.join(DIR, 'smooth-teeth.mjs'), OUT, OUT], { stdio: 'inherit' });
 // (and the main road beside the RhB's track without waves, tools/smooth-carriageway.mjs)
 if (process.env.TERRAIN_CARRIAGEWAY !== '0') execFileSync(process.execPath, [path.join(DIR, 'smooth-carriageway.mjs'), OUT, OUT], { stdio: 'inherit' });
+// (and the railway's own bed level across, the same tool)
+if (process.env.TERRAIN_TRACKS !== '0') execFileSync(process.execPath, [path.join(DIR, 'smooth-carriageway.mjs'), OUT, OUT, 'tracks'], { stdio: 'inherit' });
 // (and the ways under the bridges at Islen clear of the railway's bank, tools/ways-under-bridges.mjs)
 if (process.env.TERRAIN_PASSAGES !== '0') execFileSync(process.execPath, [path.join(DIR, 'ways-under-bridges.mjs'), OUT, OUT], { stdio: 'inherit' });
 log(`wrote ${OUT}: ${cols}x${rows} @ ${cell} m, ${(fs.statSync(OUT).size / 1048576).toFixed(2)} MB, ` +

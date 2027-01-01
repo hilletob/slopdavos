@@ -8,6 +8,14 @@ export const CHANGELOG = [
     date: '2027-01-01',
     models: [
       {
+        id: 'gleisbett', shots: ['gleisbett-portal'],
+        title: { de: 'Gleisbett der Rhätischen Bahn', en: 'Track bed of the Rhaetian Railway' },
+        text: {
+          de: 'An vielen Stellen ragte der Boden durch den Schotter und deckte Schwellen und Schienen zu, am stärksten beim Bahnhof Wiesen und vor dem Tunnel daneben. Jetzt liegt das Gleis fast überall quer eben, und die Buckel auf der Strecke sind weg.',
+          en: 'In many places the ground stuck out through the ballast and covered sleepers and rails, most of all by Wiesen station and before the tunnel next to it. Now the track lies level across nearly everywhere, and the humps along the line are gone.'
+        }
+      },
+      {
         id: 'loipe-clavadel',
         title: { de: 'Loipe durch die Unterführung Clavadel', en: 'Cross-country trail through the Clavadel underpass' },
         text: {
