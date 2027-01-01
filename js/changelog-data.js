@@ -19,9 +19,14 @@ export const CHANGELOG = [
         id: 'postauto', fresh: 'news', shots: ['postauto-crossway'],
         title: { de: 'PostAuto und Busse nach Fahrplan', en: 'PostAuto and buses by the timetable' },
         text: {
-          de: 'PostAuto fährt jetzt durch die Landschaft Davos: mit dem Setra ins Sertig und im Sommer über den Flüelapass, mit dem Iveco Crossway nach Wiesen und Lenzerheide, nach Monstein und von Filisur nach Tiefencastel. Beide Busse sind nach Fotos gebaut. Auch die Linien der VBD sind vollständig, mit Bussen ins Dischma, zur Pischabahn und in der Nacht. Alle fahren an den Endstationen zu den Zeiten des Fahrplans ab. Für die Sommerlinien über den Flüela und zum Dürrboden sind die Zeiten geschätzt.',
-          en: 'PostAuto now runs through the Davos valley: the Setra to the Sertig and, in summer, over the Flüela pass, the Iveco Crossway to Wiesen and Lenzerheide, to Monstein, and from Filisur to Tiefencastel. Both buses are built after photographs. The VBD lines are complete as well, with buses to the Dischma, to the Pischabahn and at night. All of them leave their termini at the times of the timetable. For the summer lines over the Flüela and to the Dürrboden the times are estimated.'
-        }
+          de: 'PostAuto fährt jetzt durch die Landschaft Davos: mit dem Setra ins Sertig und im Sommer über den Flüelapass, mit dem Iveco Crossway nach Wiesen und Lenzerheide, nach Monstein und von Filisur nach Tiefencastel. Beide Busse sind nach Fotos gebaut. Auch die Linien der VBD sind vollständig, mit Bussen ins Dischma, zur Pischabahn und in der Nacht. Alle fahren an den Endstationen zu den Zeiten des Fahrplans ab. Für die Sommerlinien über den Flüela und zum Dürrboden sind die Zeiten geschätzt. Die neuen Haltestellen werden angesagt.',
+          en: 'PostAuto now runs through the Davos valley: the Setra to the Sertig and, in summer, over the Flüela pass, the Iveco Crossway to Wiesen and Lenzerheide, to Monstein, and from Filisur to Tiefencastel. Both buses are built after photographs. The VBD lines are complete as well, with buses to the Dischma, to the Pischabahn and at night. All of them leave their termini at the times of the timetable. For the summer lines over the Flüela and to the Dürrboden the times are estimated. The new stops are announced.'
+        },
+        sounds: [
+          { file: 'voices/de/bus-flueela-ospiz', name: { de: 'Ansage im PostAuto: Flüela, Ospiz', en: 'Announcement in the PostAuto: Flüela, Ospiz' } },
+          { file: 'voices/de/bus-chappali', name: { de: 'Ansage im PostAuto: Schmitten, Chappali', en: 'Announcement in the PostAuto: Schmitten, Chappali' } },
+          { file: 'voices/de/train-next-laret', name: { de: 'Ansage im Zug: Davos Laret', en: 'Announcement in the train: Davos Laret' } }
+        ]
       },
       {
         id: 'laret', fresh: 'news',

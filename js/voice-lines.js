@@ -22,8 +22,8 @@ export const LIFT_PLACES = {
 };
 /** The RhB's stations here -> their clips; `ask`: it stops there on demand only */
 export const TRAIN_STOPS = {
-  'Davos Wolfgang': { id: 'wolfgang', ask: true }, 'Davos Dorf': { id: 'dorf' }, 'Davos Kongress/Eisstadion': { id: 'kongress', de: 'Davos Kongress', en: 'Davos Kongress' }, 'Davos Platz': { id: 'platz' },
-  'Davos Frauenkirch': { id: 'frauenkirch', ask: true }, 'Davos Glaris': { id: 'glaris', ask: true }, 'Davos Monstein': { id: 'monstein', ask: true }, 'Davos Wiesen': { id: 'wiesen', ask: true }
+  'Davos Laret': { id: 'laret', ask: true }, 'Davos Wolfgang': { id: 'wolfgang', ask: true }, 'Davos Dorf': { id: 'dorf' }, 'Davos Kongress/Eisstadion': { id: 'kongress', de: 'Davos Kongress', en: 'Davos Kongress' }, 'Davos Platz': { id: 'platz' },
+  'Davos Frauenkirch': { id: 'frauenkirch', ask: true }, 'Davos Glaris': { id: 'glaris', ask: true }, 'Davos Monstein': { id: 'monstein', ask: true }, 'Davos Wiesen': { id: 'wiesen', ask: true }, Filisur: { id: 'filisur' }
 };
 /** A bus stop's clip: its name on the screen in the bus (js/side-income.js stopName) as an id */
 export const busClip = (name) => `bus-${stopName(name).toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
@@ -86,7 +86,7 @@ export function voiceClips() {
   for (const [name, { id, ask, de = name, en = name }] of Object.entries(TRAIN_STOPS)) {
     list.push({ id: `train-next-${id}`, cast: 'train', de: `Nächster Halt: ${de}.${ask ? ' Halt auf Verlangen.' : ''}`, en: `Next stop: ${en}.${ask ? ' This train stops on request only.' : ''}` });
   }
-  for (const name of busStops()) list.push({ id: busClip(name), cast: 'bus', de: `Nächster Halt: ${name.replace(/Abzw\./, 'Abzweigung').replace(/,(\S)/, ', $1')}.`, en: null });
+  for (const name of busStops()) list.push({ id: busClip(name), cast: 'bus', de: `Nächster Halt: ${name.replace(/Abzw\./, 'Abzweigung').replace(/,(\S)/, ', $1').replace(/ \(.*?\)/, '').replace('/', ', ')}.`, en: null });
   for (const [id, [de, en]] of Object.entries(RADIO_TEXTS)) list.push({ id, cast: CAST_OF[id.split('-')[0]], de, en });
   MARCH_SLOGANS.forEach(([call, answer], i) => {
     list.push({ id: `demo-${i}-call`, cast: 'call', de: SLOGANS_DE[call], en: call }, { id: `demo-${i}-answer`, cast: 'crowd', de: SLOGANS_DE[answer], en: answer });

@@ -116,7 +116,37 @@
   "police-again-0": "Halten Sie an! Das ist die letzte Aufforderung!",
   "police-again-1": "Das bringt doch nichts! Halten Sie an!",
   "police-foot": "Halt! Polizei! Bleiben Sie stehen!",
-  "police-held": "Motor abstellen, und aussteigen!"
+  "police-held": "Motor abstellen, und aussteigen!",
+  "train-next-filisur": "Nächster Halt: Filisur.",
+  "train-next-laret": "Nächster Halt: Davos Laret. Halt auf Verlangen.",
+  "bus-chappali": "Nächster Halt: Schmitten, Chappali.",
+  "bus-dorf": "Nächster Halt: Schmitten, Dorf.",
+  "bus-innerdorf": "Nächster Halt: Schmitten, Innerdorf.",
+  "bus-wiesen-kirche": "Nächster Halt: Davos Wiesen, Kirche.",
+  "bus-wiesen-schluocht": "Nächster Halt: Davos Wiesen, Schluocht.",
+  "bus-wiesen-valdanna": "Nächster Halt: Davos Wiesen, Valdanna.",
+  "bus-schmelzboden": "Nächster Halt: Davos Monstein, Schmelzboden.",
+  "bus-monstein-bahnhof": "Nächster Halt: Davos Monstein, Bahnhof.",
+  "bus-glaris-arduesch": "Nächster Halt: Davos Glaris, Ardüsch.",
+  "bus-glaris-ew": "Nächster Halt: Davos Glaris, EW.",
+  "bus-glaris-ortolfi": "Nächster Halt: Davos Glaris, Ortolfi.",
+  "bus-glaris-bahnhof": "Nächster Halt: Davos Glaris, Bahnhof.",
+  "bus-glaris-muehle": "Nächster Halt: Davos Glaris, Mühle.",
+  "bus-glaris-ara": "Nächster Halt: Davos Glaris, ARA.",
+  "bus-landhaus-laret": "Nächster Halt: Landhaus Laret.",
+  "bus-unter-laret": "Nächster Halt: Unter Laret.",
+  "bus-ober-laret": "Nächster Halt: Ober Laret.",
+  "bus-monstein-dorf": "Nächster Halt: Davos Monstein, Dorf.",
+  "bus-monstein-hofweg": "Nächster Halt: Davos Monstein, Hofweg.",
+  "bus-monstein-rotsch": "Nächster Halt: Davos Monstein, Rotsch.",
+  "bus-glaris-loecher": "Nächster Halt: Davos Glaris, Löcher.",
+  "bus-flueela-ospiz": "Nächster Halt: Flüela, Ospiz.",
+  "bus-abzw-schwarzhorn": "Nächster Halt: Abzweigung Schwarzhorn.",
+  "bus-tschuggen": "Nächster Halt: Tschuggen.",
+  "bus-waegerhus": "Nächster Halt: Wägerhus, Abzweigung Jöriseen.",
+  "bus-dorf-pischabahn": "Nächster Halt: Davos Dorf, Pischabahn.",
+  "bus-filisur-bahnhof": "Nächster Halt: Filisur, Bahnhof.",
+  "bus-filisur-schoental": "Nächster Halt: Filisur, Schöntal."
  },
  "en": {
   "train-south-0": "Attention please, train arriving: regional service to Filisur. Please stand back from the platform edge.",
@@ -183,6 +213,8 @@
   "police-again-0": "Stop the vehicle! This is your last warning!",
   "police-again-1": "There is no point! Stop the vehicle!",
   "police-foot": "Stop! Police! Stay where you are!",
-  "police-held": "Turn off the engine and get out!"
+  "police-held": "Turn off the engine and get out!",
+  "train-next-laret": "Next stop: Davos Laret. This train stops on request only.",
+  "train-next-filisur": "Next stop: Filisur."
  }
 }
