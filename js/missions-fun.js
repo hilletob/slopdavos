@@ -5,11 +5,11 @@ import { HAIRSTYLE, PersonRig, PERSON_BONES } from './pedestrians.js';
 import { peopleCrowd } from './character/street.js';
 import { chosenFigure } from './player-figure.js';
 import { surfaceHeight } from './terrain.js';
-import { routePoint } from './rhb-route.js';
+import { bendRadius, routePoint } from './rhb-route.js';
 import {
   rhythmSection, createHeadbang, headbangTap, headbangAdvance, headbangMultiplier,
   GONDOLA, GONDOLA_PIECES, rotateCells, pieceCells, createGondola, gondolaMove, gondolaRotate, gondolaDrop, gondolaDepart, gondolaStep, gondolaCabinScore, gondolaScore, gondolaPersons,
-  RHB_DRIVE, createRhbDrive, rhbDriveStep, rhbLimitAt, rhbDriveScore, FUN_TEXT
+  RHB_DRIVE, rhbCurveSections, createRhbDrive, rhbDriveStep, rhbLimitAt, rhbDriveScore, FUN_TEXT
 } from './missions-data-fun.js';
 import { el } from './dom.js';
 import { msg } from './messages.js';
@@ -1167,15 +1167,17 @@ const RHB_FEATURE = {
     run.state.drive = null;
     if (!rail?.line || !rail.trains?.length) return;
     const line = rail.line;
-    const order = [RHB_DRIVE.from, ...RHB_DRIVE.stops];
-    const stops = order.map((name) => { const st = line.stations.find((s) => s.name === name); return st ? { name, s: st.south } : null; });
+    const spec = run.def.drive, order = [spec.from, ...spec.stops], boards = rail.trains[0].on.stops; // (the trains' own stops: at Filisur they stand with their middle at the station)
+    const stops = order.map((name) => { const st = boards.south.find((s) => s.name === name); return st ? { name, s: st.s } : null; });
     if (stops.some((s) => !s)) return;
-    // the train: the one the rhb mode drives, set at Wolfgang's platform southbound; the other one waits beyond the
-    // map's edge until the run is over (it would meet this one on the single track)
+    // the train: the one the rhb mode drives, set at the first station's platform southbound; the other one waits beyond
+    // the map's edge until the run is over (it would meet this one on the single track), or where the two cross (`meet`, update)
     let train = rail.trains.find((t) => t.manual);
     if (!train && cm.activeMode === 'rhb') train = rail.takeOver(true);
     if (!train) return;
-    for (const t of rail.trains) if (t !== train && t.on === train.on) { t.off = Math.max(t.off, 900); t.dir = 'north'; t.speed = 0; t.dwell = 0; t.block = -1; }
+    const meet = spec.meet && boards.north.find((s) => s.name === spec.meet), other = rail.trains.find((t) => t !== train && t.on === train.on);
+    if (other) Object.assign(other, { dir: 'north', speed: 0, block: -1, turning: false, y: undefined }, meet ? { s: meet.s, off: 0, dwell: 1e6, served: meet.s - 2 } : { off: Math.max(other.off, 900), dwell: 0 });
+    rd.meeting = meet && other ? { train: other, after: stops.find((s) => s.name === spec.meet).s } : null;
     for (const b of rail.blocks || []) b.owner = null;
     Object.assign(train, { dir: 'south', s: stops[0].s, speed: 0, off: 0, dwell: 0, served: stops[0].s, block: 0, y: undefined });
     if (rail.blocks?.[0]) rail.blocks[0].owner = train;
@@ -1188,21 +1190,28 @@ const RHB_FEATURE = {
     }
     rd.train = train;
     rd.line = line;
-    run.state.drive = createRhbDrive(stops);
+    run.state.drive = createRhbDrive(stops, spec.curves ? rhbCurveSections(stops, (s) => bendRadius(line.south, s), spec.maxKmh) : undefined);
     run.state.lapseMs = 0;
     if (rail.lapse) Object.assign(rail.lapse, { on: false, pace: 1, until: Infinity });
     rd.results = 0;
     rd.panel.root.hidden = false;
   },
-  teardown(run) { run.rd.board.visible = false; const lapse = run.hooks.controllerManager.railway?.lapse; if (lapse) Object.assign(lapse, { on: false, until: Infinity }); },
+  teardown(run) {
+    run.rd.board.visible = false;
+    if (run.rd.meeting) { run.rd.meeting.train.dwell = 5; run.rd.meeting = null; }
+    const lapse = run.hooks.controllerManager.railway?.lapse;
+    if (lapse) Object.assign(lapse, { on: false, until: Infinity });
+  },
   update(run, ctx, dt) {
     const rd = run.rd, d = run.state.drive;
     if (!d || !rd.train) return;
     const t = rd.train;
+    // (the other train goes on once this one is at the platform beside it, off the single track)
+    if (rd.meeting && t.s > rd.meeting.after - 8) { rd.meeting.train.dwell = 6; rd.meeting = null; }
     // (the time lapse, js/rhb-pace.js: the timetable runs along with it; it eases off before a lower limit)
     const lapse = run.hooks.controllerManager.railway?.lapse, limit = rhbLimitAt(d.sections, t.s);
     if (lapse) {
-      lapse.until = Math.min(Infinity, ...d.sections.filter((q) => q.from > t.s && q.kmh < limit).map((q) => q.from));
+      lapse.until = Math.min(Infinity, ...d.sections.filter((q) => q.from > t.s && q.kmh < limit).map((q) => q.from + (run.def.drive.curves ? 230 : 0))); // (from one limit to the next takes less braking than to a stop)
       if (run.phase === 'running') run.state.lapseMs = (run.state.lapseMs || 0) + (lapse.pace - 1) * dt * 1000;
     }
     rhbDriveStep(d, { t: run.phase === 'running' ? (ctx.t + (run.state.lapseMs || 0)) / 1000 : 0, s: t.dir === 'south' ? t.s : d.s, speed: t.speed, dt: dt * (lapse?.pace || 1) });

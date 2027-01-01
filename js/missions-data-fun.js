@@ -546,9 +546,36 @@ export function rhbSpeedSections(stops) {
   return out.sort((a, b) => a.kmh - b.kmh);
 }
 
-/** The limit (km/h) at route s: the slowest section over s, else the line's 60 km/h */
+/** The limits of a whole line from its bends: `bendAt(s)` the radius (m) at route s; on metre gauge a train takes a bend of
+ *  100 m with some 45 km/h, of 200 m with 65 (4.7 × √radius), in steps of ten; 40 through the stations. A limit holds for a
+ *  stretch, as on the boards beside a real line: no faster one shorter than 900 m, the train's 77 m clear of the bend behind.
+ *  `max`: on the open line */
+export function rhbCurveSections(stops, bendAt, max) {
+  const from = stops[0].s - 200, step = 20, n = Math.ceil((stops.at(-1).s + 100 - from) / step), raw = [];
+  for (let i = 0; i <= n; i++) raw.push(Math.max(40, Math.min(max, Math.round((4.7 * Math.sqrt(Math.min(...[-10, -5, 0, 5].map((d) => bendAt(from + i * step + d))))) / 10) * 10)));
+  for (const q of stops) for (let i = Math.max(0, Math.floor((q.s - 240 - from) / step)); i <= n && from + i * step < q.s + 100; i++) raw[i] = 40;
+  const out = [];
+  for (let i = 0; i <= n; i++) {
+    const s = from + i * step, kmh = Math.min(...raw.slice(Math.max(0, i - 4), i + 2)), last = out.at(-1);
+    if (last?.kmh === kmh) last.to = s + step; else out.push({ from: s, to: s + step, kmh });
+  }
+  for (;;) { // (the shortest of the faster stretches takes the limit of its faster neighbour, until all are long enough)
+    let k = -1;
+    for (let i = 1; i < out.length - 1; i++) {
+      const b = out[i];
+      if (b.kmh > out[i - 1].kmh && b.kmh > out[i + 1].kmh && b.to - b.from < 900 && (k < 0 || b.to - b.from < out[k].to - out[k].from)) k = i;
+    }
+    if (k < 0) break;
+    const [a, b, c] = out.slice(k - 1, k + 2);
+    if (a.kmh >= c.kmh) { a.to = b.to; out.splice(k, 1); } else { c.from = b.from; out.splice(k, 1); }
+    if (out[k] && out[k - 1].kmh === out[k].kmh) { out[k - 1].to = out[k].to; out.splice(k, 1); }
+  }
+  return Object.assign(out.filter((q) => q.kmh < max).sort((a, b) => a.kmh - b.kmh), { max });
+}
+
+/** The limit (km/h) at route s: the slowest section over s, else the line's own (`sections.max`, 60 km/h) */
 export function rhbLimitAt(sections, s) {
-  let v = RHB_DRIVE.maxKmh;
+  let v = sections.max ?? RHB_DRIVE.maxKmh;
   for (const sec of sections) if (s >= sec.from && s <= sec.to && sec.kmh < v) v = sec.kmh;
   return v;
 }
@@ -684,22 +711,15 @@ function rhbStopObjective(name, i) {
   };
 }
 
-export const RHB_MISSION = {
-  id: 'rhb-driver',
-  title: 'RhB driver: Wolfgang – Davos Platz',
-  intro: 'Take the Capricorn from Davos Wolfgang down to Davos Platz, stopping at Davos Dorf on the way. Keep to the timetable, stop with the front at the board (the marker), keep the doors open 20 s and respect the speed limits. W is the throttle, S the brake.',
+/** A drive's rules that both missions share */
+const rhbDrive = (drive) => ({
   mode: 'rhb',
   season: null,
-  time: 'golden',
   features: ['rhbDriver'],
-  rules: 2, // (one stop fewer, fewer points: js/missions-progress.js)
-  board: 'rhb-driver-2', // (two stops instead of three: a new list, supabase/migrations/20261224110000_rhb_driver_2.sql)
   scoreMode: FUN_SCORE_MODE,
-  medals: { gold: 400, silver: 300, bronze: 190 },
   colour: '#e2001a',
   icon: 'train',
-  finish: 'Davos Platz, end of the run. Nicely driven!',
-  start: { x: WOLFGANG.x, z: WOLFGANG.z, heading: Math.PI },
+  drive,
   props: [],
   createState() { return { drive: null, lapseMs: 0 }; },
   score: (state) => (state.drive ? rhbDriveScore(state.drive) : 0),
@@ -711,10 +731,44 @@ export const RHB_MISSION = {
     if (d.overspeed > 0) lines.push(overLimitText(d));
     return lines;
   },
-  objectives: RHB_DRIVE.stops.map(rhbStopObjective)
+  objectives: drive.stops.map(rhbStopObjective)
+});
+
+export const RHB_MISSION = {
+  ...rhbDrive(RHB_DRIVE),
+  id: 'rhb-driver',
+  title: 'RhB driver: Wolfgang – Davos Platz',
+  intro: 'Take the Capricorn from Davos Wolfgang down to Davos Platz, stopping at Davos Dorf on the way. Keep to the timetable, stop with the front at the board (the marker), keep the doors open 20 s and respect the speed limits. W is the throttle, S the brake.',
+  time: 'golden',
+  rules: 2, // (one stop fewer, fewer points: js/missions-progress.js)
+  board: 'rhb-driver-2', // (two stops instead of three: a new list, supabase/migrations/20261224110000_rhb_driver_2.sql)
+  medals: { gold: 400, silver: 300, bronze: 190 },
+  finish: 'Davos Platz, end of the run. Nicely driven!',
+  start: { x: WOLFGANG.x, z: WOLFGANG.z, heading: Math.PI }
 };
 
-export const FUN_MISSIONS = [HEADBANG_MISSION, GONDOLA_MISSION, RHB_MISSION];
+/** The whole line on the map: every station but the halt at the Kongress; the limits from the bends (rhbCurveSections); the
+ *  train coming up from Filisur waits at Davos Glaris until this one is in (js/missions-fun.js) */
+export const RHB_LINE = {
+  from: 'Davos Laret',
+  stops: ['Davos Wolfgang', 'Davos Dorf', 'Davos Platz', 'Davos Frauenkirch', 'Davos Glaris', 'Davos Monstein', 'Davos Wiesen', 'Filisur'],
+  curves: true, maxKmh: 70, meet: 'Davos Glaris'
+};
+export const LARET = { x: 3134.0, z: -5933.1 };
+
+export const RHB_LINE_MISSION = {
+  ...rhbDrive(RHB_LINE),
+  id: 'rhb-line',
+  title: 'RhB driver: Davos Laret – Filisur',
+  intro: 'The whole line: 28 km from Davos Laret through the town, past the crossing with the other train at Davos Glaris, through the Zügen gorge and over the Wiesen viaduct to Filisur. Eight stops by the timetable, with the front at the board and the doors open 20 s; the bends set the speed. The time lapse (T) shortens the way between the stations and eases off before every stop.',
+  time: 'morning',
+  board: 'rhb-line-1', // (supabase/migrations/20270101120000_rhb_line.sql)
+  medals: { gold: 1600, silver: 1200, bronze: 750 },
+  finish: 'Filisur, end of the line. The passengers for St. Moritz change here. Nicely driven!',
+  start: { x: LARET.x, z: LARET.z, heading: -1.106 }
+};
+
+export const FUN_MISSIONS = [HEADBANG_MISSION, GONDOLA_MISSION, RHB_MISSION, RHB_LINE_MISSION];
 
 // The runtime's moving texts (js/missions-fun.js), with their German beside them (js/messages.js)
 export const FUN_TEXT = {

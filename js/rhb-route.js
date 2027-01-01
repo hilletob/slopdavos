@@ -190,6 +190,12 @@ export function routePoint(r, s, out = {}) {
   return out;
 }
 
+/** The radius (m) of the bend at s, over 40 m of the way (straight: 1e6) */
+export function bendRadius(r, s) {
+  const a = routePoint(r, s - 20, {}), b = routePoint(r, s + 20, {}), turn = Math.abs(Math.atan2(a.dx * b.dz - a.dz * b.dx, a.dx * b.dx + a.dz * b.dz));
+  return turn > 4e-5 ? 40 / turn : 1e6;
+}
+
 /**
  * A car on a route, its leading end at s, carried by its two bogies (`car`: { len, front, rear }, their places behind that
  * end): its ends swing out in a curve, its middle in. Into `out`: x, z of its middle, its yaw, the bogies' points a and

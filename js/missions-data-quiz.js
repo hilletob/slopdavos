@@ -82,7 +82,7 @@ const gauss = (random) => {
 //  - year: shown without a thousands separator.
 export const QUIZ_QUESTIONS = [
   // --- counted and measured in the game -----------------------------------------------------------------------------
-  { id: 'buildings', kind: 'world', topic: 'count', text: 'How many buildings stand in this valley, every barn and garage counted?', unit: 'buildings', answer: 6422, tol: 0.4 },
+  { id: 'buildings', kind: 'world', topic: 'count', text: 'How many buildings stand in this valley, every barn and garage counted?', unit: 'buildings', answer: 6420, tol: 0.4 },
   { id: 'trees', kind: 'world', topic: 'count', text: 'How many single trees stand on the map of this valley, the forests not counted?', unit: 'trees', answer: 57137, tol: 0.5 },
   { id: 'restaurants', kind: 'world', topic: 'count', text: 'How many restaurants does Davos have?', unit: 'restaurants', answer: 86, tol: 0.3 },
   { id: 'hotels', kind: 'world', topic: 'count', text: 'How many hotels does Davos have?', unit: 'hotels', answer: 55, tol: 0.3 },

@@ -49,6 +49,7 @@ export const PAY = {
   'gondola-tetris': job(160),
   'parsenn-maschinist': job(300),
   'rhb-driver': job(360),
+  'rhb-line': job(560),
   // --- jobs: the town's services
   'snow-shovel': job(140),
   'snow-blower': job(220),

@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { buildLine, bendRadius, routePoint } from '../js/rhb-route.js';
 import {
   FUN_MISSIONS, HEADBANG, HEADBANG_CHART, HEADBANG_LENGTH, HEADBANG_MAX, BEAT_S, HEADBANG_RHYTHM, HEADBANG_MISSION, createHeadbang, headbangTap, headbangAdvance, gradeOffset, headbangMultiplier, headbangMaxScore, rhythmMedals, RHYTHM_MEDAL_SHARE,
   BOLGEN_DOOR, BOX_DOOR, seededRandom,
   GONDOLA, GONDOLA_PIECES, rotateCells, pieceCells, canPlace, createGondola, gondolaSpawn, gondolaMove, gondolaRotate, gondolaDrop, gondolaStep, gondolaDepart, gondolaCabinScore, gondolaScore, gondolaPersons,
-  RHB_DRIVE, rhbSpeedSections, rhbLimitAt, rhbRunTime, rhbTimetable, rhbStopScore, createRhbDrive, rhbDriveStep, rhbDriveScore
+  RHB_DRIVE, rhbSpeedSections, rhbLimitAt, rhbRunTime, rhbTimetable, rhbStopScore, rhbCurveSections, RHB_LINE, LARET, createRhbDrive, rhbDriveStep, rhbDriveScore
 } from '../js/missions-data-fun.js';
 import { BOLGEN_MISSION } from '../js/missions-data-apres.js';
 import { MISSIONS, getMission } from '../js/missions-data.js';
@@ -31,7 +32,7 @@ test('the fun missions are registered, scored by points, their medals ascending'
       assert.equal(typeof view.text, 'string');
     }
   }
-  assert.deepEqual(FUN_MISSIONS.map((m) => m.id), ['headbang-box', 'gondola-tetris', 'rhb-driver']);
+  assert.deepEqual(FUN_MISSIONS.map((m) => m.id), ['headbang-box', 'gondola-tetris', 'rhb-driver', 'rhb-line']);
   // a score earns its medal (higher is better)
   const def = FUN_MISSIONS[1];
   assert.equal(medalFor(def.medals.gold, def.medals, true), 'gold');
@@ -337,6 +338,24 @@ test('RhB: a clean run makes gold; late, sloppy or speeding runs less', () => {
   const e = createRhbDrive(STOPS);
   rhbDriveStep(e, { t: 10, s: 1500, speed: 62 / 3.6, dt: 10 }); // within the tolerance
   assert.equal(e.overspeed, 0);
+});
+
+test('RhB: the whole line from Laret to Filisur: the limits from the bends, boards long enough to follow, the timetable, the start at the platform', () => {
+  const l = buildLine(DAVOS_DATA.railways, DAVOS_DATA.stations), stops = [RHB_LINE.from, ...RHB_LINE.stops].map((name) => ({ name, s: l.stations.find((q) => q.name === name).south }));
+  const sec = rhbCurveSections(stops, (s) => bendRadius(l.south, s), RHB_LINE.maxKmh), at = (s) => rhbLimitAt(sec, s);
+  for (const q of stops) assert.equal(at(q.s), 40, q.name);
+  let changes = 0, fast = null;
+  for (let s = stops[0].s; s < stops.at(-1).s; s += 10) {
+    const v = at(s), r = bendRadius(l.south, s);
+    assert.ok(v <= 70 && v >= 40 && (v === 40 || v <= 4.7 * Math.sqrt(r) + 8), `${v} km/h at ${s}, a bend of ${r} m`);
+    if (v !== at(s - 10)) { if (fast && v < fast.v) assert.ok(s - fast.s > 850, `${fast.v} km/h for ${s - fast.s} m only, at ${s}`); fast = v > at(s - 10) ? { s, v } : null; changes++; }
+  }
+  assert.ok(changes > 15 && changes < 45, `${changes} changes`);
+  const tt = rhbTimetable(stops, sec);
+  assert.ok(tt.at(-1).arrive > 2000 && tt.at(-1).arrive < 3000, `${tt.at(-1).arrive} s`);
+  const p = routePoint(l.south, stops[0].s, {}), m = FUN_MISSIONS[3];
+  assert.ok(Math.hypot(p.x - LARET.x, p.z - LARET.z) < 1 && Math.abs(Math.atan2(p.dx, p.dz) - m.start.heading) < 0.02);
+  assert.equal(m.objectives.length, 8); assert.ok(l.stations.find((q) => q.name === RHB_LINE.meet).loop, 'the two trains can pass there');
 });
 
 test('RhB: running through a station misses it; the halt counts only within the window', () => {

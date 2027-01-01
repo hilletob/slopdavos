@@ -22,6 +22,7 @@ export const BRIEFS = {
   'headbang-box': ['Metal night at the BOX: bang your head right on the beat. One song, 60 seconds.', 'Metal-Nacht in der BOX: Headbange genau auf den Beat. Ein Song, 60 Sekunden.'],
   'gondola-tetris': ['Pack skiers, prams and a dog into the Jakobshorn cabin without gaps. 100 seconds.', 'Pack Skifahrer, Kinderwagen und einen Hund ohne Lücken in die Jakobshorn-Kabine. 100 Sekunden.'],
   'rhb-driver': ['Drive the Capricorn from Wolfgang to Davos Platz: on time, within the limits, stopping right at the board.', 'Fahr den Capricorn von Wolfgang nach Davos Platz: pünktlich, nicht zu schnell und mit Halt genau an der Tafel.'],
+  'rhb-line': ['Drive the Capricorn over the whole line from Laret to Filisur: eight stops on time, slow enough for the bends. T for the time lapse.', 'Fahr den Capricorn über die ganze Linie von Laret nach Filisur: acht Halte nach Fahrplan, in den Kurven langsam genug. T für den Zeitraffer.'],
   'apres-bolgenschanze': ['Dance at the front and take the whole hut along: left, right and jump on the beat.', 'Tanz vorne und nimm die ganze Hütte mit: links, rechts und springen auf den Beat.'],
   'ski-slalom': ['24 gates on the Jakobshorn. Go through every one: a miss costs 3 s, the fourth ends the race.', '24 Tore am Jakobshorn. Fahr durch jedes: Ein Fehler kostet 3 s, der vierte beendet das Rennen.'],
   'big-air': ['Three jumps over the big kicker at the Bolgen. Spin, flip, grab, and land upright.', 'Drei Sprünge über den grossen Kicker am Bolgen. Drehen, überschlagen, greifen und aufrecht landen.'],

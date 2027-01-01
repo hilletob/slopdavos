@@ -13,6 +13,7 @@ export const MISSION_NAMES = [
   {"id":"headbang-box","board":"headbang-box-1","de":"Headbang-Wettbewerb in der BOX","en":"Headbang contest at the BOX","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
   {"id":"gondola-tetris","board":"gondola-tetris-1","de":"Jakobshorn-Gondel füllen","en":"Pack the Jakobshorn cabin","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
   {"id":"rhb-driver","board":"rhb-driver-2","de":"RhB-Lokführer: Wolfgang – Davos Platz","en":"RhB driver: Wolfgang – Davos Platz","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
+  {"id":"rhb-line","board":"rhb-line-1","de":"RhB-Lokführer: Davos Laret – Filisur","en":"RhB driver: Davos Laret – Filisur","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
   {"id":"apres-bolgenschanze","board":"apres-bolgenschanze-2","de":"Après-Ski in der Bolgenschanze","en":"Après-ski at the Bolgenschanze","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
   {"id":"ski-slalom","board":"ski-slalom-2","de":"Slalom auf der Davos Vertical","en":"Slalom on the Davos Vertical"},
   {"id":"big-air","board":"big-air-2","de":"Snowboard-Big-Air am Bolgen","en":"Snowboard Big Air at the Bolgen","unit":{"de":["Pkt.","Pkt."],"en":["pts","pts"]}},
