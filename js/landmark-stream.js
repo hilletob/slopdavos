@@ -80,7 +80,7 @@ function release(root, shared) {
     if (!mesh.isMesh) return;
     releaseRenderState(mesh);
     mesh.geometry.dispose();
-    if (mesh.material !== shared) materials.add(mesh.material);
+    if (mesh.material !== shared && !mesh.material.userData.shared) materials.add(mesh.material);
   });
   for (const m of materials) disposeBuildingMaterial(m);
 }

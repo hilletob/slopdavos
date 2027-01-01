@@ -3,19 +3,37 @@
 // while its modules load. A guest goes straight on (nothing else is loaded for one), and a slow or missing network costs at
 // most PULL_LIMIT: the game then starts from this device's save. A first visit is asked how to play (js/start-choice.js):
 // signed in from here, the city is built only once. A link with switches (?mission=...) goes straight to what it points at.
+
 const SESSION_KEY = 'slopdavos-session'; // (js/account.js; a static import here would load it for every guest)
 const PULL_LIMIT = 1500; // ms
 
-// The loading screen's picture (css/style.css loader-scene): the valley in the season the game opens in, winter with
-// ?winter or by the saved clock (js/game-clock.js: a 16-day year whose days 8-15 are winter; version 1 had 8 days, 4-7 winter)
-{
-  let winter = false;
+const isGerman = () => {
   try {
-    const q = new URLSearchParams(location.search);
-    const saved = JSON.parse(localStorage.getItem('slopdavos-clock') || 'null');
-    winter = q.has('winter') || (!q.has('summer') && Number.isFinite(saved?.total) && (saved.v === 1 ? Math.floor(saved.total / 1440) % 8 >= 4 : Math.floor(saved.total / 1440) % 16 >= 8));
-  } catch { /* (storage off: the summer picture) */ }
-  document.getElementById('loading-overlay')?.classList.add(winter ? 'is-winter' : 'is-summer');
+    const saved = localStorage.getItem('slopdavos-language');
+    if (saved) return saved === 'de';
+  } catch { /* storage off */ }
+  return /^de(?:-|$)/i.test(navigator.language);
+};
+
+// The loading screen's pictures (js/loading-scene.js): by the season and the hour the game opens in, winter with ?winter
+// or by the saved clock (js/game-clock.js: a 16-day year whose days 8-15 are winter; version 1 had 8 days, 4-7 winter)
+let tellTips = () => {};
+{
+  let winter = false, night = false, first = true, player = { x: -661, z: 442 }; // (js/vehicle-depots.js GTA_START)
+  try {
+    const q = new URLSearchParams(location.search), read = (key) => JSON.parse(localStorage.getItem(key) || 'null');
+    const clock = read('slopdavos-clock'), known = Number.isFinite(clock?.total), day = known ? Math.floor(clock.total / 1440) : 0, hour = known ? (clock.total % 1440) / 60 : 12;
+    winter = q.has('winter') || (!q.has('summer') && known && (clock.v === 1 ? day % 8 >= 4 : day % 16 >= 8));
+    night = hour < 6 || hour >= 19;
+    first = !known;
+    const saved = read('slopdavos-player-state'), at = saved?.entities?.[saved.activeMode];
+    if (Number.isFinite(at?.x) && Number.isFinite(at?.z)) player = at;
+  } catch { /* (storage off: a first visit's) */ }
+  // (not waited for, and the game starts without them if the file does not come)
+  import('./loading-scene.js').then(({ dressLoadingScreen }) => {
+    tellTips = dressLoadingScreen({ winter, night, first, player });
+    tellTips(isGerman());
+  }).catch((error) => console.warn('[loading screen]', error));
 }
 
 // The map's big tables as JSON, their text for the modules that hold them (filled in when the site is published,
@@ -39,6 +57,7 @@ if (firstVisit) {
   try {
     const { askHowToPlay } = await import('./start-choice.js');
     await askHowToPlay();
+    tellTips(isGerman()); // (the language may have been changed there)
     signedIn = !!localStorage.getItem(SESSION_KEY); // (signed in there with an email code: the cloud save comes first too)
   } catch (error) {
     console.warn('[account] the start choice could not be shown', error);
@@ -62,11 +81,7 @@ if (signedIn) {
 // renderer's own error handler is not installed if even one import fails.
 const retry = document.getElementById('loading-retry');
 const status = document.getElementById('loading-status');
-let german = /^de(?:-|$)/i.test(navigator.language);
-try {
-  const saved = localStorage.getItem('slopdavos-language');
-  if (saved) german = saved === 'de';
-} catch { /* storage off */ }
+const german = isGerman();
 if (retry) {
   retry.textContent = german ? 'Neu laden' : 'Reload';
   retry.onclick = async () => {

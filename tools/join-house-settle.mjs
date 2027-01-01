@@ -28,7 +28,7 @@ for (const [slug, fn] of modules()) {
     const at = new Map(), area = new Map();
     for (const { p, ny, h, n } of roofs) {
       const hi = Math.max(p[1], p[4], p[7]), lo = Math.min(p[1], p[4], p[7]);
-      const r = regionAt(regions, (p[0] + p[3] + p[6]) / 3, (p[2] + p[5] + p[8]) / 3, hi, hi - lo > 0.01 && h > 0 ? [n[0] / h, n[1] / h] : null);
+      const r = regionAt(regions, (p[0] + p[3] + p[6]) / 3, (p[2] + p[5] + p[8]) / 3, hi, hi - lo > 0.01 && h > 0 ? n[0] / h : NaN, n[1] / h);
       if (!r.ring) continue;
       area.set(r, (area.get(r) || 0) + ny / 2);
       for (let i = 0; i < 9; i += 3) { const k = p.slice(i, i + 3).map((v) => v.toFixed(2)).join(); (at.get(k) || at.set(k, { y: p[i + 1], of: new Set() }).get(k)).of.add(r); }

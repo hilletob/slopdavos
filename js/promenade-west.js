@@ -10,6 +10,7 @@ import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, rectMask, twoTones, worldNoise } from './building-kit.js';
 import { windowDepth } from './window-depth.js';
 import { BAY, HOUSES, STOREY, WIN, at, groundOutlines, onWall, outwardRing, partTop, pointInRing, roofFrame, roofY, wallFrame, wallOut } from './promenade-west-data.js';
+import { coverIndex } from './ring.js';
 
 export { HOUSES };
 
@@ -153,14 +154,7 @@ function quadUp(B, bucket, pts, up, opt = {}) {
   B.quad(bucket, ...((n[1] >= 0) === up ? [a, b, c, d] : [a, d, c, b]), undefined, opt);
 }
 // (a point inside one of the row's parts but `self`: the highest of their tops there, or −Infinity)
-function coverAt(self, x, z) {
-  let y = -Infinity;
-  for (const h of HOUSES) for (const p of h.parts) {
-    if (p === self || !pointInRing(p.ring, x, z)) continue;
-    y = Math.max(y, partTop(h, p, x, z));
-  }
-  return y;
-}
+const coverAt = coverIndex(HOUSES, { pointInRing, partTop });
 // The highest ground along a wall from s0 to s1, half a metre out of it
 function groundAlong(F, s0 = 0, s1 = F.len) {
   let hi = -Infinity;

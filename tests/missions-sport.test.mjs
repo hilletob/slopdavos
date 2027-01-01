@@ -4,11 +4,10 @@ import {
   SPORT_MISSIONS, MINIGOLF_MISSION, ICE_MINIGOLF_MISSION, ICE_HOLES, ICE_MINIGOLF, ARKADENPLATZ_COURSE, ICE_PAR, DARTS_MISSION, SKATE_BOWL_MISSION,
   MINIGOLF, MINIGOLF_HOLES, MINIGOLF_PAR, MINIGOLF_PATH, holeFrame, holeToWorld, onLane, holeHeight, createBall, puttBall, stepBall, simulatePutt,
   createMinigolfGame, minigolfPutt, minigolfStep, minigolfNext, minigolfScore, minigolfTotal,
-  BOARD, SECTORS, scoreDart, fieldCentre, throwDart, swayAt, DART, createX01, x01Dart, dartsScore, checkoutHint,
+  SECTORS, scoreDart, fieldCentre, throwDart, swayAt, DART, createX01, x01Dart, dartsScore, checkoutHint,
   BOWL, BOWL_SIGMA, SKATE, floorEdge, bowlSurface, createBoarder, stepBoarder, airTricks, scoreGrind, createSkateScore, addTrick, tickScore, skateTotal, comboValue, comboMultiplier, bowlToWorld, SCHUESSLA
 } from '../js/missions-data-sport.js';
 import { MISSIONS, getMission } from '../js/missions-data.js';
-import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { frameWith, near } from './helpers/frames.mjs';
 
 // tests/missions-sport.test.mjs — the sport missions' pure logic (js/missions-data-sport.js): the minigolf lanes and ball, the dartboard and 301, the skate bowl. No three.js.

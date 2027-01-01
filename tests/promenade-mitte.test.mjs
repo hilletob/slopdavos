@@ -6,14 +6,8 @@ import {
   houseOf, insideRow, local350, lookOf, onWall, outerFrame, outwardRing, partOf, partRing, pointInRing, ringArea2, wallFrame
 } from '../js/promenade-mitte-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
+import { osmRing } from './helpers/house-geometry.mjs';
 
-const osmRing = (id) => {
-  const b = DAVOS_DATA.buildings.find((q) => q.id === id);
-  if (!b) return null;
-  const r = [];
-  for (let i = 0; i < b.ring.length; i += 2) r.push([b.ring[i], b.ring[i + 1]]);
-  return r;
-};
 const centroid = (ring) => ring.reduce((a, [x, z]) => [a[0] + x / ring.length, a[1] + z / ring.length], [0, 0]);
 
 test('the outlines: of some size, the walls facing out, each house on its own OpenStreetMap footprint', () => {

@@ -6,14 +6,8 @@ import {
 } from '../js/dorf-ost-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { groundHeight } from '../js/terrain.js';
+import { inAnyPart, osmRing } from './helpers/house-geometry.mjs';
 
-const osmRing = (id) => {
-  const b = DAVOS_DATA.buildings.find((q) => q.id === id);
-  if (!b) return null;
-  const r = [];
-  for (let i = 0; i < b.ring.length; i += 2) r.push([b.ring[i], b.ring[i + 1]]);
-  return r;
-};
 const IDS = ['w117012328', 'w116881224', 'w116881197', 'w116881235', 'w1527437012', 'w116881241', 'w213404321', 'w117012259', 'w127034529',
   'w127034400', 'w127034251', 'w127034462', 'w127034381', 'w127034485', 'w539187165', 'w127034348', 'w127034520', 'w127034210', 'w1527421794',
   'w127034469', 'w784344724', 'w127034342', 'w127034523', 'w127034431', 'w127034424', 'w127034264', 'w127034239', 'w1527421797', 'w127034352',
@@ -116,7 +110,7 @@ test('the outlines: of some size, simple, the walls facing out, every solid part
   // them by more than the player's half width; 5 cm out of every wall (in a recess or a crevice too): outside the other
   // houses' outlines (a house's own fills the few square metres the survey leaves open between its volumes)
   // (a point in a part of any house: the Alpenhof's wing stands against its tower)
-  const other = (h, x, z) => HOUSES.some((g) => g.parts.some((p) => !p.deck && pointInRing(p.ring, x, z)));
+  const inPart = inAnyPart(HOUSES, pointInRing), other = (h, x, z) => inPart(x, z);
   for (const h of HOUSES) for (const F of outerWalls(h)) {
     let free = F.len >= 2;
     for (let s = 0.25; s < F.len - 0.2; s += 0.5) {

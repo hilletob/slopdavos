@@ -4,15 +4,8 @@ import { readdirSync } from 'node:fs';
 import {
   HOUSES, PARTS, PROMENADE_PLATZ_2, facesPromenade, groundOutlines, hipCorners, insideRow, onWall, part, partWalls, pointInRing, ringArea2
 } from '../js/promenade-platz-2-data.js';
-import { DAVOS_DATA } from '../js/davos-geodata.js';
+import { osmRing } from './helpers/house-geometry.mjs';
 
-const osmRing = (id) => {
-  const b = DAVOS_DATA.buildings.find((x) => x.id === id);
-  if (!b) return null;
-  const out = [];
-  for (let i = 0; i < b.ring.length; i += 2) out.push([b.ring[i], b.ring[i + 1]]);
-  return out;
-};
 const stubDocument = () => {
   const ctx = new Proxy({}, { get: (t, k) => (k === 'measureText' ? () => ({ width: 10 }) : k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
   globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => ctx, style: {} }) };

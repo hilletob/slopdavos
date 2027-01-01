@@ -33,7 +33,15 @@ function build() {
   for (const r of LOIPEN) band(r.pts, (LOIPE_WIDTH[r.grooming] || LOIPE_WIDTH['classic+skating']) / 2, LOIPE_LIFT, false);
   for (const a of SKI_PISTES.areas.filter((q) => q.groomed)) {
     const xs = a.ring.filter((_, i) => !(i % 2)), zs = a.ring.filter((_, i) => i % 2);
-    put(Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs), { ring: a.ring, holes: a.holes || [], lift: PISTE_LIFT, run: true });
+    const x0 = Math.min(...xs), z0 = Math.min(...zs), x1 = Math.max(...xs), z1 = Math.max(...zs), rings = [a.ring, ...(a.holes || [])];
+    const piece = { ring: a.ring, holes: a.holes || [], lift: PISTE_LIFT, run: true }, whole = { all: true, lift: PISTE_LIFT, run: true };
+    // (a cell that no edge comes near lies in the area altogether or not at all: said once here, not at every corner that asks)
+    for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) {
+      const ax = i * CELL - 1, az = j * CELL - 1, bx = ax + CELL + 2, bz = az + CELL + 2;
+      const edge = rings.some((r) => { for (let k = 0, l = r.length - 2; k < r.length; l = k, k += 2) if (Math.min(r[k], r[l]) <= bx && Math.max(r[k], r[l]) >= ax && Math.min(r[k + 1], r[l + 1]) <= bz && Math.max(r[k + 1], r[l + 1]) >= az) return true; return false; });
+      const x = (i + 0.5) * CELL, z = (j + 0.5) * CELL;
+      if (edge) put(x, z, x, z, piece); else if (inFlatRing(a.ring, x, z) && !piece.holes.some((h) => inFlatRing(h, x, z))) put(x, z, x, z, whole);
+    }
   }
 }
 const smooth = (t) => { const k = t < 0 ? 0 : t > 1 ? 1 : t; return k * k * (3 - 2 * k); };
@@ -42,15 +50,20 @@ const smooth = (t) => { const k = t < 0 ? 0 : t > 1 ? 1 : t; return k * k * (3 -
 export function snowLifts(x, z, out = {}) {
   if (!grid) build();
   const list = grid.get(Math.floor(x / CELL) * 65536 + Math.floor(z / CELL));
-  out.run = out.loipe = 0;
-  if (list) for (const p of list) {
-    const key = p.run ? 'run' : 'loipe';
-    if (p.lift <= out[key]) continue;
-    if (p.ring) { if (inFlatRing(p.ring, x, z) && !p.holes.some((h) => inFlatRing(h, x, z))) out[key] = p.lift; continue; }
+  let run = 0, loipe = 0; // (written out once: every number put in an object is one for the garbage, and three million corners ask)
+  if (list) for (let i = 0; i < list.length; i++) {
+    const p = list[i];
+    if (p.lift <= (p.run ? run : loipe)) continue;
+    if (p.all) { if (p.run) run = p.lift; else loipe = p.lift; continue; }
+    if (p.ring) { if (inFlatRing(p.ring, x, z) && !p.holes.some((h) => inFlatRing(h, x, z))) { if (p.run) run = p.lift; else loipe = p.lift; } continue; }
     const px = x - p.ax, pz = z - p.az, L2 = p.dx * p.dx + p.dz * p.dz || 1, t = Math.max(0, Math.min(1, (px * p.dx + pz * p.dz) / L2));
+    const ex = px - p.dx * t, ez = pz - p.dz * t;
+    if (ex * ex + ez * ez > p.half * p.half + 0.01) continue; // (beside it)
     const half = p.run ? p.half : closedUp(p.half, p.half, p.ax + p.dx * t, p.az + p.dz * t);
-    out[key] = Math.max(out[key], p.lift * smooth((half - Math.hypot(px - p.dx * t, pz - p.dz * t)) / EDGE));
+    const lift = p.lift * smooth((half - Math.hypot(ex, ez)) / EDGE);
+    if (p.run) run = Math.max(run, lift); else loipe = Math.max(loipe, lift);
   }
+  out.run = run; out.loipe = loipe;
   return out;
 }
 const _l = {};
@@ -59,7 +72,7 @@ export const snowLift = (x, z) => { snowLifts(x, z, _l); return Math.max(_l.run,
 /** Whether (x, z) lies in one of the groomed areas (practice slopes, runouts), which no run's line says */
 export function inGroomedArea(x, z) {
   if (!grid) build();
-  return !!grid.get(Math.floor(x / CELL) * 65536 + Math.floor(z / CELL))?.some((p) => p.ring && inFlatRing(p.ring, x, z) && !p.holes.some((h) => inFlatRing(h, x, z)));
+  return !!grid.get(Math.floor(x / CELL) * 65536 + Math.floor(z / CELL))?.some((p) => p.all || p.ring && inFlatRing(p.ring, x, z) && !p.holes.some((h) => inFlatRing(h, x, z)));
 }
 
 /**

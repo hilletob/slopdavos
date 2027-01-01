@@ -1132,6 +1132,11 @@
   <link rel="modulepreload" href="./js/gpu-diagnostics.js" />
   <link rel="modulepreload" href="./js/surround-reflections.js" />
   <link rel="modulepreload" href="./js/main.js" />
+  <link rel="modulepreload" href="./js/fast-bounds.js" />
+  <link rel="modulepreload" href="./js/steps.js" />
+  <link rel="modulepreload" href="./js/winter-scenery.js" />
+  <link rel="modulepreload" href="./js/quarter-walls.js" />
+  <link rel="modulepreload" href="./js/loading-scene.js" />
   <link rel="modulepreload" href="./js/start.js" />
   <script type="module" src="./js/start.js"></script>
   <!-- Inter (UI) & Overpass (street-name signs: modelled on Highway Gothic, the US road sign typeface) -->
@@ -1199,20 +1204,16 @@
 
   <!-- Loading Screen -->
   <div id="loading-overlay" role="status" aria-live="polite">
-    <!-- (the valley of the welcome page behind it, in the season the game opens in: js/start.js) -->
+    <!-- (pictures out of the game behind it, by the season it opens in, each with its line, and the map of what is being built: js/loading-scene.js) -->
     <div class="loader-scene" aria-hidden="true"></div>
+    <div class="loader-map" aria-hidden="true"><i class="loader-ground"></i><i class="loader-trees"></i><i class="loader-streets"></i><i class="loader-houses"></i><i class="loader-rails"></i><b class="loader-here" hidden></b></div>
     <div class="loader">
       <div class="loader-kicker">Grand Theft Alps</div>
       <div class="loader-title">GTA Davos</div>
+      <div class="loader-tips" aria-hidden="true"></div>
       <div class="loader-track is-indeterminate" aria-hidden="true"><span id="loading-progress" class="loader-fill"></span></div>
       <div id="loading-status">Loading the game…</div>
       <button id="loading-retry" type="button" hidden>Reload</button>
-      <div class="loader-tips" aria-hidden="true">
-        <span>The whole valley is open: on foot, by car, by bike, in the air</span>
-        <span>The star in the toolbar opens the missions</span>
-        <span>Summer and winter take turns, the snow comes overnight</span>
-        <span>The car radio plays real stations</span>
-      </div>
     </div>
   </div>
   <!-- 3D WebGPU Viewport Container -->

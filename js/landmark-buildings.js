@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { abs, attribute, float, floor, Fn, fract, hash, materialColor, materialEmissive, mix, mod, mx_noise_float, normalWorld, positionWorld, smoothstep, step, texture, time, uniform, uv, vec3 } from 'three/tsl';
+import { abs, attribute, float, floor, Fn, fract, hash, materialColor, materialEmissive, materialReference, mix, mod, mx_noise_float, normalWorld, positionWorld, smoothstep, step, texture, time, uv, vec3 } from 'three/tsl';
 import { groundHeight, addRaisedSidewalk, openingsIn, TERRAIN } from './terrain.js';
 import { outsideQuads } from './path-bench.js';
 import { snowyRoof, snowLies, winter } from './season.js';
@@ -51,9 +51,23 @@ excludeBuildings(LANDMARK_EXCLUSIONS);
 // after an iPhone's GPU process died while compiling them).
 // Skins of one kind share one shader: a colour written into the node graph as a literal makes a program of its own
 // (two shader modules and a pipeline in Safari's GPU process, docs/gpu-memory.md), so the colours, the glow's strength
-// and the windows' measures are the material's own uniforms (material.color, material.emissive, uniform()) and
-// the graphs are the same: SIMPLE_SKINS, also for js/pfadiheim.js.
+// and the windows' measures are the material's own (material.color, material.emissive, userData.bays) and
+// the graphs are the same: SIMPLE_SKINS, also for js/pfadiheim.js. The very same, not only alike: three.js knows a graph by
+// its nodes, and with nodes of their own every roof and every pane was translated into its shader by itself (on a desktop
+// a good 500 times at each start, seconds of the loading), to come out as the one already there.
+const shared = {};
+const measure = (name) => materialReference(`userData.bays.${name}`, 'float');
 const linear = (rgb) => new THREE.Color().setRGB(rgb[0], rgb[1], rgb[2]);
+/** SIMPLE_SKINS.windowed's nodes, its measures read from the material being drawn */
+function bayNodes() {
+  const U = uv().x, V = uv().y, f = fract(V.div(measure('h'))), B = measure('bay'), at = measure('at');
+  const d = abs(fract(U.sub(at).div(B).add(0.5)).sub(0.5)).mul(B);
+  const w = measure('half'), wide = measure('wide'), middle = floor(U.sub(at).div(B).add(0.5)).mul(B);
+  const room = Fn((builder) => (builder.geometry?.hasAttribute('aHalf')
+    ? step(abs(middle).add(w).add(0.4).mul(wide), mod(attribute('aHalf', 'float').add(0.5), 1000).sub(0.5)) : float(1)))();
+  const b = step(0, V).mul(step(measure('lo'), f)).mul(step(f, measure('hi'))).mul(step(d, measure('reach'))).mul(room);
+  return { colorNode: mix(materialColor, vec3(0.03, 0.035, 0.04), b), emissiveNode: materialEmissive.mul(b).mul(nightGlow()) };
+}
 export const SIMPLE_SKINS = {
   /** A plain colour ([r, g, b] linear): the stock standard shader, one program for all of them */
   plain(rgb, roughness, metalness = 0, extra = {}) {
@@ -62,7 +76,7 @@ export const SIMPLE_SKINS = {
   /** A roof: white on what faces up in winter */
   snowRoof(rgb, roughness, metalness = 0) {
     const m = SIMPLE_SKINS.plain(rgb, roughness, metalness);
-    m.colorNode = mix(materialColor, vec3(0.84, 0.86, 0.9), smoothstep(0.35, 0.6, normalWorld.y).mul(snowLies()));
+    m.colorNode = shared.roof ??= mix(materialColor, vec3(0.84, 0.86, 0.9), smoothstep(0.35, 0.6, normalWorld.y).mul(snowLies()));
     return m;
   },
   /** Roofs each in its own colour (the vertices'), white in winter like the others (js/village-roofs.js) */
@@ -75,7 +89,7 @@ export const SIMPLE_SKINS = {
   glow(rgb, roughness, metalness, emissive, strength) {
     const m = SIMPLE_SKINS.plain(rgb, roughness, metalness);
     m.emissive = linear(emissive).multiplyScalar(strength);
-    m.emissiveNode = materialEmissive.mul(nightGlow());
+    m.emissiveNode = shared.glow ??= materialEmissive.mul(nightGlow());
     return m;
   },
   /**
@@ -88,17 +102,11 @@ export const SIMPLE_SKINS = {
    * as on the desktop: else each corner of a house has one cut in two.
    */
   windowed(rgb, h, lo, hi, roughness, strength, { bay = 2.6, half = 0.6, at = 0 } = {}) {
-    const U = uv().x, V = uv().y, f = fract(V.div(uniform(h)));
-    // (no columns: bay 1 with a window 1 each side covers every u: |d| <= 0.5)
-    const B = uniform(bay || 1), d = abs(fract(U.sub(uniform(at)).div(B).add(0.5)).sub(0.5)).mul(B);
-    const w = uniform(half), wide = uniform(bay ? 1 : 0), middle = floor(U.sub(uniform(at)).div(B).add(0.5)).mul(B);
-    const room = Fn((builder) => (builder.geometry?.hasAttribute('aHalf')
-      ? step(abs(middle).add(w).add(0.4).mul(wide), mod(attribute('aHalf', 'float').add(0.5), 1000).sub(0.5)) : float(1)))();
-    const b = step(0, V).mul(step(uniform(lo), f)).mul(step(f, uniform(hi))).mul(step(d, uniform(bay ? half : 1))).mul(room);
     const m = SIMPLE_SKINS.plain(rgb, roughness);
-    m.colorNode = mix(materialColor, vec3(0.03, 0.035, 0.04), b);
+    // (no columns: bay 1 with a window 1 each side covers every u: |d| <= 0.5)
+    m.userData.bays = { h, lo, hi, at, bay: bay || 1, half, wide: bay ? 1 : 0, reach: bay ? half : 1 };
     m.emissive = linear([1.0, 0.66, 0.36]).multiplyScalar(strength);
-    m.emissiveNode = materialEmissive.mul(b).mul(nightGlow());
+    Object.assign(m, shared.windowed ??= bayNodes());
     return m;
   }
 };

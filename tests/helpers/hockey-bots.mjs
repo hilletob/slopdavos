@@ -1,5 +1,7 @@
-import { chance, createMatch, roundedRink, situation, startMatch, stepMatch } from '../../js/missions-data-hockey.js';
-import { seededRandom } from '../../js/missions-data-ice.js';
+import assert from 'node:assert/strict';
+import { chance, createMatch, matchLead, roundedRink, situation, startMatch, stepMatch } from '../../js/missions-data-hockey.js';
+import { ARENA_RINK, seededRandom } from '../../js/missions-data-ice.js';
+import { medalFor } from '../../js/missions-progress.js';
 
 // tests/helpers/hockey-bots.mjs — players for the hockey engine (js/missions-data-hockey.js), as people play: they see
 // the match and hold a stick and three buttons, no more. Each is a function (g, dt) → the input of this step.
@@ -140,3 +142,23 @@ export function playMatch(seed, bot, { rink = ARENA, rules = {}, watch = null } 
   g.took = t;
   return g;
 }
+
+// --- What the tests of whole matches share (a file each: they are long, and run side by side) ---
+export const NONE = { x: 0, y: 0, shoot: false, pass: false, sprint: false };
+export const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);
+export const sum = (l, f) => l.reduce((a, g) => a + f(g), 0) / l.length;
+export const wins = (l) => l.filter((g) => g.us > g.them).length;
+/** Nothing stuck, nothing lost: the puck and everybody on the ice at all times, the clock always moving on */
+export function sound(g, rink) {
+  let last = 0, at = 0;
+  return (m, t) => {
+    if (m.played + m.t !== last) { last = m.played + m.t; at = t; }
+    // (asked thirteen thousand times a match: the words are put together only when something is wrong)
+    if (t - at >= 1) assert.fail('the match stands still');
+    for (const p of m.players) if (!(Math.abs(p.x) <= rink.halfL + 2 && Math.abs(p.y) <= 30)) assert.fail(`player ${p.i} (${p.x}, ${p.y})`);
+    const k = m.puck;
+    if (!(Math.abs(k.x) <= (rink === ARENA_RINK ? 30.01 : 32) && Math.abs(k.y) <= (rink === ARENA_RINK ? 15.01 : 30) && k.z < 6)) assert.fail(`the puck (${k.x}, ${k.y}, ${k.z})`);
+  };
+}
+
+export const reach = (l, m, step) => { const order = ['bronze', 'silver', 'gold']; return l.filter((g) => order.indexOf(medalFor(matchLead(g), m.medals, true)) >= order.indexOf(step)).length; };

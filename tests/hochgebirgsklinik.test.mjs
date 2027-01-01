@@ -6,17 +6,11 @@ import {
 } from '../js/hochgebirgsklinik-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { groundHeight } from '../js/terrain.js';
+import { osmRing } from './helpers/house-geometry.mjs';
 
 // (the house as its data have it; how it comes down onto the measured roof: tests/house-settle.test.mjs)
 globalThis.HOUSES_AS_SURVEYED = true;
 
-const osmRing = (id) => {
-  const b = DAVOS_DATA.buildings.find((q) => q.id === id);
-  if (!b) return null;
-  const r = [];
-  for (let i = 0; i < b.ring.length; i += 2) r.push([b.ring[i], b.ring[i + 1]]);
-  return r;
-};
 const IDS = ['w117138550', 'w1392373815', 'w1392373813', 'w1392373814', 'w75583808', 'w37743811', 'w110580090', 'w1528087610', 'w1528087609',
   'w110590707', 'w1528087608', 'w117138679', 'w125360713', 'w130264886'];
 // (in any ring of a house's outline; the distance to the nearest)

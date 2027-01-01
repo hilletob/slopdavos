@@ -32,10 +32,11 @@ function trackChains() {
     return { x: r.pts[k], z: r.pts[k + 1], dx: dx / d, dz: dz / d }; // (outwards)
   };
   const turned = (c) => ({ parts: c.parts.slice().reverse().map(({ r, back }) => ({ r, back: !back })) });
+  const ends = open.map((c) => [end(c, true), end(c, false)]), SIDES = [0, 1];
   for (;;) { // the straightest joint first: at a switch the through track runs on
     let best = null;
-    for (let i = 0; i < open.length; i++) for (let j = i + 1; j < open.length; j++) for (const a of [true, false]) for (const b of [true, false]) {
-      const p = end(open[i], a), q = end(open[j], b);
+    for (let i = 0; i < open.length; i++) for (let j = i + 1; j < open.length; j++) for (const ka of SIDES) for (const kb of SIDES) {
+      const p = ends[i][ka], q = ends[j][kb], a = !ka, b = !kb;
       if (Math.abs(p.x - q.x) > 0.6 || Math.abs(p.z - q.z) > 0.6) continue;
       const straight = -(p.dx * q.dx + p.dz * q.dz);
       if (straight > 0.9 && (!best || straight > best.straight)) best = { i, j, a, b, straight };
@@ -43,7 +44,8 @@ function trackChains() {
     if (!best) break;
     const first = best.a ? open[best.i] : turned(open[best.i]), then = best.b ? turned(open[best.j]) : open[best.j];
     open[best.i] = { parts: [...first.parts, ...then.parts] };
-    open.splice(best.j, 1);
+    open.splice(best.j, 1); ends.splice(best.j, 1);
+    ends[best.i] = [end(open[best.i], true), end(open[best.i], false)];
   }
   return open.map(({ parts }) => {
     const pts = [], cum = [], ways = [];
@@ -123,10 +125,16 @@ function builtOver(x, z) {
   }
   return onCarriageway(x, z);
 }
+let carriageways = null; // (the roads asked about, each with its box: every mast asks for a few places, along two thousand roads)
 function onCarriageway(x, z, clear = 0.3) {
-  return DAVOS_DATA.roads.some(({ pts, kind, tunnel, bridge, width }) => {
-    if (tunnel || bridge || /foot|path|steps|track|cycle/.test(kind)) return false;
+  carriageways ??= DAVOS_DATA.roads.filter(({ kind, tunnel, bridge }) => !(tunnel || bridge || /foot|path|steps|track|cycle/.test(kind))).map(({ pts, width }) => {
+    const b = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let k = 0; k < pts.length; k += 2) { b[0] = Math.min(b[0], pts[k]); b[1] = Math.min(b[1], pts[k + 1]); b[2] = Math.max(b[2], pts[k]); b[3] = Math.max(b[3], pts[k + 1]); }
+    return { pts, width, b };
+  });
+  return carriageways.some(({ pts, width, b }) => {
     const reach = (width || 5) / 2 + clear;
+    if (b[0] > x + reach || b[2] < x - reach || b[1] > z + reach || b[3] < z - reach) return false;
     for (let k = 2; k < pts.length; k += 2) {
       const ax = pts[k - 2], az = pts[k - 1], bx = pts[k], bz = pts[k + 1];
       if ((ax > x + reach && bx > x + reach) || (ax < x - reach && bx < x - reach) || (az > z + reach && bz > z + reach) || (az < z - reach && bz < z - reach)) continue;
@@ -278,7 +286,8 @@ export function overheadLinePlan() {
   // The feeder lines from cross arm to cross arm
   const done = new Set(), order = new Map(masts.map((m, i) => [m, i])), posts = masts.filter((m) => m.feeder);
   for (const c of chains) {
-    const own = holds.filter((q) => on.get(c).includes(q) || spans.some((s) => s.chain === c && (s.a === q || s.b === q))).sort((a, b) => a.s - b.s).map((q) => q.beam.masts.find((m) => m.feeder)).filter((m, i, l) => m && l.indexOf(m) === i);
+    const here = new Set(on.get(c)); for (const s of spans) if (s.chain === c) here.add(s.a).add(s.b);
+    const own = holds.filter((q) => here.has(q)).sort((a, b) => a.s - b.s).map((q) => q.beam.masts.find((m) => m.feeder)).filter((m, i, l) => m && l.indexOf(m) === i);
     for (let i = 1; i < own.length; i++) {
       const a = own[i - 1], b = own[i], L = Math.hypot(b.x - a.x, b.z - a.z), id = [order.get(a), order.get(b)].sort().join();
       if (L > 75 || done.has(id)) continue;

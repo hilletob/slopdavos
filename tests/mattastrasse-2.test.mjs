@@ -6,6 +6,7 @@ import {
   wallMeasures, wallTriangles
 } from '../js/mattastrasse-2-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
+import { osmRing } from './helpers/house-geometry.mjs';
 
 // (the house as its data have it; how it comes down onto the measured roof: tests/house-settle.test.mjs)
 globalThis.HOUSES_AS_SURVEYED = true;
@@ -15,13 +16,6 @@ const IDS = ['w124794988', 'w124795019', 'w124795035', 'w124795040', 'w124794957
   'w124874502', 'w126895312'];
 // (no batch of their own: left to js/buildings.js; w1159013594's only batch is the minigolf's building site)
 const LEFT = ['w1528681120', 'w124794947', 'w1159013594', 'w1159013612', 'w126895476'];
-const osmRing = (id) => {
-  const b = DAVOS_DATA.buildings.find((q) => q.id === id);
-  if (!b) return null;
-  const r = [];
-  for (let i = 0; i < b.ring.length; i += 2) r.push([b.ring[i], b.ring[i + 1]]);
-  return r;
-};
 
 test('every house of the row, each an OpenStreetMap building, its surveyed batches left out', () => {
   assert.deepEqual(D.houses.map((h) => h.id).sort(), [...IDS].sort());

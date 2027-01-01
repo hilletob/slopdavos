@@ -5,14 +5,8 @@ import {
   HOUSES, STOREY, WIN, groundOutlines, hips, insideRow, onWall, outwardRing, partTop, pointInRing, ringArea2, roofRing, roofY, wallFrame, wallOut
 } from '../js/dischma-row-a-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
+import { osmRing } from './helpers/house-geometry.mjs';
 
-const osmRing = (id) => {
-  const b = DAVOS_DATA.buildings.find((q) => q.id === id);
-  if (!b) return null;
-  const r = [];
-  for (let i = 0; i < b.ring.length; i += 2) r.push([b.ring[i], b.ring[i + 1]]);
-  return r;
-};
 const IDS = ['w219436322', 'w1527724574', 'w117012218', 'w117012344', 'w117012154', 'w117012232', 'w117012336', 'w117012251',
   'w117012240', 'w117012202', 'w126895355', 'w126895491', 'w1527742201', 'w117012265'];
 

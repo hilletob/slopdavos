@@ -4,13 +4,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { FACING, KUENZLI as D, PASSAGE_LENGTH, VIEWS, coveredAt, inPassage, intoPassage, namedWall, onWall, passageStretch, passageWall, pointInRing, storeGround, storeRoof, topOf, wallsOf, windows } from '../js/kuenzli-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { groundHeight } from '../js/terrain.js';
+import { osmRing } from './helpers/house-geometry.mjs';
 
-const osmRing = (id) => {
-  const b = DAVOS_DATA.buildings.find((q) => q.id === id);
-  const r = [];
-  for (let i = 0; i < b.ring.length; i += 2) r.push([b.ring[i], b.ring[i + 1]]);
-  return r;
-};
 const centre = (ring) => ring.reduce((s, p) => [s[0] + p[0] / ring.length, s[1] + p[1] / ring.length], [0, 0]);
 
 test('the volumes: their outlines simple and on OpenStreetMap\'s footprints of the works, their tops over the ground, the store\'s roof falling to the street', () => {

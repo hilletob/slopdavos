@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { finish } from './steps.js';
 
 // js/scene-culling.js
 // Spatial culling for the island-wide static geometry. Most of Manhattan's street furniture and building massing is
@@ -361,13 +362,13 @@ function updateSceneCulling(cameraPosition) {
 // cull (its bounding sphere spans the map). chunkedMeshes() cuts such a non-indexed geometry into square cells by
 // triangle centroid, one mesh per cell, so that the view frustum culls them; `maxDistance` also hides cells farther
 // than that from the camera (thin details: rails), through a THREE.LOD per cell. Returns the objects to add.
-function chunkGeometry(geometry, cell) {
+function* chunkSteps(geometry, cell) {
   const g = geometry.index ? geometry.toNonIndexed() : geometry;
   const pos = g.attributes.position.array;
   const buckets = new Map();
   for (let t = 0, n = pos.length / 9; t < n; t++) {
     const o = t * 9;
-    const key = Math.floor((pos[o] + pos[o + 3] + pos[o + 6]) / 3 / cell) + ',' + Math.floor((pos[o + 2] + pos[o + 5] + pos[o + 8]) / 3 / cell);
+    const key = Math.floor((pos[o] + pos[o + 3] + pos[o + 6]) / 3 / cell) * 65536 + Math.floor((pos[o + 2] + pos[o + 5] + pos[o + 8]) / 3 / cell);
     let list = buckets.get(key);
     if (!list) buckets.set(key, (list = []));
     list.push(t);
@@ -377,8 +378,9 @@ function chunkGeometry(geometry, cell) {
     const part = new THREE.BufferGeometry();
     for (const [name, attr] of Object.entries(g.attributes)) {
       const size = attr.itemSize * 3, src = attr.array, dst = new src.constructor(tris.length * size);
-      for (let k = 0; k < tris.length; k++) dst.set(src.subarray(tris[k] * size, tris[k] * size + size), k * size);
+      for (let k = 0, o = 0; k < tris.length; k++) for (let i = tris[k] * size, e = i + size; i < e;) dst[o++] = src[i++];
       part.setAttribute(name, new THREE.BufferAttribute(dst, attr.itemSize, attr.normalized));
+      yield;
     }
     part.computeBoundingSphere();
     part.computeBoundingBox();
@@ -402,8 +404,10 @@ export function ownedTriangles(geometry, region) {
   return g;
 }
 
-function chunkedMeshes(geometry, material, { cell = 400, maxDistance = Infinity, setup = null } = {}) {
-  const parts = chunkGeometry(geometry, cell);
+const chunkedMeshes = (geometry, material, options) => finish(chunkedMeshSteps(geometry, material, options));
+/** The same in steps (js/steps.js) */
+function* chunkedMeshSteps(geometry, material, { cell = 400, maxDistance = Infinity, setup = null } = {}) {
+  const parts = yield* chunkSteps(geometry, cell);
   geometry.dispose();
   let first = null;
   return parts.map((part) => {
@@ -423,4 +427,4 @@ function chunkedMeshes(geometry, material, { cell = 400, maxDistance = Infinity,
   });
 }
 
-export { setupSceneCulling, updateSceneCulling, SHADOW_PROXY_LAYER, chunkedMeshes, cullInstanced, cullBetween };
+export { setupSceneCulling, updateSceneCulling, SHADOW_PROXY_LAYER, chunkedMeshes, chunkedMeshSteps, cullInstanced, cullBetween };

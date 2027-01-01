@@ -6,17 +6,11 @@ import {
   slopeY, wallFrame
 } from '../js/obere-strasse-2-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
+import { osmRing } from './helpers/house-geometry.mjs';
 
 // (the house as its data have it; how it comes down onto the measured roof: tests/house-settle.test.mjs)
 globalThis.HOUSES_AS_SURVEYED = true;
 
-const osmRing = (id) => {
-  const b = DAVOS_DATA.buildings.find((q) => q.id === id);
-  if (!b) return null;
-  const r = [];
-  for (let i = 0; i < b.ring.length; i += 2) r.push([b.ring[i], b.ring[i + 1]]);
-  return r;
-};
 const IDS = ['w1529973395', 'w123383537', 'w123385352', 'w1529973398', 'w123384627', 'w127653851', 'w1529973400', 'w127653804', 'w127653856',
   'w127653863', 'w123384643', 'w127653849', 'w127653787', 'w122930760', 'w123384631', 'w123384616', 'w123384621', 'w1529620024', 'w123384622',
   'w121860620', 'w123384644', 'w117012195', 'w123384637', 'w123384618', 'w123384611', 'w123384630', 'w123384623', 'w123384613'];

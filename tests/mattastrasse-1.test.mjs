@@ -6,14 +6,8 @@ import {
 } from '../js/mattastrasse-1-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { SHOPS_DATA } from '../js/shops-data.js';
+import { osmRing } from './helpers/house-geometry.mjs';
 
-const osmRing = (id) => {
-  const b = DAVOS_DATA.buildings.find((q) => q.id === id);
-  if (!b) return null;
-  const r = [];
-  for (let i = 0; i < b.ring.length; i += 2) r.push([b.ring[i], b.ring[i + 1]]);
-  return r;
-};
 const IDS = ['w1530254977', 'w124794955', 'w1530254978', 'w124794946', 'w124795046', 'w116881142', 'w126271055', 'w124794951',
   'w1530308095', 'w965237015', 'w124794959', 'w1530308093', 'w1530308092', 'w124794960', 'w1528682843', 'w124794992', 'w124874490'];
 const AREA = ([x, z]) => x > -450 && x < -70 && z > 90 && z < 275;

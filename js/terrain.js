@@ -10,7 +10,7 @@ import { funicularTunnels } from './funicular-track.js';
 import { createBenches, outsideQuads } from './path-bench.js';
 import { deckLimit, fitBridgeEnds } from './bridge-ends.js';
 import { channelAt, channelGround, stretchCorners, subtractQuads } from './channels.js';
-import { inFlatRing } from './ring.js';
+import { inFlatRing, inPairRing } from './ring.js';
 import { ringBounds, ringDistance } from './ground-geometry.js';
 
 // Zurich's relief for the engine (which was written for a flat Manhattan at y = 0).
@@ -147,9 +147,12 @@ export const OVERPASSES = [];
   // (the street of a road underpass, tools/underpass.mjs, has its lid and walls already)
   const underpassIds = new Set((DAVOS_DATA.underpasses || []).map((u) => u.id));
   const streets = DAVOS_DATA.roads.filter((r) => !r.bridge && !r.tunnel && DRIVE.test(r.kind) && r.width >= 2.8 && !underpassIds.has(r.id));
+  // (each street's box first: a deck crosses a handful of the valley's two thousand)
+  const boxes = streets.map(({ pts }) => { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (let i = 0; i < pts.length; i += 2) { x0 = Math.min(x0, pts[i]); x1 = Math.max(x1, pts[i]); z0 = Math.min(z0, pts[i + 1]); z1 = Math.max(z1, pts[i + 1]); } return { x0: x0 - 1, x1: x1 + 1, z0: z0 - 1, z1: z1 + 1 }; });
   for (const d of decks) for (let i = 0; i + 3 < d.pts.length; i += 2) {
     const ax = d.pts[i], az = d.pts[i + 1], bx = d.pts[i + 2], bz = d.pts[i + 3];
-    for (const r of streets) for (let k = 0; k + 3 < r.pts.length; k += 2) {
+    const near = streets.filter((_, q) => Math.max(ax, bx) >= boxes[q].x0 && Math.min(ax, bx) <= boxes[q].x1 && Math.max(az, bz) >= boxes[q].z0 && Math.min(az, bz) <= boxes[q].z1);
+    for (const r of near) for (let k = 0; k + 3 < r.pts.length; k += 2) {
       const cx = r.pts[k], cz = r.pts[k + 1], ex = r.pts[k + 2], ez = r.pts[k + 3];
       const den = (bx - ax) * (ez - cz) - (bz - az) * (ex - cx);
       if (Math.abs(den) < 1e-9) continue;
@@ -316,7 +319,7 @@ export function funicularCutAt(x, z) {
 // Buildings one drives or walks through on two levels: a deck over a floor of its own that the terrain is cut out of (the
 // Pischabahn's parking deck, js/pischa-deck.js). { minX, maxX, minZ, maxZ, deck(x, z), floor(x, z) (NaN outside), cuts }
 const STOREYS = [];
-export function addStorey(s) { STOREYS.push(s); openQuads = null; }
+export function addStorey(s) { STOREYS.push(s); openQuads = openCells = null; }
 /** The storey at (x, z): { deck, floor } (NaN where it has none), or null outside every one; where floors lie over one another
  *  the one nearest to `nearY` */
 export function storeyAt(x, z, nearY) {
@@ -350,7 +353,22 @@ export function trailFloor(x, z) {
   return NaN;
 }
 /** Whether (x, z) lies in an opening, `pad` m about it too */
-export const inOpening = (x, z, pad = 0) => openings().some((q) => x > q.minX - pad && x < q.maxX + pad && z > q.minZ - pad && z < q.maxZ + pad && (pad > 0 || inFlatRing(q.ring.flat(), x, z)));
+export const inOpening = (x, z, pad = 0) => {
+  const list = pad > OPEN_PAD ? openings() : (openCells || cellOpenings()).get(Math.floor(x / OPEN_CELL) * 65536 + Math.floor(z / OPEN_CELL));
+  if (list) for (const q of list) if (x > q.minX - pad && x < q.maxX + pad && z > q.minZ - pad && z < q.maxZ + pad && (pad > 0 || inPairRing(q.ring, x, z))) return true;
+  return false;
+};
+// (by cells: half a million trees and every metre of the walls ask, of some hundred and fifty quads)
+const OPEN_CELL = 32, OPEN_PAD = 2;
+let openCells = null;
+function cellOpenings() {
+  openCells = new Map();
+  for (const q of openings()) for (let i = Math.floor((q.minX - OPEN_PAD) / OPEN_CELL); i <= Math.floor((q.maxX + OPEN_PAD) / OPEN_CELL); i++) for (let j = Math.floor((q.minZ - OPEN_PAD) / OPEN_CELL); j <= Math.floor((q.maxZ + OPEN_PAD) / OPEN_CELL); j++) {
+    const k = i * 65536 + j, list = openCells.get(k);
+    if (list) list.push(q); else openCells.set(k, [q]);
+  }
+  return openCells;
+}
 /** Triangles (positions, weights, sources, nudge as terrain-grid.js splits them) without what lies over an opening; null: none does */
 function outOfOpenings({ positions: p, weights: w, sources, nudge }) {
   if (!openings().length) return null;
@@ -1695,6 +1713,19 @@ export function drapeTrail(geometry, { lift, maxEdge = 4 }) {
   const out = drapeOverlay(cut, { maxEdge, lift, surface: 'trod' });
   cut.dispose();
   return out;
+}
+
+/** Layers laid on the ground a few triangles at a time (js/steps.js), the pieces in order into `out`: merged, they are what one go gives */
+export function* drapeSteps(out, geometry, options, drape = drapeOverlay, batch = 120) {
+  const g = geometry.index ? geometry.toNonIndexed() : geometry, n = g.attributes.position.count;
+  for (let from = 0; from < n; from += batch * 3) {
+    const part = new THREE.BufferGeometry();
+    for (const [name, a] of Object.entries(g.attributes)) part.setAttribute(name, new THREE.BufferAttribute(a.array.subarray(from * a.itemSize, (from + batch * 3) * a.itemSize), a.itemSize, a.normalized));
+    out.push(drape(part, options));
+    part.dispose();
+    yield;
+  }
+  if (g !== geometry) g.dispose();
 }
 
 const _px = new Float64Array(4), _pz = new Float64Array(4), _ph = new Float64Array(4);

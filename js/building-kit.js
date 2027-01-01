@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { abs, attribute, float, floor, hash, mix, mx_noise_float, positionView, positionWorld, smoothstep, step, texture, time, uv, vec3 } from 'three/tsl';
+import { abs, attribute, float, floor, hash, materialReference, mix, mx_noise_float, positionView, positionWorld, smoothstep, step, time, uv, vec3 } from 'three/tsl';
 import { cityUniforms } from './tsl-materials.js';
 import { onWall } from './spital-data.js';
 import { QUALITY } from './quality.js';
@@ -71,10 +71,11 @@ export const roomUV = (x, y, z) => {
 /** Glass lit room by room (its panes' uv: roomUV); `share`, `late`: see litWindow. For the desktop, the phone keeps SIMPLE_SKINS.glow */
 export function roomGlass(colour, { share = 0.4, late = 0.1, seed = 29, roughness = 0.12 } = {}) {
   const m = new THREE.MeshStandardNodeMaterial({ roughness, metalness: 0.5 });
-  m.colorNode = vec3(...colour);
-  m.emissiveNode = litWindow(floor(uv().x), floor(uv().y), seed, { share, late, tone: twoTones([1.0, 0.72, 0.42], [1.0, 0.86, 0.66], 0.6) }).mul(nightGlow());
-  return m;
+  const key = [...colour, share, late, seed].join(); // (the houses whose glass is the same: one graph)
+  if (!roomNodes.has(key)) roomNodes.set(key, { colorNode: vec3(...colour), emissiveNode: litWindow(floor(uv().x), floor(uv().y), seed, { share, late, tone: twoTones([1.0, 0.72, 0.42], [1.0, 0.86, 0.66], 0.6) }).mul(nightGlow()) });
+  return Object.assign(m, roomNodes.get(key));
 }
+const roomNodes = new Map();
 
 // --- The canvas atlas and its decals -----------------------------------------------------------------------------------
 /**
@@ -102,13 +103,18 @@ export function canvasTexture(canvas) {
   return map;
 }
 const decalAtlases = new WeakMap();
+// (the atlas read from the material being drawn: one graph, and so one shader made, for all the houses' decals)
+const decalNodes = new Map();
+function decalNodesFor(shade) {
+  if (!decalNodes.has(shade)) { const t = materialReference('atlas', 'texture'); decalNodes.set(shade, { colorNode: shade === null ? t.rgb : t.rgb.mul(shade), opacityNode: t.a }); }
+  return decalNodes.get(shade);
+}
 
 /** The decals' material: the atlas' colours and alpha, drawn over the wall behind (`shade` darkens the colours) */
 export function decalMaterial(map, { roughness = 0.75, shade = null } = {}) {
   const m = new THREE.MeshStandardNodeMaterial({ roughness, metalness: 0, transparent: true });
-  const t = texture(map, uv());
-  m.colorNode = shade === null ? t.rgb : t.rgb.mul(shade);
-  m.opacityNode = t.a;
+  m.atlas = map;
+  Object.assign(m, decalNodesFor(shade));
   m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2;
   decalAtlases.set(m, map);
   return m;
@@ -151,8 +157,8 @@ export class Builder {
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     const l = Math.hypot(nx, ny, nz) || 1;
     nx /= l; ny /= l; nz /= l;
-    for (const i of [0, 1, 2, 0, 2, 3]) {
-      const p = [a, b, c, d][i];
+    for (let k = 0; k < 6; k++) {
+      const i = k < 3 ? k : k === 3 ? 0 : k - 2, p = i === 0 ? a : i === 1 ? b : i === 2 ? c : d;
       B.pos.push(p[0], p[1], p[2]); B.nrm.push(nx, ny, nz); B.uv.push(uvs[i][0], uvs[i][1]); B.half.push(half);
       if (colour) B.col.push(colour[0], colour[1], colour[2]);
     }

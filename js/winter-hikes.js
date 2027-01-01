@@ -2,10 +2,11 @@ import * as THREE from 'three/webgpu';
 import { abs, attribute, cameraPosition, color, distance, dot, float, floor, fract, max, mix, mx_noise_float, positionGeometry, positionLocal, positionWorld, sin, smoothstep, uv, vec2, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WINTER_HIKES } from './winter-hikes-data.js';
-import { drapeOverlay, groundHeight } from './terrain.js';
+import { drapeSteps, groundHeight } from './terrain.js';
 import { winter, isWinter } from './season.js';
 import { knockablePosts } from './post-fall.js';
-import { chunkedMeshes, ownedTriangles } from './scene-culling.js';
+import { chunkedMeshSteps, ownedTriangles } from './scene-culling.js';
+import { finish } from './steps.js';
 import { REGION_ALL } from './quality.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { bayRoads } from './bus-bays.js';
@@ -56,11 +57,12 @@ function openStretches(t) {
 }
 
 // Indexed strips with mitred joins along the open stretches; uv.x across (-1 left edge .. +1 right edge), uv.y along (m)
-function trailStrips(trails, region) {
+function* trailStrips(trails, region) {
   const geometries = [];
   const hw = TRAIL_WIDTH / 2;
   for (const t of trails) {
     for (const [a, b] of openStretches(t)) {
+      yield;
       const n = b - a + 1;
       if (n < 2) continue;
       const P = (k) => [t.pts[(a + k) * 2], t.pts[(a + k) * 2 + 1]];
@@ -90,7 +92,7 @@ function trailStrips(trails, region) {
       g.setIndex(index);
       g.computeBoundingBox();
       const box = g.boundingBox, own = region.all ? g : region.box(box.min.x, box.max.x, box.min.z, box.max.z) ? ownedTriangles(g, region) : null; // (the mobile profile: a cell's own)
-      if (own) geometries.push(drapeOverlay(own, { maxEdge: 3, lift: TRAIL_LIFT, surface: 'trod' }));
+      if (own) yield* drapeSteps(geometries, own, { maxEdge: 3, lift: TRAIL_LIFT, surface: 'trod' });
       if (own !== g) own?.dispose();
       g.dispose();
     }
@@ -237,25 +239,29 @@ function markerMesh(geometry, material, sites, name, sink) {
 
 let trailMaterial = null; // (one for all cells)
 /** The trodden snow in the region (all at once, or a cell of the phone's: js/world-stream.js winterBuilders) */
-export function hikeSurfaces(region = REGION_ALL) {
-  const geometry = trailStrips(winterTrails(), region);
+export const hikeSurfaces = (region = REGION_ALL) => finish(hikeSteps(winterTrails(), region));
+function* hikeSteps(trails, region) {
+  const geometry = yield* trailStrips(trails, region);
   if (!geometry) return [];
   trailMaterial ??= createTrailMaterial();
   // (1.5 km cells, each dropped beyond 2.5 km, where the 4 m strip is under a pixel wide)
-  return chunkedMeshes(geometry, trailMaterial, { cell: 1500, maxDistance: region.all ? 2500 : Infinity, setup: (mesh) => {
+  return yield* chunkedMeshSteps(geometry, trailMaterial, { cell: 1500, maxDistance: region.all ? 2500 : Infinity, setup: (mesh) => {
     mesh.name = 'Winterwanderwege';
     mesh.receiveShadow = true;
     mesh.renderOrder = 2;
   } });
 }
 
-/** `streamed`: without the trodden snow, which comes cell by cell */
-export function buildWinterHikes(scene, { streamed = false } = {}) {
+/** `streamed`: without the trodden snow, which comes cell by cell; `sample`: see winterHikeSteps */
+export const buildWinterHikes = (scene, options) => finish(winterHikeSteps(scene, options));
+/** The same in steps (js/steps.js). `sample`: one trail with its stakes and signposts, for the shaders (js/winter-scenery.js) */
+export function* winterHikeSteps(scene, { streamed = false, sample = false } = {}) {
   const group = new THREE.Group();
   group.name = 'WinterHikes';
   group.userData.terrain = 'absolute'; // draped above
-  const trails = winterTrails();
-  const surfaces = streamed ? [] : hikeSurfaces();
+  const trails = sample ? winterTrails().slice(0, 1) : winterTrails();
+  const surfaces = streamed ? [] : yield* hikeSteps(trails, REGION_ALL);
+  yield;
   if (surfaces.length) group.add(...surfaces);
   const { stakes, signs } = markerSites(trails);
   if (stakes.length) group.add(markerMesh(stakeGeometry(), createMarkerMaterial({ stake: true }), stakes, 'Winterwanderweg stakes', 0.4));
@@ -266,7 +272,7 @@ export function buildWinterHikes(scene, { streamed = false } = {}) {
   // Not drawn at all in summer; drawn while the loading screen compiles the shaders (js/world-ready.js)
   // so that switching to winter doesn't stall on them
   Object.defineProperty(group, 'visible', {
-    get: () => winter.value > 0 || !worldReady(),
+    get: () => winter.value > 0 || !worldReady() || !!group.userData.introduced, // (js/winter-scenery.js)
     set() {}
   });
   scene.add(group);

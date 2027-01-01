@@ -274,7 +274,13 @@ const extent = (p) => { let a = 0; for (let i = 0; i < p.length; i++) { const q 
  */
 export function outsideQuads(polygon, quads) {
   let pieces = [polygon];
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const p of polygon) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[2] < z0) z0 = p[2]; if (p[2] > z1) z1 = p[2]; }
   for (const quad of quads) {
+    // (most of a junction's quads lie clear of the one triangle: it stays as it is)
+    let qx0 = Infinity, qx1 = -Infinity, qz0 = Infinity, qz1 = -Infinity;
+    for (const q of quad) { if (q[0] < qx0) qx0 = q[0]; if (q[0] > qx1) qx1 = q[0]; if (q[1] < qz0) qz0 = q[1]; if (q[1] > qz1) qz1 = q[1]; }
+    if (qx0 > x1 || qx1 < x0 || qz0 > z1 || qz1 < z0) continue;
     let area = 0;
     for (let i = 0; i < quad.length; i++) { const a = quad[i], b = quad[(i + 1) % quad.length]; area += a[0] * b[1] - b[0] * a[1]; }
     if (Math.abs(area) < 1e-6) continue;

@@ -11,6 +11,7 @@ import { windowDepth } from './window-depth.js';
 import {
   BAY, HOUSES, STOREY, WIN, at, groundOutline, onWall, outwardRing, partTop, pointInRing, roofFrame, roofY, storeyOf, wallFrame, wallOut
 } from './museumstrasse-data.js';
+import { coverIndex } from './ring.js';
 
 export { HOUSES };
 
@@ -152,14 +153,7 @@ function faceUp(B, bucket, [a, b, c, d], up, opt = {}) {
   triUp(B, bucket, [a, c, d], up, opt);
 }
 // (a point inside one of the street's parts, but `self`: the highest of their tops there, or −Infinity)
-function coverAt(self, x, z) {
-  let y = -Infinity;
-  for (const h of HOUSES) for (const p of h.parts) {
-    if (p === self || !pointInRing(p.ring, x, z)) continue;
-    y = Math.max(y, partTop(h, p, x, z));
-  }
-  return y;
-}
+const coverAt = coverIndex(HOUSES, { pointInRing, partTop });
 // The highest ground along a wall from s0 to s1, half a metre out of it
 function groundAlong(F, s0 = 0, s1 = F.len) {
   let hi = -Infinity;

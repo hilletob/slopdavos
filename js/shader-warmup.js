@@ -82,15 +82,17 @@ export async function precompileShaders({ renderer, renderPipeline, scene, camer
   renderEmptyFrame(renderPipeline, scene);
   mark('postFX');
 
-  // Every visible object with frustum culling off (like the warm-up frame, see the loop). Plain meshes that share
-  // a material share its shader, so one job compiles them in turn (the first build serves the rest); every
-  // instanced mesh gets a build of its own unless its chunks share a pipeline.
+  // Every visible object with frustum culling off (like the warm-up frame, see the loop). Plain meshes whose
+  // materials have the same nodes share a shader, so one job compiles them in turn (the first build serves the rest; side
+  // by side each would build it, none finding the other's done); every instanced mesh gets a build of its own unless its
+  // chunks share a pipeline. The long jobs first, or one of them runs on alone at the end.
   // The mobile profile (QUALITY.precompileAll false) only compiles what the start view shows: compileAsync() uploads
   // the vertices of every object it builds for, the whole valley's with the culling off, more than a phone takes at
   // once; the rest compiles as it comes into view.
   const culled = [];
   const jobs = [];
-  const jobByMaterial = new Map();
+  const jobByNodes = new Map(), keys = new Map();
+  const nodesOf = (m) => { if (!keys.has(m)) keys.set(m, m.customProgramCacheKey ? `${m.type},${m.customProgramCacheKey()}` : m); return keys.get(m); };
   const pipelines = new Set();
   camera.updateMatrixWorld();
   const frustum = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -126,14 +128,16 @@ export async function precompileShaders({ renderer, renderPipeline, scene, camer
       jobs.push([o]);
       return;
     }
-    let job = jobByMaterial.get(o.material);
+    const nodes = nodesOf(o.material);
+    let job = jobByNodes.get(nodes);
     if (!job) {
       job = [];
-      jobByMaterial.set(o.material, job);
+      jobByNodes.set(nodes, job);
       jobs.push(job);
     }
     job.push(o);
   });
+  jobs.sort((a, b) => b.length - a.length);
 
   if (scenePass) {
     renderer.setRenderTarget(scenePass.renderTarget);
@@ -156,6 +160,7 @@ export async function precompileShaders({ renderer, renderPipeline, scene, camer
   };
   let next = 0;
   let done = 0;
+  const total = jobs.reduce((n, job) => n + job.length, 0);
   const began = performance.now();
   // (the first lit one by itself: building it sets the sun's shadows up, which changes every later one's key)
   const lit = jobs.find((job) => job[0].isMesh && job[0].receiveShadow && job[0].material?.isMeshStandardNodeMaterial);
@@ -166,20 +171,24 @@ export async function precompileShaders({ renderer, renderPipeline, scene, camer
   scene.traverseVisible((o) => { if (o.isLight) lights.push(o); });
   scene.traverseVisible = (visit) => lights.forEach(visit);
   scene.onBeforeRender = () => {};
+  const tell = () => {
+    if (!status) return;
+    // (a browser that has not kept these shaders yet, on a first visit or after an update, needs a minute and more for them:
+    // the line counts on, or the start looks stuck)
+    const share = { done: Math.floor((done / total) * 100) };
+    const message = performance.now() - began < SLOW_AFTER ? msg('Preparing the graphics: {done} %', 'Die Grafik wird vorbereitet: {done} %', share)
+      : msg('Preparing the graphics: {done} % · the first start takes longer', 'Die Grafik wird vorbereitet: {done} % · der erste Start dauert länger', share);
+    if (status.textContent !== message) status.textContent = message;
+  };
   const worker = async () => {
     while (next < jobs.length) {
       const job = jobs[next++];
       // (on the mobile profile every job is a breadcrumb: a GPU process closed mid-compile names the object it died on)
       if (QUALITY.mobile) boot.stage(`compile ${next}/${jobs.length} ${job[0].name || job[0].type} (${job[0].material?.type || ''})`);
-      for (const object of job) await compile(object);
-      done++;
-      if (status) {
-        // (a browser that has not kept these shaders yet, on a first visit or after an update, needs a minute and more for them:
-        // the line counts on, or the start looks stuck)
-        const share = { done: Math.floor((done / jobs.length) * 100) };
-        const message = performance.now() - began < SLOW_AFTER ? msg('Preparing the graphics: {done} %', 'Die Grafik wird vorbereitet: {done} %', share)
-          : msg('Preparing the graphics: {done} % · the first start takes longer', 'Die Grafik wird vorbereitet: {done} % · der erste Start dauert länger', share);
-        if (status.textContent !== message) status.textContent = message;
+      for (const object of job) {
+        await compile(object);
+        done++;
+        tell();
       }
     }
   };

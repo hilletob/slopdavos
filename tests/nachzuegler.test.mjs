@@ -7,14 +7,8 @@ import {
 } from '../js/nachzuegler-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { groundHeight } from '../js/terrain.js';
+import { distanceToLines, osmRing } from './helpers/house-geometry.mjs';
 
-const osmRing = (id) => {
-  const b = DAVOS_DATA.buildings.find((q) => q.id === id);
-  if (!b) return null;
-  const r = [];
-  for (let i = 0; i < b.ring.length; i += 2) r.push([b.ring[i], b.ring[i + 1]]);
-  return r;
-};
 const IDS = ['w117012238', 'w118240481', 'w127034460'];
 // (in any ring of a house's outline; the distance to the nearest)
 const inOutline = (h, x, z) => outlineRings(h).some((r) => pointInRing(r, x, z));
@@ -246,15 +240,7 @@ test('the streets, the lanes, the neighbours: nothing of the houses, the hall or
 
 test('the railways\' tracks in the open stay clear: every outline, every part and every post 2.2 m and more from its middle', () => {
   const tracks = DAVOS_DATA.railways.filter((r) => !r.tunnel);
-  const toTrack = (x, z) => {
-    let d = Infinity;
-    for (const r of tracks) for (let i = 0; i + 3 < r.pts.length; i += 2) {
-      const [ax, az, bx, bz] = r.pts.slice(i, i + 4), dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-9;
-      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2));
-      d = Math.min(d, Math.hypot(ax + dx * t - x, az + dz * t - z));
-    }
-    return d;
-  };
+  const toTrack = distanceToLines(tracks);
   for (const ring of [...HOUSES.flatMap((h) => [...outlineRings(h), ...h.parts.map((p) => p.ring)]), hallRoof()]) {
     for (let i = 0; i < ring.length; i++) {
       const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length], L = Math.hypot(bx - ax, bz - az);

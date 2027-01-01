@@ -6,14 +6,8 @@ import {
 } from '../js/hohe-promenade-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { groundHeight } from '../js/terrain.js';
+import { osmRing } from './helpers/house-geometry.mjs';
 
-const osmRing = (id) => {
-  const b = DAVOS_DATA.buildings.find((q) => q.id === id);
-  if (!b) return null;
-  const r = [];
-  for (let i = 0; i < b.ring.length; i += 2) r.push([b.ring[i], b.ring[i + 1]]);
-  return r;
-};
 const IDS = ['w127653831', 'w127653808', 'w127653796', 'w127653836', 'w127671950', 'w117012271', 'w118240332', 'w118240384', 'w118240567',
   'w965239518', 'w118240361', 'w118240657', 'w118240659', 'w118240557', 'w118240503', 'w118240486', 'w117012229', 'w1527814751'];
 // (the distance from a point to a ring's edges)

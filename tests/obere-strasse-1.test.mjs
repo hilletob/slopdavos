@@ -7,14 +7,8 @@ import {
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { CLUB_HOTEL } from '../js/club-hotel-data.js';
 import { CLUB_HOTEL_TOWER } from '../js/club-hotel-tower-data.js';
+import { osmRing } from './helpers/house-geometry.mjs';
 
-const osmRing = (id) => {
-  const b = DAVOS_DATA.buildings.find((q) => q.id === id);
-  if (!b) return null;
-  const r = [];
-  for (let i = 0; i < b.ring.length; i += 2) r.push([b.ring[i], b.ring[i + 1]]);
-  return r;
-};
 const IDS = ['w123384794', 'w122816778', 'w97292456', 'w123384807', 'w97292398', 'w97292378', 'w97292308', 'w97292323', 'w97292472',
   'w117012149', 'w123385325', 'w1529977470', 'w127671912', 'w123385338', 'w965238323', 'w127671945', 'w1529974854'];
 // (the houses of the stretch without a batch of their own: left to js/buildings.js)

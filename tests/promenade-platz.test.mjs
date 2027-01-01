@@ -4,15 +4,8 @@ import { readdirSync } from 'node:fs';
 import {
   HOUSES, PARTS, PROMENADE_PLATZ, facesPromenade, groundOutlines, insideRow, onWall, outwardRing, p60South, part, partWalls, pointInRing, ringArea2
 } from '../js/promenade-platz-data.js';
-import { DAVOS_DATA } from '../js/davos-geodata.js';
+import { osmRing } from './helpers/house-geometry.mjs';
 
-const osmRing = (id) => {
-  const b = DAVOS_DATA.buildings.find((x) => x.id === id);
-  if (!b) return null;
-  const out = [];
-  for (let i = 0; i < b.ring.length; i += 2) out.push([b.ring[i], b.ring[i + 1]]);
-  return out;
-};
 const allRings = () => [...groundOutlines().values()].flat().concat(PARTS.filter((p) => !p.osm && !p.attic).map((p) => p.ring));
 
 test('the outlines: of some size, the walls facing out, each in its OpenStreetMap building', () => {

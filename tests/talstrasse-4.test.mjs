@@ -8,14 +8,8 @@ import {
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { SHOPS_DATA } from '../js/shops-data.js';
 import { groundHeight } from '../js/terrain.js';
+import { osmRing } from './helpers/house-geometry.mjs';
 
-const osmRing = (id) => {
-  const b = DAVOS_DATA.buildings.find((q) => q.id === id);
-  if (!b) return null;
-  const r = [];
-  for (let i = 0; i < b.ring.length; i += 2) r.push([b.ring[i], b.ring[i + 1]]);
-  return r;
-};
 const IDS = [
   'w126895475', 'w126895351', 'w126895424', 'w221124742', 'w221124741', 'w117012343', 'w221127689', 'w126895410', 'w117012333', 'w117012213',
   'w117012245', 'w117012169', 'w126895373', 'w126895356', 'w126895437', 'w126895488', 'w126895461', 'w117012327', 'w117012262', 'w126895450',

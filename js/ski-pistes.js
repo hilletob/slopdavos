@@ -4,10 +4,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SKI_PISTES } from './ski-pistes-data.js';
 import { PARK_BANDS } from './snow-park-data.js';
 import { PISTE_LIFT } from './snow-surface.js';
-import { drapeOverlay, surfaceHeight } from './terrain.js';
+import { drapeSteps, surfaceHeight } from './terrain.js';
 import { winter, packedSnow } from './season.js';
 import { QUALITY, REGION_ALL } from './quality.js';
-import { chunkedMeshes, ownedTriangles } from './scene-culling.js';
+import { chunkedMeshSteps, ownedTriangles } from './scene-culling.js';
+import { finish } from './steps.js';
 import { bumpedNormal, groomSample, pisteBase, TILLER_HALF, trackMarks, wearSince } from './groom-map.js';
 import { worldReady } from './world-ready.js';
 
@@ -323,12 +324,14 @@ export const PISTE_DRAPE = { fit: true, lift: PISTE_LIFT }; // (cut along the te
 
 let pisteMaterial = null; // (one for all cells)
 /** The prepared snow in the region (all at once, or a cell of the phone's: js/world-stream.js winterBuilders) */
-export function pisteSurfaces(region = REGION_ALL) {
+export const pisteSurfaces = (region = REGION_ALL) => finish(pisteSteps(groomedPistes(), region)); // (and the snow parks' lines, js/snow-park.js)
+function* pisteSteps(pistes, region) {
   const draped = [];
-  for (const g of groomedPistes()) { // (and the snow parks' lines, js/snow-park.js)
+  for (const g of pistes) {
+    yield;
     g.computeBoundingBox();
     const b = g.boundingBox, own = region.all ? g : region.box(b.min.x, b.max.x, b.min.z, b.max.z) ? ownedTriangles(g, region) : null;
-    if (own) draped.push(drapeOverlay(own, PISTE_DRAPE));
+    if (own) yield* drapeSteps(draped, own, PISTE_DRAPE);
     if (own !== g) own?.dispose();
     g.dispose();
   }
@@ -337,7 +340,8 @@ export function pisteSurfaces(region = REGION_ALL) {
   draped.forEach((g) => g.dispose());
   const triangles = merged.attributes.position.count / 3;
   pisteMaterial ??= createPisteMaterial();
-  const surfaces = chunkedMeshes(merged, pisteMaterial, { cell: 2500, setup: (mesh) => {
+  yield;
+  const surfaces = yield* chunkedMeshSteps(merged, pisteMaterial, { cell: 2500, setup: (mesh) => {
     mesh.name = 'Ski piste surface';
     mesh.receiveShadow = true;
     mesh.renderOrder = 2;
@@ -345,23 +349,28 @@ export function pisteSurfaces(region = REGION_ALL) {
   return { objects: [...surfaces, ...snowDepth(surfaces, pisteMaterial.opacityNode)], triangles };
 }
 
-/** `streamed`: without the prepared snow, which comes cell by cell */
-export function buildSkiPistes(scene, { streamed = false } = {}) {
+/** `streamed`: without the prepared snow, which comes cell by cell; `sample`: see skiPisteSteps */
+export const buildSkiPistes = (scene, options) => finish(skiPisteSteps(scene, options));
+/** The same in steps (js/steps.js). `sample`: one run with its poles and its board, for the shaders (js/winter-scenery.js) */
+export function* skiPisteSteps(scene, { streamed = false, sample = false } = {}) {
   const group = new THREE.Group();
   group.name = 'Ski pistes';
   group.userData.terrain = 'absolute'; // draped above
-  const runs = SKI_PISTES.runs || [], areas = SKI_PISTES.areas || [];
-  const { objects, triangles } = streamed ? { objects: [], triangles: 0 } : pisteSurfaces();
+  const all = SKI_PISTES.runs || [], areas = SKI_PISTES.areas || [];
+  const runs = sample ? all.filter((r) => r.groomed && r.ref && r.ref.length <= 3).slice(0, 1) : all;
+  const { objects, triangles } = streamed ? { objects: [], triangles: 0 } : yield* pisteSteps(sample ? flatPistes(runs, []) : groomedPistes(), REGION_ALL);
+  yield;
   if (objects.length) group.add(...objects);
   const poles = buildPoles(runs);
   if (poles) group.add(poles);
+  yield;
   const boards = buildBoards(runs);
   if (boards) group.add(boards);
   group.userData.stats = { runs: runs.length, areas: areas.length, triangles, poles: poles ? poles.count : 0, boards: boards ? boards.count : 0 };
   // Not drawn at all in summer; drawn while the loading screen compiles the shaders (js/world-ready.js)
   // so that switching to winter doesn't stall on them (as js/loipen.js)
   Object.defineProperty(group, 'visible', {
-    get: () => winter.value > 0 || !worldReady(),
+    get: () => winter.value > 0 || !worldReady() || !!group.userData.introduced, // (js/winter-scenery.js)
     set() {}
   });
   scene.add(group);

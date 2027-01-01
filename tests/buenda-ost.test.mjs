@@ -5,14 +5,8 @@ import {
   HOUSES, STOREY, WIN, groundOutlines, insideQuarter, onWall, outwardRing, partTop, planeY, pointInRing, ringArea2, roofRing, roofY, wallFrame, wallOut
 } from '../js/buenda-ost-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
+import { osmRing } from './helpers/house-geometry.mjs';
 
-const osmRing = (id) => {
-  const b = DAVOS_DATA.buildings.find((q) => q.id === id);
-  if (!b) return null;
-  const r = [];
-  for (let i = 0; i < b.ring.length; i += 2) r.push([b.ring[i], b.ring[i + 1]]);
-  return r;
-};
 const IDS = ['w127025175', 'w127025148', 'w127025176', 'w127034373', 'w127025169', 'w127025166', 'w127025154', 'w127025158',
   'w127025160', 'w127034279', 'w127025152'];
 // (the distance from a point to a ring's edges)

@@ -8,6 +8,22 @@ export const CHANGELOG = [
     date: '2027-01-02',
     models: [
       {
+        id: 'ladebildschirm',
+        title: { de: 'Ladebildschirm', en: 'Loading screen' },
+        text: {
+          de: 'Beim Laden ziehen Bilder aus dem Spiel vorbei, passend zu Jahres- und Tageszeit, jedes mit einer kurzen Zeile über Davos oder das Spiel. Daneben füllt sich eine Karte des Tals mit dem, was gerade gebaut wird: Gelände, Strassen, Häuser, Gleise und Wald.',
+          en: 'While the game loads, pictures from it pass by, matching the season and the time of day, each with a short line about Davos or the game. Beside them a map of the valley fills with what is being built: ground, streets, houses, tracks and woods.'
+        }
+      },
+      {
+        id: 'schneller-start', fresh: 'text',
+        title: { de: 'Schneller im Spiel', en: 'Quicker into the game' },
+        text: {
+          de: 'Am Computer ist das Tal rund ein Viertel schneller aufgebaut, auch am Handy geht es kürzer. Am Aussehen ändert sich nichts.',
+          en: 'On a computer the valley is built about a quarter faster, and on a phone it takes less time too. Nothing looks different.'
+        }
+      },
+      {
         id: 'boden-uebergaenge',
         title: { de: 'Boden ohne Kanten', en: 'Ground without edges' },
         text: {

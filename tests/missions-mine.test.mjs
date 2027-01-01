@@ -8,7 +8,6 @@ import { BRIDGE, DEAD, ESCAPE, NODES, QUIZ, TOUR, UP_WAY, answerTour, createTour
 import { Cave, Rockfall, bakeLight, createWalker, gallery, hall, probeLight, stepWalker, wayAt } from '../js/mine-cave.js';
 import { MISSIONS, getMission } from '../js/missions-data.js';
 import { medalFor } from '../js/missions-progress.js';
-import { DAVOS_DATA } from '../js/davos-geodata.js';
 
 // (the Silberberg's rules are free of three.js and the DOM: the bots play both missions here)
 

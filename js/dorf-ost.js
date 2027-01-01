@@ -10,6 +10,7 @@ import { windowDepth } from './window-depth.js';
 import {
   BAY, COLOURS, HOUSES, STOREY, WIN, groundOutlines, onWall, outlineRings, outwardRing, partTop, pointInRing, roofEdges, roofY, solid, storeyOf, wallFrame, wallOut, winOf
 } from './dorf-ost-data.js';
+import { coverIndex } from './ring.js';
 
 export { HOUSES };
 
@@ -144,14 +145,7 @@ function flatFace(B, ring, y, up, colour) {
   for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(contour, [])) triUp(B, 'trim', [ring[i], ring[j], ring[k]].map(([x, z]) => [x, y, z]), up, { colour });
 }
 // (a point inside one of the quarter's solid parts, but `self`: the highest of their tops there, or −Infinity)
-function coverAt(self, x, z) {
-  let y = -Infinity;
-  for (const h of HOUSES) for (const p of h.parts) {
-    if (p === self || !solid(p) || !pointInRing(p.ring, x, z)) continue;
-    y = Math.max(y, partTop(h, p, x, z));
-  }
-  return y;
-}
+const coverAt = coverIndex(HOUSES, { solid, pointInRing, partTop });
 // A wall's top at a point just inside it: its part's flat roof, or its pitched roof there; where that roof does not reach
 // (a notch the survey leaves between two batches' roofs), the highest other roof of the house there, else its own roof's
 // eaves (its lowest corner), never the roof's plane carried on past its edge

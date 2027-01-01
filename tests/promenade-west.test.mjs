@@ -6,14 +6,8 @@ import {
 } from '../js/promenade-west-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { groundHeight } from '../js/terrain.js';
+import { osmRing } from './helpers/house-geometry.mjs';
 
-const osmRing = (id) => {
-  const b = DAVOS_DATA.buildings.find((q) => q.id === id);
-  if (!b) return null;
-  const r = [];
-  for (let i = 0; i < b.ring.length; i += 2) r.push([b.ring[i], b.ring[i + 1]]);
-  return r;
-};
 const IDS = ['w97292460', 'w97292407', 'w97292428', 'w97292351', 'w97292464', 'w97292427', 'w97292440', 'w219457241', 'w1530258238',
   'w122816773', 'w219457242', 'w219457240', 'w122816820', 'w122816823', 'w122816745', 'w127947038', 'w127946903', 'w127946879',
   'w127947031', 'w127946882', 'w127946963'];

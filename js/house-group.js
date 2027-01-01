@@ -10,6 +10,7 @@ import { isBare } from './oberhoefji-photo.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, rectMask, twoTones, worldNoise } from './building-kit.js';
 import { windowDepth } from './window-depth.js';
 import { ROOF_KINDS, surveyedRoof } from './village-roofs.js';
+import { coverIndex } from './ring.js';
 
 // The engine of the quarters rebuilt by hand house by house from swissBUILDINGS3D (js/bedraweg.js and the thirty-five
 // like it: each a thin module of its name, its data module js/<quarter>-data.js and a few options). Each house's surveyed
@@ -251,14 +252,7 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
     for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(contour, [])) triUp(B, 'trim', [ring[i], ring[j], ring[k]].map(([x, z]) => [x, y, z]), up, { colour });
   }
   // (a point inside one of the quarter's solid parts, but `self`: the highest of their tops there, or −Infinity)
-  function coverAt(self, x, z) {
-    let y = -Infinity;
-    for (const h of HOUSES) for (const p of h.parts) {
-      if (p === self || !solid(p) || !pointInRing(p.ring, x, z)) continue;
-      y = Math.max(y, partTop(h, p, x, z));
-    }
-    return y;
-  }
+  const coverAt = coverIndex(HOUSES, { solid, pointInRing, partTop });
   // The highest ground along a wall from s0 to s1, half a metre out of it
   function groundAlong(F, s0 = 0, s1 = F.len) {
     let hi = -Infinity;
