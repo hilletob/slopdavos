@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildTunnels, ROAD_BORE, RAIL_BORE } from '../js/tunnels.js';
-import { getRoadTunnels, getRhBTunnels } from '../js/terrain.js';
+import { getRoadTunnels, getRhBTunnels, tunnelOpenRuns } from '../js/terrain.js';
 
 const group = buildTunnels({ add() {} });
 const mesh = (name) => group.children.find((m) => m.name === `tunnels ${name}`);
@@ -10,10 +10,11 @@ const triangles = (m) => m.geometry.attributes.position.count / 3;
 test('the tunnels stay a few draw calls and a modest number of triangles', () => {
   // (ten materials, and the Seegalerie's: its white wall, its windows' glass, the grass at its foot and its meadow, one
   // piece per terrain chunk; the Seehorn gallery's concrete and its meadow; and the meadow over the cut-and-cover boxes of the short road tunnels, likewise per chunk;
-  // and the mouth in the cliff at the Landwasserviadukt: its stone frame and the rock around it)
-  assert.ok(group.children.length <= 21, `${group.children.length} meshes`);
+  // and the mouths in the cliff at the Landwasserviadukt and above Filisur: their stone frames and the rock around them;
+  // and the railway's portals: their quarry stone and their cut stones)
+  assert.ok(group.children.length <= 25, `${group.children.length} meshes`);
   const total = group.children.reduce((sum, m) => sum + triangles(m), 0);
-  assert.ok(total < 41000, `${total} triangles`);
+  assert.ok(total < 53000, `${total} triangles`);
 });
 
 test('the bore is lit without a single real light', () => {
@@ -48,4 +49,22 @@ test('the Landwassertunnel has its SOS niches', () => {
   const signs = mesh('signs').geometry.attributes;
   assert.equal(signs.tone.count, signs.position.count);
   assert.ok(triangles(mesh('signs')) / 30 >= Math.floor(longest / ROAD_BORE.sos) - 1, 'one every ~150 m');
+});
+
+test('the railway portals of stone leave the loading gauge free and stand over the bore', () => {
+  const parts = ['masonry', 'dressed'].map((n) => group.children.find((m) => m.name === `tunnels ${n}`).geometry.attributes.position);
+  let mouths = 0;
+  for (const t of getRhBTunnels()) {
+    if (t.cliff || t.length < 40) continue;
+    const runs = tunnelOpenRuns(t), start = runs[0]?.from === 0 ? runs[0].to : 0, p = t.at(start);
+    let crown = -Infinity, seen = 0;
+    for (const a of parts) for (let i = 0; i < a.count; i++) {
+      const dx = a.getX(i) - p.x, dz = a.getZ(i) - p.z, along = dx * p.dx + dz * p.dz, side = -dx * p.dz + dz * p.dx, up = a.getY(i) - p.y;
+      if (Math.abs(along) > 1.4 || Math.abs(side) > 5) continue;
+      seen++; crown = Math.max(crown, up);
+      assert.ok(Math.abs(side) > 1.9 || up > 4.6 || up < 0.01, `${t.id}: stone at ${side.toFixed(2)} across, ${up.toFixed(2)} up`);
+    }
+    if (seen) { mouths++; assert.ok(crown > 6.5, `${t.id}: ${crown} m`); }
+  }
+  assert.ok(mouths >= 12, `${mouths} portals`);
 });

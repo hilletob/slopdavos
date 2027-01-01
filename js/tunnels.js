@@ -6,6 +6,8 @@ import { addSeehornGallery, layLid, lowerSeehornFoot } from './seehorn-gallery.j
 import { boreBeamLight, cityUniforms } from './tsl-materials.js';
 import { drapeLikeTerrain } from './swissimage.js';
 import { snowyGround } from './season.js';
+import { rubbleStone } from './rubble-stone.js';
+import { QUALITY } from './quality.js';
 
 // The mountain is the roof above a tunnel; terrain.js cuts its surface open at the mouths. Drawn here, at the height of
 // the road or the track: the open cut (floor and retaining walls up to the ground) and, from the mouth on, the bore
@@ -171,6 +173,8 @@ const MATERIALS = {
   ballastOut: new THREE.MeshStandardNodeMaterial({ color: 0x55575a, roughness: 1, side: THREE.DoubleSide }),
   concrete: new THREE.MeshStandardNodeMaterial({ color: 0x8c8b84, roughness: 0.96, side: THREE.DoubleSide }),
   stone: new THREE.MeshStandardNodeMaterial({ roughness: 0.96, side: THREE.DoubleSide }), // (the frame of a mouth in a cliff)
+  masonry: new THREE.MeshStandardNodeMaterial({ color: 0x8d877c, roughness: 0.95, side: THREE.DoubleSide }), // (the railway's portals and the walls of its cuts)
+  dressed: new THREE.MeshStandardNodeMaterial({ roughness: 0.9, side: THREE.DoubleSide }), // (the portals' cut stones: the ring, the jambs, the coping)
   steel: new THREE.MeshStandardNodeMaterial({ color: 0x85898a, metalness: 0.65, roughness: 0.45, side: THREE.DoubleSide }),
   marking: new THREE.MeshStandardNodeMaterial({ color: 0xd7d3bb, roughness: 0.8, side: THREE.DoubleSide }), // (the open cuts'; the bore paints its own)
   roadFloor: boreFloorMaterial(ROAD_BORE, true),
@@ -190,6 +194,9 @@ MATERIALS.galleryFoot.colorNode = snowyGround(mix(vec3(0.075, 0.12, 0.04), vec3(
 MATERIALS.seehorn.colorNode = vec3(0.47, 0.465, 0.44).mul(mx_noise_float(positionWorld.mul(0.6)).mul(0.1).add(mx_noise_float(positionWorld.mul(vec3(2.6, 0.25, 2.6))).mul(0.09)).add(0.97))
   .mul(mix(vec3(1), vec3(0.42, 0.5, 0.6), smoothstep(0.6, 0.95, normalWorld.y.negate()))); // (the slab's underside: no light comes up to it from a bright meadow)
 MATERIALS.stone.colorNode = vec3(0.15, 0.145, 0.134).mul(mx_noise_float(positionWorld.mul(1.9)).mul(0.22).add(mx_noise_float(positionWorld.mul(7)).mul(0.14)).add(0.95));
+// (the wall's own metres from its face: along it by the normal, up it by the height)
+if (!QUALITY.simpleMaterials) MATERIALS.masonry.colorNode = rubbleStone(positionWorld.x.mul(normalWorld.z).sub(positionWorld.z.mul(normalWorld.x)), positionWorld.y);
+MATERIALS.dressed.colorNode = vec3(0.36, 0.35, 0.325).mul(mx_noise_float(positionWorld.mul(1.3)).mul(0.2).add(mx_noise_float(positionWorld.mul(9)).mul(0.1)).add(0.95));
 MATERIALS.signs.colorNode = attribute('tone', 'vec3');
 // (seen from outside a bore lies in the haze like its portal; within there is none)
 for (const name of ['roadFloor', 'roadLining', 'railFloor', 'railLining', 'signs']) MATERIALS[name].hazeNode = cityUniforms.uOpenAir;
@@ -283,6 +290,51 @@ function addMouth(parts, p, half, height, dir, arch, cliff = false) {
       continue;
     }
     wall(at(p, s0, height), at(p, s1, height), at(p, s1, Math.max(top1, height)), at(p, s0, Math.max(top0, height)));
+  }
+}
+
+// A mouth of the railway's: the portal of quarry stone, as the line's builders left them (1909): the face with its arch, the ring of cut
+// stones a hand proud of it, jambs of long and short ones, a coping over it; above, where the slope is higher, the wall on up to it.
+const PORTAL = { wing: 1.05, face: 0.5, proud: 0.09, inset: 0.1, ring: 0.62, over: 1.35, stones: 13 };
+function addPortal(parts, p, half, height, dir, arch) {
+  const G = PORTAL, spring = height - 2, w = half - G.inset, wide = half + G.wing, top0 = Math.max(...[-half, -half / 2, 0, half / 2, half].map((o) => groundAt(p, o) - p.y)) + 0.35;
+  const H = Math.min(Math.max(height + G.over, top0), height + 3.4), c = (s, u, d) => [p.x - p.dz * s - p.dx * dir * d, p.y + u, p.z + p.dx * s - p.dz * dir * d]; // (d: out of the mountain)
+  // (the arch as the lining has it, in more chords and a hand further in, so that its edge never shows)
+  const curve = (t, out = 0) => { const a = Math.PI * t, crown = (half * 0.56 + out * 0.3); return [-(Math.cos(a) * (w - crown + out) + Math.sign(Math.round(Math.cos(a) * 1e6)) * crown * Math.min(1, Math.abs(Math.cos(a)) * 1.6)), spring + Math.sin(a) * (2 - G.inset + out)]; };
+  const n = 20, edge = Array.from({ length: n + 1 }, (_, i) => curve(i / n));
+  const M = parts.masonry, D = parts.dressed;
+  for (const sign of [-1, 1]) {
+    quad(M, c(sign * w, -1, G.face), c(sign * wide, -1, G.face), c(sign * wide, H, G.face), c(sign * w, H, G.face));
+    quad(M, c(sign * wide, -1, G.face), c(sign * wide, -1, -1.2), c(sign * wide, H, -1.2), c(sign * wide, H, G.face));
+    quad(D, c(sign * w, -0.2, G.face), c(sign * w, -0.2, -0.05), c(sign * w, spring, -0.05), c(sign * w, spring, G.face));
+  }
+  for (let i = 0; i < n; i++) {
+    const [s0, u0] = edge[i], [s1, u1] = edge[i + 1];
+    quad(M, c(s0, u0, G.face), c(s1, u1, G.face), c(s1, H, G.face), c(s0, H, G.face));
+    quad(D, c(s0, u0, G.face), c(s1, u1, G.face), c(s1, u1, -0.05), c(s0, u0, -0.05));
+  }
+  // (closing what lies between this edge and the lining's)
+  for (const sign of [-1, 1]) {
+    quad(D, c(sign * w, -0.2, -0.05), c(sign * half, -0.2, -0.05), c(sign * half, height, -0.05), c(sign * w, height, -0.05));
+  }
+  for (let i = 0; i < n; i++) { const [s0, u0] = edge[i], [s1, u1] = edge[i + 1]; quad(D, c(s0, u0, -0.05), c(s1, u1, -0.05), c(s1, height + 0.05, -0.05), c(s0, height + 0.05, -0.05)); }
+  // the ring's stones: proud of the face, a joint between them, the keystone a little longer
+  const front = G.face + G.proud, stone = (q) => {
+    quad(D, ...q.map(([s, u]) => c(s, u, front)));
+    for (let k = 0; k < 4; k++) { const [a, b] = [q[k], q[(k + 1) % 4]]; quad(D, c(a[0], a[1], front), c(b[0], b[1], front), c(b[0], b[1], G.face - 0.02), c(a[0], a[1], G.face - 0.02)); }
+  };
+  for (let k = 0; k < G.stones; k++) {
+    const t0 = k / G.stones + 0.0025, t1 = (k + 1) / G.stones - 0.0025, out = G.ring + (k === (G.stones - 1) / 2 ? 0.16 : 0);
+    stone([curve(t0), curve(t1), curve(t1, out), curve(t0, out)]);
+  }
+  for (const sign of [-1, 1]) for (let u = -0.1, k = 0; u < spring - 0.05; k++) {
+    const u1 = Math.min(spring, u + 0.56), long = k % 2 ? G.ring + 0.2 : G.ring - 0.1;
+    stone([[sign * w, u + 0.012], [sign * (w + long), u + 0.012], [sign * (w + long), u1 - 0.012], [sign * w, u1 - 0.012]]); u = u1;
+  }
+  box(D, p, 0, H, wide + 0.14, 0.28, -dir * (G.face - 0.35), 1.0);
+  for (let i = 0; i < 6; i++) {
+    const s0 = -half + half * i / 3, s1 = s0 + half / 3, a = groundAt(p, s0) - p.y + 0.3, b = groundAt(p, s1) - p.y + 0.3;
+    if (a > H || b > H) quad(M, at(p, s0, H), at(p, s1, H), at(p, s1, Math.max(b, H)), at(p, s0, Math.max(a, H)));
   }
 }
 
@@ -475,7 +527,7 @@ function addTunnel(parts, profile, railway) {
           continue;
         }
         if (topA <= 0 && topB <= 0) continue;
-        quad(parts.concrete, at(a, side, 0), at(b, side, 0), at(b, side, Math.max(topB, 0)), at(a, side, Math.max(topA, 0)));
+        quad(railway ? parts.masonry : parts.concrete, at(a, side, 0), at(b, side, 0), at(b, side, Math.max(topB, 0)), at(a, side, Math.max(topA, 0)));
       }
     } else {
       const ma = toMouth(s0), mb = toMouth(s1), boxed = inBox((s0 + s1) / 2), section = boxed ? boxArch : arch;
@@ -508,7 +560,8 @@ function addTunnel(parts, profile, railway) {
   }
   for (const [s, dir] of mouths) {
     const boxed = boxMouths.some(([m]) => m === s);
-    addMouth(parts, profile.at(s), half, boxed ? BOX.clear : height, dir, boxed ? boxArch : arch, inCliff(s));
+    if (railway && !inCliff(s)) addPortal(parts, profile.at(s), half, height, dir, arch);
+    else addMouth(parts, profile.at(s), half, boxed ? BOX.clear : height, dir, boxed ? boxArch : arch, inCliff(s));
   }
   if (profile.cliff?.[0]) cliffFoot(parts, ahead(profile.at(0), -0.32), half);
   if (profile.cliff?.[1]) cliffFoot(parts, ahead(profile.at(profile.length), 0.32), half);

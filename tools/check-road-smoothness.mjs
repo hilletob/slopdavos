@@ -17,7 +17,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseTerrain, gridHeight } from '../js/terrain-grid.js';
+import { cellAt, parseTerrain, gridHeight } from '../js/terrain-grid.js';
 import { lonLatToWorld } from '../js/davos-frame.js';
 import { polygons, bbox as ringBox } from './osm-geometry.mjs';
 import { STREET_KINDS, streetWidth } from './road-widths.mjs';
@@ -44,7 +44,7 @@ const reasonAt = (x, z) => {
   const r = [held[k], held[k + grid.cols + 1], held[u - i >= v - j ? k + 1 : k + grid.cols]].filter((c) => c);
   return r.length ? Math.min(...r) : 0;
 };
-const inside = (p) => p.x > grid.minX + 1 && p.x < grid.maxX - 1 && p.z > grid.minZ + 1 && p.z < grid.maxZ - 1;
+const inside = (p) => [[0, 0], [-6, 0], [6, 0], [0, -6], [0, 6]].every(([a, b]) => cellAt(grid, p.x + a, p.z + b) >= 0); // (the map's outline: beyond it there is no street)
 
 // Ends of bridges and tunnels: the ramps there meet a deck, not the ground — left out within a few metres
 const structureEnds = [];
