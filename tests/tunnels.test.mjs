@@ -13,7 +13,7 @@ test('the tunnels stay a few draw calls and a modest number of triangles', () =>
   // and the mouth in the cliff at the Landwasserviadukt: its stone frame and the rock around it)
   assert.ok(group.children.length <= 21, `${group.children.length} meshes`);
   const total = group.children.reduce((sum, m) => sum + triangles(m), 0);
-  assert.ok(total < 39000, `${total} triangles`);
+  assert.ok(total < 41000, `${total} triangles`);
 });
 
 test('the bore is lit without a single real light', () => {

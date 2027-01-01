@@ -14,6 +14,7 @@ import { windowDepth } from './window-depth.js';
 import {
   WEISSFLUHJOCH, footprints, skinOf, hallBoxes, onWall, outFrame, outwardRing, partAt, partById, roofAt, ropeCrossing, segmentInBox, wallFrame
 } from './weissfluhjoch-data.js';
+import { carveStation } from './parsenn-rooms.js';
 
 export { WEISSFLUHJOCH };
 
@@ -522,6 +523,7 @@ export function buildWeissfluhjoch(scene) {
   buildRailings(B); buildRestaurant(B); buildPiers(B, colliders); buildTerrace(B, colliders); buildYard(B, colliders); buildFronts(B);
   M.decal = decalMaterial(atlasTexture());
   root.add(...B.meshes(M));
+  carveStation(root, 'weissfluhjoch'); // (the rooms one walks through: js/parsenn-rooms.js)
   scene.add(root);
   return settled('weissfluhjoch', { group: root, colliders });
 }

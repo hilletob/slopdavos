@@ -447,6 +447,8 @@ function addTunnel(parts, profile, railway) {
   }
   mouths.push(...boxMouths);
   const toMouth = (s) => mouths.reduce((best, [m]) => Math.min(best, Math.abs(s - m)), Infinity);
+  // (on to a station underground, whose hall js/parsenn-rooms.js builds: its first FUNICULAR_HALL m)
+  const lined = (s) => (profile.stationStart ? s > FUNICULAR_HALL.start : profile.stationEnd && s < profile.length - FUNICULAR_HALL.end);
   // The cross-sections: every 2 m along an open cut (its walls follow the ground), every 8 m in the bore
   const stops = new Set([0, profile.length, ...profile.cumulative]);
   for (const r of [...runs, ...boxes]) { stops.add(r.from); stops.add(r.to); }
@@ -518,7 +520,7 @@ function addTunnel(parts, profile, railway) {
 // machinist's camera rides in js/missions-parsenn.js' own tube). Where the mountain is too thin for a bore, a cut-and-cover
 // gallery: the terrain is cut (js/terrain.js), the concrete box's walls rise to the ground or the roof, its lid follows
 // the slope.
-const FUNICULAR_REACH = 40;
+const FUNICULAR_REACH = 40, FUNICULAR_HALL = { start: 27.6, end: 21.2 };
 function addFunicularTunnel(parts, profile) {
   const t = funicularTunnelParts(profile);
   if (!t) return;
@@ -527,8 +529,12 @@ function addFunicularTunnel(parts, profile) {
   if (!profile.stationStart) mouths.push([t.from, 1]);
   if (!profile.stationEnd) mouths.push([t.to, -1]);
   const toMouth = (s) => mouths.reduce((best, [m]) => Math.min(best, Math.abs(s - m)), Infinity);
+  // (on to a station underground, whose hall js/parsenn-rooms.js builds: its first FUNICULAR_HALL m)
+  const lined = (s) => (profile.stationStart ? s > FUNICULAR_HALL.start : profile.stationEnd && s < profile.length - FUNICULAR_HALL.end);
   const inGallery = (s) => t.galleries.some((r) => s >= r.from && s <= r.to);
   const stops = new Set([t.from, t.to]);
+  if (profile.stationStart) stops.add(FUNICULAR_HALL.start);
+  if (profile.stationEnd) stops.add(profile.length - FUNICULAR_HALL.end);
   for (const r of t.galleries) { stops.add(r.from); stops.add(r.to); }
   for (let s = t.from; s < t.to; s += 2) stops.add(s);
   const list = [...stops].filter((s) => s >= t.from && s <= t.to).sort((a, b) => a - b).filter((s, i, all) => i === 0 || s - all[i - 1] > 0.05);
@@ -536,8 +542,8 @@ function addFunicularTunnel(parts, profile) {
   for (let i = 0; i + 1 < list.length; i++) {
     const s0 = list[i], s1 = list[i + 1], mid = (s0 + s1) / 2;
     const a = profile.at(s0), b = profile.at(s1);
-    if (toMouth(mid) <= FUNICULAR_REACH) {
-      const ma = toMouth(s0), mb = toMouth(s1);
+    if (toMouth(mid) <= FUNICULAR_REACH || lined(mid)) {
+      const ma = Math.min(FUNICULAR_REACH, toMouth(s0)), mb = Math.min(FUNICULAR_REACH, toMouth(s1));
       boreStrip(parts.railFloor, a, b, -half, floorUp, half, floorUp, ma, mb);
       for (const sign of [-1, 1]) for (let k = 0; k + 1 < arch.length; k++) boreStrip(parts.railLining, a, b, sign * arch[k][0], arch[k][1], sign * arch[k + 1][0], arch[k + 1][1], ma, mb);
       const crown = arch.at(-1);

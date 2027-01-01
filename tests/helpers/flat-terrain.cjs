@@ -5,6 +5,7 @@ const terrain = {
   surfaceHeight: () => 0,
   cameraGround: () => 0,
   deckHeight: () => NaN,
+  ceilingAt: () => NaN,
   deckHalfWidth: () => 3,
   waterSurfaceHeight: () => 0,
   // The engine's own flat world: roadway at 0, raised sidewalks

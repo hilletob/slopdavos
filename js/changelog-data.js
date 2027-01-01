@@ -8,6 +8,14 @@ export const CHANGELOG = [
     date: '2027-01-01',
     models: [
       {
+        id: 'parsennbahn-innen', fresh: 'news', shots: ['parsennbahn-innen-halle', 'parsennbahn-innen-schifer'],
+        title: { de: 'Parsennbahn: Stationen von innen', en: 'Parsennbahn: the stations from the inside' },
+        text: {
+          de: 'Die Stationen der Parsennbahn sind begehbar. In Davos Dorf führt der Weg von der Kasse durch die Drehkreuze und die Warteschlange zum Perron. Auf dem Höhenweg steigt man in der Halle um und kommt über eine Treppe ins Restaurant. Auf dem Weissfluhjoch gehen Gänge zur Gipfelbahn, zur Schiferbahn und hinaus auf die Terrasse. Im Winter haben die Wartenden Ski und Snowboards dabei. Fotos gab es nicht für alle Räume: Schalterhalle, Restaurants und Gänge sind frei gestaltet.',
+          en: 'The stations of the Parsennbahn can be walked through. In Davos Dorf the way leads from the ticket desk through the turnstiles and the queue to the platform. At the Höhenweg one changes trains inside the hall and takes a flight of stairs to the restaurant. On the Weissfluhjoch passages lead to the Gipfelbahn, to the Schiferbahn and out onto the terrace. In winter those waiting have their skis and snowboards with them. There were no photographs of every room: the ticket hall, the restaurants and the passages are freely designed.'
+        }
+      },
+      {
         id: 'bahnhof-filisur', shots: ['bahnhof-filisur-perron'],
         title: { de: 'Bahnhof Filisur', en: 'Filisur station' },
         text: {

@@ -16,7 +16,7 @@ import { LIVE, QUALITY } from './quality.js';
 import { winter, ALPINE_TONE } from './season.js';
 import { flagWind } from './flag-wave.js';
 import { DAVOS_DATA } from './davos-geodata.js';
-import { groundHeight, groundNormal, inOpening, meadowFloor, onMappedWater, openingsIn, streamAt, surfaceHeight } from './terrain.js';
+import { funicularCutAt, groundHeight, groundNormal, inOpening, meadowFloor, onMappedWater, openingsIn, streamAt, surfaceHeight } from './terrain.js';
 import { standLift, yardsReady } from './drawn-ground.js';
 import { railClearance } from './rail-clearance.js';
 import { GROUND_SPORTS } from './ground-sports-data.js';
@@ -112,7 +112,7 @@ function covered(x, z, y, inHouse) {
   laid ??= boxed([...GROUND_SPORTS.sites.flatMap((s) => s.surfaces), ...GOLF.areas.filter((a) => a.kind !== 'rough')]);
   const m = meadowFloor(x, z);
   if (m === m) return false;
-  if (surfaceHeight(x, z) - y > 0.03 || standLift(x, z, y, false) > 0 || onRails(x, z, 0.6) || inHouse(x, z) || cutOpen(x, z)) return true;
+  if (surfaceHeight(x, z) - y > 0.03 || standLift(x, z, y, false) > 0 || onRails(x, z, 0.6) || inHouse(x, z) || cutOpen(x, z) || funicularCutAt(x, z)) return true;
   if (x > 384 && x < 428 && z > -186 && z < -161) return true; // (the minigolf at the Waldhuus)
   if (onMappedWater(DAVOS_DATA.water, x, z)) return true;
   const s = streamAt(x, z);

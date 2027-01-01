@@ -111,7 +111,7 @@ export const WEISSFLUHJOCH = {
     { part: 'gipfel-bay', a: [-2004.16, -4137.36], b: [-2005.14, -4129.84], from: 1.3, to: 6.1, y0: 1107.9, y1: 1109.4, cell: 'sign' }
   ],
   // The ropes' openings: the Schifer gondola's in the gondola hall's north wall (the Gipfelbahn's cabins enter the mouths)
-  openings: [{ lift: 'Schiferbahn 2', a: [-1952.3, -4162.2], b: [-1962.5, -4162.6], half: 2.6, y0: 1103.2, y1: 1111.0 }],
+  openings: [{ lift: 'Schiferbahn 2', a: [-1952.3, -4162.2], b: [-1962.5, -4162.6], half: 4.0, y0: 1099.6, y1: 1108.2 }],
   // The Gipfelbahn's mouths, a hole in each tower's west wall (a → b, its middle `s` m along it), and the end of its rope 3.2 m
   // inside them (js/bergbahnen.js ropeSupports), at the height at which the cabins stand on the floor; the lanes 13 m apart
   mouths: [

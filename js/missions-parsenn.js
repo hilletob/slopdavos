@@ -25,6 +25,7 @@ import {
 } from './missions-data-parsenn.js';
 import { el } from './dom.js';
 import { hudHush, hudSay, missionPanel } from './hud-kit.js';
+import { leaveOutRooms } from './parsenn-rooms.js';
 
 const live = (run) => run.phase === 'ready' || run.phase === 'running';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -264,6 +265,8 @@ const parsennCab = {
   buildWorld(run) {
     const pb = run.pb, mobile = QUALITY.mobile;
     const tube = tunnelMaterial(), plat = platformMaterial();
+    leaveOutRooms('davos-dorf', 'weissfluhjoch');
+    run.cleanups.push(() => leaveOutRooms());
     const parts = { tube: [], platform: [] };
     pb.lines.forEach((line, k) => {
       const ctrl = pb.ctrls[k], path = ctrl.paths[0], len = path.len, step = mobile ? 4 : 2;
@@ -296,7 +299,8 @@ const parsennCab = {
       }
       // the platforms: at both stations, beside the stopped train
       const under = (s) => line.tunnels.some(([a, b]) => s >= a && s <= b);
-      for (const [s0, s1] of [[0, stationLen], [len - stationLen, len]]) parts.platform.push(sweep(ctrl, 0, s0, s1, 2, () => PLATFORM, (s) => (under(s) ? 0.15 : 1)));
+      // (at the Höhenweg the station's own, js/parsenn-rooms.js; the two underground are this world's: its lit tube runs into them)
+      for (const [s0, s1] of [[0, stationLen], [len - stationLen, len]].filter(([s]) => under(s + 1))) parts.platform.push(sweep(ctrl, 0, s0, s1, 2, () => PLATFORM, (s) => (under(s) ? 0.15 : 1)));
       // the haul rope between the rails, both trains' ends of it
       const rope = [];
       for (const p of ctrl.paths) for (let i = 1; i < p.pts.length; i += mobile ? 2 : 1) {

@@ -62,7 +62,7 @@ const FLOOR = { path: [0.27, 0.225, 0.165], asphalt: [0.1, 0.1, 0.102], concrete
 const STEEL = [0.2, 0.215, 0.22], CEILING = [0.36, 0.355, 0.335], ROCK = [0.13, 0.125, 0.12];
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), e1 = V(), e2 = V(), nn = V(), UP = V(0, 1, 0), DOWN = V(0, -1, 0);
-class Faces {
+export class Faces {
   constructor() { this.p = []; this.uv = []; this.kind = []; this.c = []; }
   /** A quad a b c d round its outline, turned to face `out` */
   quad(a, b, c, d, out, { kind = 0, u0 = 0, u1 = 1, us = null, colour = null } = {}) {
@@ -251,7 +251,7 @@ export function siteFaces({ site, legs, cells }) {
 }
 
 let mats = null;
-function materials() {
+export function subwayMaterials() {
   if (mats) return mats;
   const plain = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
   plain.name = 'Subway floors and railings';
@@ -268,7 +268,7 @@ function materials() {
 
 /** Builds them all into `scene`: { group, colliders } at world heights */
 export function buildSubways(scene) {
-  const root = new THREE.Group(), M = materials(), colliders = [];
+  const root = new THREE.Group(), M = subwayMaterials(), colliders = [];
   root.name = 'Subways';
   root.userData.terrain = 'absolute';
   for (const laid of LAID) {

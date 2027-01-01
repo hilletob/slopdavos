@@ -6,8 +6,11 @@
 // set down on one. The spots were searched in the game against the terrain, the footprints and all colliders and looked at
 // from above; tests/lift-rides.test.mjs checks them again. At the top the heading is the way down the piste that begins
 // there (js/ski-pistes-data.js). `r`: from how far off one gets on (else STOP_REACH), `name`: the place, where it has one.
+// `inside` (js/parsenn-rooms-data.js): on foot one boards and is set down in the station, the spot outside is for those on skis.
 //
 // Not here: the T-bars.
+
+import { INSIDE } from './parsenn-rooms-data.js';
 
 const at = (x, z, heading, name = null, r = undefined) => ({ x, z, heading, name, r });
 
@@ -34,9 +37,12 @@ export const LIFT_STOPS = {
   w32208734: { valley: at(5050, -924, 0.26, null, 12), top: at(6798, -1748, -2.36, 'Pischa', 12) }, // Pischabahn
   // The funiculars
   'Schatzalp-Bahn|750': { valley: at(-620, -138, 0, 'Davos Platz', 12), top: at(-1103, -582, -1.05, 'Schatzalp', 14) },
-  'Parsennbahn|2200': { valley: at(661, -1424, 2.36, 'Davos Dorf', 10), top: at(-516, -2654, 2.1, 'Höhenweg', 10) },
+  'Parsennbahn|2200': { valley: at(675, -1444.5, 0.94, 'Davos Dorf', 5), top: at(-516, -2654, 2.1, 'Höhenweg', 10) },
   'Parsennbahn|1160': { valley: at(-522, -2654, 2.1, 'Höhenweg', 10), top: at(-1938, -4112, -1.6, 'Weissfluhjoch', 12) }
 };
+for (const id of ['Parsennbahn|2200', 'Parsennbahn|1160']) for (const end of ['valley', 'top']) LIFT_STOPS[id][end].inside = INSIDE[id][end];
+LIFT_STOPS.w20011878.top.inside = INSIDE.schifer;
+LIFT_STOPS.w20011876.valley.inside = INSIDE.gipfel;
 
 /** What the lines are called where the map's name is not what is on the station */
 export const LIFT_NAMES = {

@@ -14,8 +14,9 @@ import { msg } from './messages.js';
 //    player, and lets go of them at the other end by itself.
 //  - The shuttles (funiculars, tramways) dwell at the stations: when neither car stands there, a fade brings one; one
 //    gets off when it stands again, or stays on and rides back.
-//  - The Parsennbahn's ends lie in tunnels, its cars are not drawn there: a ride begins where it comes into the open, and
-//    ends behind a fade where the last bore begins.
+//  - The Parsennbahn's stations are rooms (js/parsenn-rooms-data.js): on foot one boards and leaves it on the platform
+//    (`inside` of a stop), on skis at the spot outside. (A line whose ends lie in tunnels where its cars are not drawn:
+//    a ride begins where it comes into the open, and ends behind a fade where the last bore begins.)
 //  - The T-bars take whoever comes on skis or a board, up only: the bar is brought behind a fade, the player is pulled
 //    TOW.lead m behind its hanger over the snow (js/lift-tows.js draws the bar), and lets go where the others do.
 
@@ -30,9 +31,15 @@ const OFF = 4; // m before the other wheel: where one gets up
 const LEAD = 1.2; // s: a chair nearer than that has gone by
 const DWELL = 3; // s a car still stands once the player is on board
 const CLEAR = 10; // m out of the tunnel: where a ride begins there
+const PLATFORM = 4.2; // m from a platform's line inside a station
 const CLIMB = 8; // m: up or down from the spot, and one is not at it
 
 const mod = (a, n) => ((a % n) + n) % n;
+/** How far (x, z) is from a room's boarding line `a` → `b` ([x, z, y]) and how high that is there */
+function onPlatform({ a, b }, x, z) {
+  const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+  return { d: Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z), y: a[2] + (b[2] - a[2]) * t };
+}
 const timesOf = (fast) => (fast === true ? HURRY : fast || 1);
 const other = (end) => (end === 'valley' ? 'top' : 'valley');
 
@@ -137,7 +144,7 @@ function shuttleLine(id, name, stops, run, { kind, car, cars = 2, running = () =
     seat(k, to, out) {
       const turned = to === 'valley';
       car(k, place, !turned); // (one looks the way it goes)
-      return Object.assign(out, { x: place.x, y: place.y, z: place.z, heading: turned ? place.heading + Math.PI : place.heading, pitch: 0, climb: turned ? -place.climb : place.climb, hidden: !!place.hidden, along: Math.max(0, Math.min(share(k) * len - (bores.valley || 0), (1 - share(k)) * len - (bores.top || 0))) });
+      return Object.assign(out, { x: place.x, y: place.y, z: place.z, heading: turned ? place.heading + Math.PI : place.heading, pitch: 0, climb: turned ? -place.climb : place.climb, hidden: !!place.hidden, tunnel: !!place.tunnel, along: Math.max(0, Math.min(share(k) * len - (bores.valley || 0), (1 - share(k)) * len - (bores.top || 0))) });
     }
   };
 }
@@ -159,8 +166,8 @@ export function liftLines({ loops, trams, funiculars, nameOf, stops = LIFT_STOPS
       out.push(shuttleLine(id, name, ends, f.run, {
         kind: 'funicular',
         // (12 m more: js/bergbahnen.js draws a car as soon as an end of it is that near to the portal)
-        bores: { valley: first && first[0] < 5 ? first[1] + 2 : 0, top: last && last[1] > end - 5 ? end - last[0] + 2 : 0 },
-        car(k, o, up) { f.stand(k, up, p); Object.assign(o, { x: p.x, y: p.y, z: p.z, heading: Math.atan2(p.dx, p.dz), climb: Math.atan2(p.dy, Math.hypot(p.dx, p.dz)), hidden: p.hidden }); }
+        bores: f.walked ? {} : { valley: first && first[0] < 5 ? first[1] + 2 : 0, top: last && last[1] > end - 5 ? end - last[0] + 2 : 0 },
+        car(k, o, up) { f.stand(k, up, p); Object.assign(o, { x: p.x, y: p.y, z: p.z, heading: Math.atan2(p.dx, p.dz), climb: Math.atan2(p.dy, Math.hypot(p.dx, p.dz)), hidden: p.hidden, tunnel: !!p.tunnel }); }
       }));
     }
   }
@@ -189,15 +196,25 @@ export function createLiftRides({ lines, ground }) {
         if ((gear || line.gearOnly) && end === 'top') continue;
         if ((line.open?.(end) ?? true) === closed) continue;
         const stop = line.stops[end];
-        let distance = Math.hypot(x - stop.x, z - stop.z), near = distance <= Math.max(stop.r ?? STOP_REACH, gear ? GEAR_REACH : 0);
-        if (!near && line.circulates && distance < 40) { const p = (at[line.id + end] ??= line.spot(end)), d = Math.hypot(x - p.x, z - p.z); if (d < (gear ? GEAR_WHEEL : WHEEL_REACH)) { near = true; distance = Math.min(distance, d); } }
-        if (!near || Math.abs(ground(stop.x, stop.z) - y) > CLIMB || !line.running()) continue;
+        const room = gear ? null : stop.inside, q = room && onPlatform(room, x, z);
+        let distance = room ? q.d : Math.hypot(x - stop.x, z - stop.z), near = distance <= (room ? room.r ?? PLATFORM : Math.max(stop.r ?? STOP_REACH, gear ? GEAR_REACH : 0));
+        if (!near && !room && line.circulates && distance < 40) { const p = (at[line.id + end] ??= line.spot(end)), d = Math.hypot(x - p.x, z - p.z); if (d < (gear ? GEAR_WHEEL : WHEEL_REACH)) { near = true; distance = Math.min(distance, d); } }
+        if (!near || (room ? Math.abs(q.y - y) > 2.2 : Math.abs(ground(stop.x, stop.z) - y) > CLIMB) || !line.running()) continue;
         // (where two lines meet, the one that goes on up)
-        const score = distance + (end === 'top' ? 20 : 0);
+        const score = distance + (end === 'top' && !room ? 20 : 0);
         if (!best || score < best.score) best = { line, end, to: other(end), distance, score };
       }
     }
     return best;
+  }
+
+  /** On foot at the door of a station whose lift one boards inside: { line, end, distance } or null */
+  function doorway(x, y, z) {
+    for (const line of lines) for (const end of ['valley', 'top']) {
+      const stop = line.stops[end], distance = Math.hypot(x - stop.x, z - stop.z);
+      if (stop.inside && distance <= (stop.r ?? STOP_REACH) && Math.abs(ground(stop.x, stop.z) - y) < 2.5 && line.running() && (end === 'valley' || line.stops.valley.name !== stop.name)) return { line, end, distance };
+    }
+    return null;
   }
 
   /** Whether getting on wants a fade: a long wait; a gondola always (its platform is no ground to stand and wait on), and a
@@ -258,7 +275,7 @@ export function createLiftRides({ lines, ground }) {
 
   const placeName = (line, end) => line.stops[end].name || (end === 'top' ? msg('Top station', 'Bergstation') : msg('Valley station', 'Talstation'));
   return {
-    lines, boardable, fades, board, leave, update, seat, placeName,
+    lines, boardable, doorway, fades, board, leave, update, seat, placeName,
     get ride() { return ride; },
     get riding() { return !!ride; },
     /** On the way: it can be hurried */

@@ -304,18 +304,33 @@ export function funicularEnclosedAt(x, z) {
   }
   return false;
 }
+/** Whether the ground over a funicular's track is cut away at (x, z): its cut-and-cover galleries and the cuts before its portals */
+export function funicularCutAt(x, z) {
+  for (const t of getFunicularTunnels()) {
+    if (x < t.minX - 4 || x > t.maxX + 4 || z < t.minZ - 4 || z > t.maxZ + 4) continue;
+    const p = t.project(x, z, t.width / 2 + 0.5), parts = p && funicularTunnelParts(t);
+    if (parts && [...parts.galleries, ...parts.approaches].some((r) => p.s >= r.from - 0.5 && p.s <= r.to + 0.5)) return true;
+  }
+  return false;
+}
 // Buildings one drives or walks through on two levels: a deck over a floor of its own that the terrain is cut out of (the
 // Pischabahn's parking deck, js/pischa-deck.js). { minX, maxX, minZ, maxZ, deck(x, z), floor(x, z) (NaN outside), cuts }
 const STOREYS = [];
 export function addStorey(s) { STOREYS.push(s); openQuads = null; }
-/** The storey at (x, z): { deck, floor } (NaN where it has none), or null outside every one */
-export function storeyAt(x, z) {
+/** The storey at (x, z): { deck, floor } (NaN where it has none), or null outside every one; where floors lie over one another
+ *  the one nearest to `nearY` */
+export function storeyAt(x, z, nearY) {
   for (const s of STOREYS) {
     if (x < s.minX || x > s.maxX || z < s.minZ || z > s.maxZ) continue;
-    const floor = s.floor(x, z);
-    if (floor === floor) return { deck: s.deck(x, z), floor };
+    const floor = s.floor(x, z, nearY);
+    if (floor === floor) return { deck: s.deck(x, z, nearY), floor };
   }
   return null;
+}
+/** The ceiling over somebody at (x, y, z) in a room (a storey's `ceiling`, js/parsenn-rooms.js), NaN under the sky */
+export function ceilingAt(x, y, z) {
+  for (const s of STOREYS) if (s.ceiling && x > s.minX && x < s.maxX && z > s.minZ && z < s.maxZ) { const c = s.ceiling(x, y, z); if (c === c) return c; }
+  return NaN;
 }
 /** The rectangles (terrain-grid.js cutTriangles) these are cut out of the ground with, near a box */
 export const storeyCuts = (x0, z0, x1, z1) => STOREYS.filter((s) => s.minX <= x1 && s.maxX >= x0 && s.minZ <= z1 && s.maxZ >= z0).flatMap((s) => s.cuts);
@@ -414,7 +429,7 @@ export function cameraGround(x, z, nearY) {
   if (Number.isFinite(floor)) return floor;
   const lake = lakeFloor(x, z); // (down in the drained lake, js/davos-lake.js)
   if (lake === lake) return lake;
-  const storey = STOREYS.length ? storeyAt(x, z) : null;
+  const storey = STOREYS.length ? storeyAt(x, z, nearY) : null;
   if (storey) return nearY < storey.deck - 1.2 || !(storey.deck === storey.deck) ? storey.floor : storey.deck;
   return groundHeight(x, z);
 }
@@ -659,7 +674,7 @@ export function surfaceHeight(x, z, nearY) {
   if (floor === floor) return floor;
   const lake = lakeFloor(x, z);
   if (lake === lake) return lake;
-  const storey = STOREYS.length ? storeyAt(x, z) : null;
+  const storey = STOREYS.length ? storeyAt(x, z, nearY) : null;
   if (storey) {
     if (!(storey.deck === storey.deck)) return storey.floor;
     return nearY === undefined || Math.abs(nearY - storey.deck) <= Math.abs(nearY - storey.floor) ? storey.deck : storey.floor;

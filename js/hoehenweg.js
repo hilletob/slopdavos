@@ -18,6 +18,7 @@ import {
   HOEHENWEG, DECK, FLOOR, coveredTo, cornerTop, deckRing, frontStretches, hallBoxes, hallPaths, inBox, isFront, onWall, outFrame,
   outwardRing, partById, portalBoxes, restaurantOutline, segmentInBox, tablePlaces, wallFrame
 } from './hoehenweg-data.js';
+import { carveStation } from './parsenn-rooms.js';
 
 export { HOEHENWEG };
 
@@ -487,6 +488,7 @@ export function buildHoehenweg(scene) {
   buildMast(B);
   M.decal = decalMaterial(atlasTexture());
   root.add(...B.meshes(M));
+  carveStation(root, 'hoehenweg'); // (the rooms one walks through: js/parsenn-rooms.js)
   scene.add(root);
   scene.add(buildSnowFences()); // (the three snow fences west of the track below the station: js/snow-fences.js)
   addLevelArea(deckRing().flat(), DECK);

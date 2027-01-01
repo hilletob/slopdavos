@@ -84,6 +84,7 @@ function carPath(f, side) {
 // the open end a concrete portal frame. The hall reaches HALL.out samples (~6 m) out of the footprint (swissBUILDINGS3D's
 // facade may stand off it) and HALL.beyond m past the track's end. The Schatzalp's station is built by hand
 // (js/schatzalp-bergstation.js): its hall begins at that front, higher and whitewashed, the arch there is its portal.
+const WALKED = (id) => /^Parsennbahn\|/.test(id);
 const HALL = { left: 2.7, right: 5.4, height: 6.2, out: 3, beyond: 6 };
 function stationHalls() {
   const halls = [];
@@ -207,13 +208,15 @@ function cuttingGeometry({ pts }) {
   g.computeVertexNormals();
   return g;
 }
-function hallGeometry({ pts, open0, open1, height = HALL.height, white = false }) {
+/** (`bare`: the portal frames alone, the hall itself is a room one walks through: js/parsenn-rooms.js) */
+function hallGeometry({ pts, open0, open1, height = HALL.height, white = false, line }) {
+  const bare = WALKED(line);
   const pos = [], col = [];
   const WALL = white ? [0.62, 0.61, 0.57] : [0.5, 0.49, 0.47], CEIL = white ? [0.3, 0.17, 0.085] : [0.42, 0.42, 0.41], FLOOR = [0.33, 0.32, 0.31], PLAT = [0.6, 0.59, 0.56], EDGE = [0.85, 0.66, 0.05], FRAME = [0.66, 0.65, 0.62];
   const P = (i, side, up) => { const q = pts[i], d = hallDir(pts, i); return [q.x - d.dz * side, q.y + up, q.z + d.dx * side]; };
   const quad = (c, a, b, d, e) => { pos.push(...a, ...b, ...d, ...a, ...d, ...e); for (let k = 0; k < 6; k++) col.push(...c); };
   const L = -HALL.left, R = HALL.right, H = height;
-  for (let i = 1; i < pts.length; i++) {
+  for (let i = 1; i < pts.length && !bare; i++) {
     const a = i - 1, b = i;
     quad(WALL, P(a, L, -0.3), P(b, L, -0.3), P(b, L, H), P(a, L, H));
     quad(WALL, P(a, R, -0.3), P(b, R, -0.3), P(b, R, H), P(a, R, H));
@@ -231,6 +234,7 @@ function hallGeometry({ pts, open0, open1, height = HALL.height, white = false }
   }
   const n = pts.length - 1;
   for (const [i, open] of [[0, open0], [n, open1]]) {
+    if (!open && bare) continue;
     if (!open) { quad(WALL, P(i, L, -0.3), P(i, R, -0.3), P(i, R, H), P(i, L, H)); continue; }
     if (white) continue; // (its arch: js/schatzalp-bergstation.js)
     // the portal frame: posts beside the walls, the lintel over the opening (plumb, 0.8 m deep, out from the hall's end)
@@ -299,6 +303,7 @@ function buildFuniculars(group) {
       g.setAttribute('pose', new THREE.InstancedBufferAttribute(new Float32Array(numbers.flatMap((n) => [1, 0, 0, n])), 4));
       return mesh(g, material, 2, `${f.label} near`);
     });
+    for (const p of paths) p.walked = WALKED(f.id);
     lines.push({ f, paths, far, near, cars, carLength, gap, trainLength, run: shuttle(paths[0].len - trainLength - 0.6, f.speed, 0.7, 45) });
   }
   const way = buildFunicularWay(group, lines.map(({ f, paths }) => ({ f, paths, steel: /Schatzalp/.test(f.name) })), (x, z) => STATION_HALLS.some((h) => h.pts.some((q) => Math.hypot(q.x - x, q.z - z) < 2.5)));
@@ -316,7 +321,7 @@ function buildFuniculars(group) {
   const placeCar = (p, s, length, flip, out) => {
     at(p, s - length / 2, A); at(p, s + length / 2, B);
     const dx = B.x - A.x, dy = B.y - A.y, dz = B.z - A.z, run = Math.hypot(dx, dz) || 1e-6;
-    if (inBore(p, s, length)) return out.makeScale(0, 0, 0);
+    if (!p.walked && inBore(p, s, length)) return out.makeScale(0, 0, 0);
     const k = run / length;
     // columns: x across, y up, z along the chord (rise dy over the car's length)
     sh.set(1, 0, 0, 0, 0, 1, dy / length, 0, 0, 0, k, 0, 0, 0, 0, 1);
@@ -363,6 +368,7 @@ function buildFuniculars(group) {
   // train 0 out (a camera inside a car sees its boxes' backs). The player riding along (js/lift-rides.js): stand(t, up, out)
   // where one stands in train t at the end it leaves behind, going `up` or down: on the lowest or the highest step { x, y, z }
   // (y the floor), its direction uphill { dx, dy, dz }, `hidden` in a bore
+  const TAIL = 15;
   for (const l of lines) {
     const runLen = l.paths[0].len - l.trainLength - 0.6;
     FUNICULAR_CONTROLS.set(l.f.id, {
@@ -371,6 +377,7 @@ function buildFuniculars(group) {
       place() { placeLine(l); },
       hideClimbing(on) { l.hideClimbing = !!on; placeLine(l); },
       portalHoles() {}, // (the portals are js/tunnels.js' now, lit inside: nothing to hide for a camera in the tunnel)
+      walked: WALKED(l.f.id), // (its stations underground are rooms, its tunnels lined all along: one rides from platform to platform)
       bores: l.paths[0].bores, // [[from, to]] along path 0: the stretches enclosed between portals
       at: (k, s, out = {}) => at(l.paths[k], s, out),
       stand(t, up, out = {}) {
@@ -378,7 +385,8 @@ function buildFuniculars(group) {
         at(p, s - l.carLength / 2, A); at(p, s + l.carLength / 2, B);
         const run = Math.hypot(B.x - A.x, B.y - A.y, B.z - A.z) || 1, u = up ? end / l.carLength : 1 - end / l.carLength;
         Object.assign(out, { x: A.x + (B.x - A.x) * u, y: A.y + (B.y - A.y) * u + floor, z: A.z + (B.z - A.z) * u, dx: (B.x - A.x) / run, dy: (B.y - A.y) / run, dz: (B.z - A.z) / run });
-        out.hidden = inBore(p, s, l.carLength);
+        out.hidden = !p.walked && inBore(p, s, l.carLength);
+        out.tunnel = !!p.walked && (point(p, s).tunnel || point(p, s + (up ? -TAIL : TAIL)).tunnel || false); // (or the camera behind it: js/controllers.js updateLift)
         return out;
       }
     });

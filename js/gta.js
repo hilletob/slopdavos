@@ -446,7 +446,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
       // (a mission's work vehicle on the player's car, js/missions-work.js workVehicle: by its own name)
       const name = (vehicle?.kind === 'entity' && vehicle.type === 'car' && (missionRun()?.vehicle?.label || (missionRun()?.features?.policeCar && 'patrol car'))) || (ownName(vehicle) || VEHICLE_LABELS[vehicle?.type]);
       if (vehicle) return { kind: 'enter', target: vehicle, label: msg('Get in the {v}', 'Einsteigen: {v|t}', { v: name }), sub: vehicle.kind === 'parked' ? vehicle.ref.label || null : null };
-      return offer || closedLift(p) || towHint(p);
+      return offer || closedLift(p) || towHint(p) || doorHint(p);
     }
     if (mode === 'lift') {
       const out = lifts.exit();
@@ -577,6 +577,13 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
     const why = msg('On skis or a snowboard only', 'Nur mit Ski oder Snowboard');
     return { kind: 'offer', distance: at.distance, label: at.line.name, sub: why, tap: msg('Skis only', 'Nur mit Ski'), run: () => flash(msg('Borrow somebody’s skis first: stop a skier on the run', 'Hol dir zuerst Ski: Halte auf der Piste jemanden an'), 3200) };
   }
+  /** At the door of a station one walks into (js/parsenn-rooms.js): where its train is */
+  function doorHint(p) {
+    const at = missionRun() ? null : lifts?.doorway?.(p.x, p.y, p.z);
+    if (!at) return null;
+    const why = msg('Inside, on the platform', 'Drinnen auf dem Perron');
+    return { kind: 'offer', distance: at.distance, label: at.line.name, sub: why, tap: msg('Go in', 'Hinein'), run: () => flash(msg('Walk in through the door and follow the signs to the train', 'Geh durch die Tür hinein und folge den Schildern zum Zug'), 3200) };
+  }
   // Onto the next chair, or into the car that stands there; a long wait passes behind a fade
   function boardLift(at) {
     const soon = lifts.fades(at);
@@ -603,7 +610,9 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
     switching = true;
     try { selectMode('person'); } finally { switching = false; } // (js/controllers.js lets go of the chair)
     if (stop) {
-      if (cm.isSpotClear('person', stop.x, stop.z, stop.heading)) cm.placeEntity('person', stop.x, stop.z, stop.heading);
+      const room = cm.snowGear ? null : stop.inside; // (on the platform; with skis outside)
+      if (room) cm.placeEntity('person', room.x, room.z, room.heading, room.y);
+      else if (cm.isSpotClear('person', stop.x, stop.z, stop.heading)) cm.placeEntity('person', stop.x, stop.z, stop.heading);
       else cm.teleportActiveTo(stop.x, stop.z, stop.heading);
     }
     cm.snowGear?.resume?.();

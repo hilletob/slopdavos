@@ -2,7 +2,7 @@ import { IntMap } from './int-map.js';
 import * as THREE from 'three/webgpu';
 import { uniform, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { surfaceHeight, groundHeight, deckHeight, streamAt, ROAD_TOP, SIDEWALK_TOP } from './terrain.js';
+import { surfaceHeight, groundHeight, deckHeight, ceilingAt, streamAt, ROAD_TOP, SIDEWALK_TOP } from './terrain.js';
 import { loadYards, softSnow, standLift } from './drawn-ground.js';
 import { isWinter } from './season.js';
 import {
@@ -789,6 +789,8 @@ class ThirdPersonControllerManager {
     }
     const list = this._interiorCells.get(Math.floor(x / cell) * 100003 + Math.floor(z / cell));
     if (!list) return null;
+    if (y !== null && Number.isFinite(ceilingAt(x, y, z))) return null; // (in a room one walks through: js/parsenn-rooms.js)
+    if (y !== null && Math.abs(y - deckHeight(x, z)) < 0.6) return null; // (up on a terrace that lies within its house's outline)
     for (const b of list) {
       if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
       if (y !== null && (y + 1.9 <= (b.minY ?? -Infinity) || y >= b.maxY)) continue;
@@ -1570,9 +1572,10 @@ class ThirdPersonControllerManager {
     const v = dt > 0 ? at.distanceTo(e.position) / dt / this.lifts.pace : 0;
     if (!dt) e.speed = 0;
     else if (v < 15) e.speed += (v - e.speed) * Math.min(1, dt * 3); // (beyond: a jump behind a fade)
+    e.inBore = rail && (seat.tunnel || Number.isFinite(ceilingAt(seat.x, seat.y + 0.3, seat.z))) ? { climb: seat.climb } : null; // (the camera stays down in the tunnel with it: js/cameras.js)
     e.label = this.lifts.label();
     e.topSpeedKmh = chair || tow ? 20 : 40;
-    const out = Math.max(0, Math.min(1, (seat.along - (chair ? 6 : 4)) / 22)), k = dt > 0 ? 1 - Math.exp(-dt * 1.5) : 1;
+    const out = Math.max(0, Math.min(1, (seat.along - (chair ? 6 : 4)) / 22)) * (seat.tunnel ? 0 : 1), k = dt > 0 ? 1 - Math.exp(-dt * 1.5) : 1;
     e.chaseDistance += (near + (far - near) * out - e.chaseDistance) * k;
     e.chaseYaw += ((rail ? 0.12 : 0.35) * out - e.chaseYaw) * k;
     e.slopePitch += (-seat.climb * (chair || tow ? 1 : rail ? 0.75 : 0.4) - e.slopePitch) * k; // (higher behind a cabin: through its window, not from under its floor)

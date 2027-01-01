@@ -10,6 +10,7 @@ import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, windowGrid, worldNoise } from './building-kit.js';
 import { windowDepth } from './window-depth.js';
 import { PARSENNBAHN_TAL, groundOutlines, isWall, onWall, outwardRing, plan, pointInRing, wallFrame, wallStretches } from './parsennbahn-tal-data.js';
+import { carveStation } from './parsenn-rooms.js';
 
 export { PARSENNBAHN_TAL };
 
@@ -568,6 +569,7 @@ export function buildParsennbahnTal(scene) {
   buildFlags(B);
   M.decal = decalMaterial(atlasTexture());
   root.add(...B.meshes(M));
+  carveStation(root, 'davos-dorf'); // (the rooms one walks through: js/parsenn-rooms.js)
   scene.add(root);
   return settled('parsennbahn-tal', { group: root, colliders: [] });
 }

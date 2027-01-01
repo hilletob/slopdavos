@@ -116,8 +116,8 @@ function mouth(t, { H, R, ground, base, near }) {
   const floor = H - drop(t) - 0.2, [left, right] = [fa ? Math.min(halfW, fa.left - 0.2) : halfW, fa ? Math.min(halfW, fa.right - 0.2) : halfW];
   // (the ropes and cabins come out of a dark opening, as wide as the wall runs)
   const x0 = -Math.max(clear, right), x1 = Math.max(clear, left);
-  // (but on the Jakobshorn, whose hall stands open: js/jakobshorn-berg.js)
-  const open = /Jakobshorn/.test(t.lift);
+  // (but on the Jakobshorn, whose hall stands open: js/jakobshorn-berg.js, and the Schiferbahn's on the Weissfluhjoch, which one walks through: js/parsenn-rooms.js)
+  const open = /Jakobshorn/.test(t.lift) || (t.lift === 'Schiferbahn 2' && !t.valley);
   if (!open) k.face([[x0, floor, -0.22], [x1, floor, -0.22], [x1, top, -0.22], [x0, top, -0.22]], { ...dark, rgb: [0.012, 0.013, 0.015] });
   if (open && !near) return k.box(2 * R, 0.4, 0.4, 0, top + 0.1, 0, STEEL.mast);
   k.box(x1 - x0 + 0.5 - c, 0.42 - c, 0.42 - c, (x0 + x1) / 2, top + 0.1, 0, STEEL.mast);

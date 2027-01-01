@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { cameraGround } from './terrain.js';
+import { cameraGround, ceilingAt } from './terrain.js';
 import { VEHICLE_SPECS, CAMERA_DEFAULTS } from './vehicle-specs.js';
 import { seatPitch } from './cockpit-specs.js';
 
@@ -257,6 +257,20 @@ class CameraSystem {
     this.setCameraPreset(this.activePresetId === 'topdown' ? 'topdown' : 'chase', true);
   }
 
+  // In a room (js/parsenn-rooms.js): not up through its ceiling, over the camera or over the entity, whichever is lower there
+  keepUnderCeiling(entity) {
+    const e = entity.position, cur = this.currentPos;
+    if (entity.inBore) { // (on a funicular: between the track and the vault, both as steep as it is)
+      const low = e.y - Math.hypot(cur.x - e.x, cur.z - e.z) * Math.tan(entity.inBore.climb);
+      cur.y = Math.max(low + 0.7, Math.min(low + 2.9, cur.y));
+      return;
+    }
+    const over = ceilingAt(e.x, e.y + 0.3, e.z);
+    if (!(over === over)) return;
+    const there = ceilingAt(cur.x, e.y + 0.3, cur.z), top = (there === there ? there : over) - 0.22;
+    if (cur.y > top) cur.y = Math.max(top, e.y + 0.9);
+  }
+
   // Pulls the camera in front of the buildings between it and the followed entity (see armEntry)
   applySpringArm(entity, dt) {
     const pivot = this._pivot.set(entity.position.x, entity.position.y + (entity.cameraTargetOffset?.y ?? 1.2), entity.position.z);
@@ -363,7 +377,7 @@ class CameraSystem {
         const tube = entity.enclosed || 0, eased = tube * tube * (3 - 2 * tube), rails = entity.position.y - (entity.railUp || 0);
         if (eased) desiredPos.lerp(this._tubePos.set(entity.position.x - Math.sin(entity.heading) * TUBE.back, rails + TUBE.up, entity.position.z - Math.cos(entity.heading) * TUBE.back), eased);
         // (never under the ground behind: Davos' streets lie well below the flat world's y = 0)
-        if (eased < 1) desiredPos.y = Math.max(cameraGround(desiredPos.x, desiredPos.z, entity.position.y) + 0.65, desiredPos.y);
+        if (eased < 1 && !entity.inBore) desiredPos.y = Math.max(cameraGround(desiredPos.x, desiredPos.z, entity.position.y) + 0.65, desiredPos.y);
 
         const cam = cameraSpec(entity.type);
         // (a phone held upright, on foot: the view a little down, or the feet are under the screen's edge and half of it is sky)
@@ -483,7 +497,7 @@ class CameraSystem {
       this.followLookOffset.lerp(desiredLook.sub(entity.position), k);
       this.currentPos.set(entity.position.x, this.followBaseY, entity.position.z).add(this.followOffset);
       this.currentLookAt.set(entity.position.x, this.followBaseY, entity.position.z).add(this.followLookOffset);
-      if (!entity.enclosed) this.currentPos.y = Math.max(cameraGround(this.currentPos.x, this.currentPos.z, entity.position.y) + 0.55, this.currentPos.y);
+      if (!entity.enclosed && !entity.inBore) this.currentPos.y = Math.max(cameraGround(this.currentPos.x, this.currentPos.z, entity.position.y) + 0.55, this.currentPos.y);
     } else {
       this.followEntity = null;
       const k = 1 - Math.exp(-dt * 8.5);
@@ -493,6 +507,7 @@ class CameraSystem {
 
     const follow = this.activePresetId === 'chase' || this.activePresetId === 'action';
     if (follow) this.applySpringArm(entity, dt);
+    if (follow) this.keepUnderCeiling(entity);
     // (a wall right behind the player: the camera would stand in the figure's head and show it from inside,
     // js/controllers.js poseCharacters leaves it out meanwhile)
     if (entity.type === 'person') entity.cameraInside = follow && this.armLength < (entity.cameraInside ? 0.95 : 0.8);

@@ -339,7 +339,7 @@ export function driveScore(d) {
 // --- The mission -------------------------------------------------------------------------------------------------------
 // The valley station in Davos Dorf: the start on the forecourt below the track's lower end (js/bergbahnen-data.js
 // 644.6, -1436.9), the pin on it
-export const VALLEY = { x: 652, z: -1428 };
+export const VALLEY = { x: 684.3, z: -1446.6 }; // (before the pavilion's door: the halls lie where the street's zone would reach into them)
 
 /** What a section's step says, in each phase */
 function sectionText(d, k) {
