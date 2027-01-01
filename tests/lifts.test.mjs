@@ -147,3 +147,10 @@ test('the Jakobshornbahn\'s valley station: within the budget, the cabins clear 
   const c = CABINS.jakob1; // (the frame's opening: 13.3 m wide between its reveals)
   assert.ok(5 + c.w / 2 < 6.7 + 0.05, 'a cabin through the frame');
 });
+
+test('the gates and their mat stand on the slope behind a station, not in the air over it', () => {
+  const ground = (x, z) => Math.min(0, 0.3 * (z + 4)), k = chairStation('totalp', { G: 5, L: 12, ground }); // (falling away behind the boarding line)
+  const P = []; // (the rubber's faces that look up: the mat)
+  for (let i = 0; i < k.pos.length; i += 3) if (k.nor[i + 1] > 0.9 && k.pos[i + 2] < -3.5 && Math.abs(k.pos[i]) < 4.6 && k.pos[i + 1] - ground(k.pos[i], k.pos[i + 2]) < 0.3) P.push(k.pos[i + 2]);
+  assert.ok(P.some((z) => z < -7), 'the mat follows the ground out to the gates');
+});
