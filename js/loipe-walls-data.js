@@ -1,6 +1,8 @@
 // js/loipe-walls-data.js
 // Where the walls of broken snow stand along the Loipen (js/loipe-walls.js draws them). Pure, tests/loipe-walls.test.mjs.
 
+import { closedUp } from './loipe-narrows.js';
+
 export const WALL = { length: 2.4, height: 0.34, out: 0.28 }; // m: a piece, its crest, its middle outside the trail's edge
 const CELL = 60;
 
@@ -29,7 +31,7 @@ export function trailGrid(trails) {
 export function onTrail(grid, x, z, gap = 0) {
   for (const q of grid.cells.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`) || []) {
     const a = Math.max(0, Math.min(q.len, (x - q.ax) * q.ux + (z - q.az) * q.uz));
-    if (Math.hypot(x - q.ax - q.ux * a, z - q.az - q.uz * a) < q.half + gap) return true;
+    if (Math.hypot(x - q.ax - q.ux * a, z - q.az - q.uz * a) < closedUp(q.half, q.half, q.ax + q.ux * a, q.az + q.uz * a) + gap) return true;
   }
   return false;
 }
@@ -45,7 +47,7 @@ export function wallSites(grid, x, z, far) {
       for (let k = Math.ceil(q.s / WALL.length); k * WALL.length < q.s + q.len; k++) {
         const a = k * WALL.length - q.s, cx = q.ax + q.ux * a, cz = q.az + q.uz * a;
         for (const side of [1, -1]) {
-          const o = (q.half + WALL.out) * side, px = cx - q.uz * o, pz = cz + q.ux * o, d = Math.hypot(px - x, pz - z);
+          const o = (closedUp(q.half, q.half, cx, cz) + WALL.out) * side, px = cx - q.uz * o, pz = cz + q.ux * o, d = Math.hypot(px - x, pz - z);
           if (d > far || onTrail(grid, px, pz, WALL.out - 0.1)) continue; // (not into a trail that joins, nor in the inside of a bend)
           found.push({ x: px, z: pz, cx, cz, ux: q.ux, uz: q.uz, side, shape: (k * 7 + (side > 0 ? 0 : 1) + q.t) >>> 0, d });
         }

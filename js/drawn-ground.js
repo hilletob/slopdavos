@@ -159,7 +159,10 @@ export function snowOver(x, z, base) {
   snowLifts(x, z, _s);
   let up = 0;
   if (_s.run > 0) up = Math.max(up, Math.min(_s.run, groundHeight(x, z) + _s.run - base));
-  if (_s.loipe > 0) up = Math.max(up, trodWide(x, z) - base + _s.loipe);
+  if (_s.loipe > 0) {
+    const under = trailFloor(x, z); // (through an underpass: on its floor, and none on the street over it)
+    up = Math.max(up, under === under ? (Math.abs(base - under) < 0.6 ? _s.loipe : 0) : trodWide(x, z) - base + _s.loipe);
+  }
   return up;
 }
 /** What skis and boards stand on at (x, z): the run's snow, the Loipe's, or a path's bench that comes up through them (a summit's) */

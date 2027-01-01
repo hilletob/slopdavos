@@ -8,6 +8,14 @@ export const CHANGELOG = [
     date: '2027-01-01',
     models: [
       {
+        id: 'loipe-clavadel',
+        title: { de: 'Loipe durch die Unterführung Clavadel', en: 'Cross-country trail through the Clavadel underpass' },
+        text: {
+          de: 'Im Winter endete die gespurte Loipe vor der Unterführung und lief daneben gegen die Strasse. Jetzt führt sie unter der Clavadelerstrasse durch. Vor der Öffnung wird sie schmaler, damit beide klassischen Spuren und die Skatingspur zwischen den Mauern Platz haben.',
+          en: 'In winter the groomed trail ended before the underpass and ran up against the road beside it. Now it goes through under the Clavadelerstrasse. Before the opening it becomes narrower, so that both classic tracks and the skating lane fit between the walls.'
+        }
+      },
+      {
         id: 'oberleitung', shots: ['oberleitung-dorf', 'oberleitung-langwies'],
         title: { de: 'Oberleitung der Rhätischen Bahn', en: 'Overhead line of the Rhaetian Railway' },
         text: {

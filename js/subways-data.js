@@ -23,8 +23,9 @@ export const SUBWAYS = [
     pts: [[2093.8, -3855.4, null], [2097.8, -3864.5, null], [2102.4, -3870.1, null], [2105, -3871.3, 55.4], [2108.2, -3872.4, 55.9], [2112.7, -3873.7, 57], [2115.4, -3874.6, 57.3], [2121.4, -3876.5, null], [2127.6, -3884.3, null]],
     half: 1.3, roof: [[2108.2, -3872.4], [2112.7, -3873.7]], clear: 2.5, wing: 3, grade: 0.36, gradeStart: 0 }] },
   // the way under the Clavadelerstrasse (survey: 9.9 x 5 m, 3.5 m deep): the meadow itself goes down to it from either side (no path on
-  // the aerial picture, a meadow in the cadastral survey), bare earth under the bridge; in winter the Loipe goes through (`trail`)
-  { id: 'clavadel', kind: 'concrete', floor: 'grass', trail: true, legs: [{
+  // the aerial picture, a meadow in the cadastral survey), bare earth under the bridge; in winter the Loipe goes
+  // through (`trail`: where it goes in and comes out, js/loipe-narrows.js)
+  { id: 'clavadel', kind: 'concrete', floor: 'grass', trail: [[-1101.6, 1886.4], [-1056.5, 1875.4]], legs: [{
     pts: [[-1112, 1889, null], [-1093.5, 1884.4, -32.5], [-1088, 1883.2, -32.6], [-1078.4, 1880.9, -32.5], [-1073.5, 1879.8, -32.2], [-1060, 1876.3, null], [-1048, 1873.4, null]],
     half: 2.35, roof: [[-1088, 1883.2], [-1078.4, 1880.9]], clear: 2.85, wing: 4.5, grade: 0.12, lamps: false }] },
   // the drive under the RhB at Monstein's station: from beside the Landwasserstrasse, along the slope's wall behind the track

@@ -8,6 +8,7 @@
 // skating lane (on a classic+skating trail the middle).
 
 import { bodyOnPath, planAside, PLAN_EVERY } from './ski-avoid.js';
+import { closedUp } from './loipe-narrows.js';
 
 export const CLASSIC = 'classic';
 export const SKATE = 'skate';
@@ -88,7 +89,7 @@ export function trailPoint(trail, s, out = {}, smooth = 2.5) {
 export function skierPosition(sk, out = {}) {
   trailPoint(sk.trail, sk.s, out);
   // right of the drawing direction: n = (-dz, dx)
-  const offset = sk.offset + ((sk.dodge || 0) + (sk.aside || 0)) * sk.dir;
+  const offset = closedUp(sk.offset + ((sk.dodge || 0) + (sk.aside || 0)) * sk.dir, sk.trail.half || 0, out.x, out.z); // (closer together in an underpass)
   out.x += -out.dz * offset;
   out.z += out.dx * offset;
   out.hx = out.dx * sk.dir; // heading

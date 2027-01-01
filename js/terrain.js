@@ -316,7 +316,6 @@ let openQuads = null;
 const openings = () => openQuads || (openQuads = STOREYS.flatMap((s) => (s.quads || []).map((ring) => { const xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]); return { ring, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) }; })));
 /** The openings' quads touching a box */
 export const openingsIn = (x0, x1, z0, z1) => openings().filter((q) => q.maxX > x0 && q.minX < x1 && q.maxZ > z0 && q.minZ < z1).map((q) => q.ring);
-/** Whether (x, z) lies in (or within `pad` m of the box of) an opening: nothing grows or stands there */
 /** The ground in an opening where grass grows (a storey's `meadow`: banks, ramps that are a meadow), NaN elsewhere */
 export function meadowFloor(x, z) {
   for (const s of STOREYS) if (s.meadow && x >= s.minX && x <= s.maxX && z >= s.minZ && z <= s.maxZ) { const y = s.meadow(x, z); if (y === y) return y; }

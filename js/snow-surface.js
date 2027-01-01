@@ -7,6 +7,7 @@
 import { SKI_PISTES } from './ski-pistes-data.js';
 import { PARK_BANDS } from './snow-park-data.js';
 import { LOIPEN } from './loipe-paths.js';
+import { closedUp } from './loipe-narrows.js';
 import { inFlatRing } from './ring.js';
 
 export const PISTE_LIFT = 0.22, LOIPE_LIFT = 0.16;
@@ -47,7 +48,8 @@ export function snowLifts(x, z, out = {}) {
     if (p.lift <= out[key]) continue;
     if (p.ring) { if (inFlatRing(p.ring, x, z) && !p.holes.some((h) => inFlatRing(h, x, z))) out[key] = p.lift; continue; }
     const px = x - p.ax, pz = z - p.az, L2 = p.dx * p.dx + p.dz * p.dz || 1, t = Math.max(0, Math.min(1, (px * p.dx + pz * p.dz) / L2));
-    out[key] = Math.max(out[key], p.lift * smooth((p.half - Math.hypot(px - p.dx * t, pz - p.dz * t)) / EDGE));
+    const half = p.run ? p.half : closedUp(p.half, p.half, p.ax + p.dx * t, p.az + p.dz * t);
+    out[key] = Math.max(out[key], p.lift * smooth((half - Math.hypot(px - p.dx * t, pz - p.dz * t)) / EDGE));
   }
   return out;
 }

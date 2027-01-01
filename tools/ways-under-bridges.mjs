@@ -32,6 +32,7 @@ export const PASSAGES = [
 const RAMP = [[-905.9, 958.2, -23.97], [-909.5, 961.8, -25.6], [-913, 963.7, -27.1], [-917.5, 965.9, -28.15]];
 const CURVE = [[-923.1, 999.9], [-921.6, 994.8], [-920.3, 989.6], [-919.2, 984.8], [-918.2, 980], [-917.4, 974.9], [-916.8, 969.8], [-915.5, 960]];
 const CLOSED = [[[-905.5, 952.7], [-904.8, 957.5]], [[-904.8, 957.5], [-894.4, 988.6]], [[-894.4, 988.6], [-996.5, 1255.1]]];
+const UNDER_CLAVADEL = [-1052, 1874.3, -1056.5, 1875.4, -1060, 1876.3, -1073.5, 1879.8, -1078.4, 1880.9, -1088, 1883.2, -1093.5, 1884.4, -1101.6, 1886.4, -1112, 1889.6, -1125, 1895.5];
 const RAIL_BRIDGE = 'w37334720', ROAD_BRIDGE = 'w98778133', LOIPE = 'w105587106', TRACK = 'w467202696_s';
 
 /** The map's side of it, on DAVOS_DATA as built */
@@ -92,6 +93,17 @@ export function passagesInMap(D) {
     east.nodeIds = []; west.nodeIds = [];
     D.roads.splice(D.roads.findIndex((r) => r.id === 'w1528485236'), 1);
     done.push('the Dammweg');
+  }
+  // The Loipe under the Clavadelerstrasse (`tunnel` in OpenStreetMap, three ways of it): one line through the middle of the underpass as
+  // surveyed (js/subways-data.js), and the two trails from the south and the west meet it where its ramp comes out, not on the ramp
+  const through = D.loipen.find((l) => l.id === 'w467182585'), pieces = ['w467182589', 'w467182593'];
+  if (through && D.loipen.some((l) => pieces.includes(l.id))) {
+    through.pts = [...UNDER_CLAVADEL, ...through.pts.slice(-2)];
+    D.loipen = D.loipen.filter((l) => !pieces.includes(l.id));
+    D.loipen.find((l) => l.id === 'w98778130').pts.splice(-2, 2, ...UNDER_CLAVADEL.slice(0, 2));
+    D.loipen.find((l) => l.id === 'w758956009').pts.splice(0, 2, ...UNDER_CLAVADEL.slice(0, 2), -1056, 1860, -1061.5, 1842);
+    if (D.meta?.counts?.loipen) D.meta.counts.loipen = D.loipen.length;
+    done.push('the Loipe under the Clavadelerstrasse');
   }
   const like = road('w467202696');
   if (like && !road(TRACK)) {

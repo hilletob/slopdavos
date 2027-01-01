@@ -2,7 +2,8 @@ import * as THREE from 'three/webgpu';
 import { cameraPosition, distance, float, fract, max, mix, mx_noise_float, positionGeometry, positionLocal, positionWorld, smoothstep, uv, vec2, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LOIPEN } from './loipe-paths.js';
-import { drapeTrail, groundHeight } from './terrain.js';
+import { drapeTrail, groundHeight, inOpening, trailFloor, trodWide } from './terrain.js';
+import { ACROSS, closedUp, narrowAt } from './loipe-narrows.js';
 import { LOIPE_LIFT } from './snow-surface.js';
 import { winter, packedSnow } from './season.js';
 import { snowDepth } from './ski-pistes.js';
@@ -37,38 +38,63 @@ export const LAYOUT = { // (also the skiers' lanes, js/cross-country-routes.js)
 
 const PAIR = SETTER.spacing / 2; // a classic track's grooves either side of its middle
 
+const WHOLE = [-1, 1];
+/** A trail's line with a point every half metre where it closes up for an underpass (js/loipe-narrows.js) */
+function inNarrows(pts) {
+  const out = [pts[0], pts[1]];
+  for (let i = 2; i < pts.length; i += 2) {
+    const [ax, az, bx, bz] = pts.slice(i - 2, i + 2), n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.5);
+    for (let k = 1; k < n; k++) { const x = ax + ((bx - ax) * k) / n, z = az + ((bz - az) * k) / n; if (narrowAt(x, z)) out.push(x, z); }
+    out.push(bx, bz);
+  }
+  return out;
+}
+
 // Strips along each trail: uv.x across (0 left edge, 1 right edge), uv.y along in metres
 function strips(trails, width, region) {
   const geometries = [];
   for (const r of trails) {
-    const positions = [], uvs = [], n = r.pts.length / 2;
+    const pts = inNarrows(r.pts), positions = [], uvs = [], under = { positions: [], uvs: [] }, n = pts.length / 2;
     let along = 0;
     // (the edges mitred at every corner, so that the grooves run on through the bends)
     const edge = Array.from({ length: n }, (_, i) => {
-      const way = (k) => { const dx = r.pts[k * 2 + 2] - r.pts[k * 2], dz = r.pts[k * 2 + 3] - r.pts[k * 2 + 1], l = Math.hypot(dx, dz) || 1; return [-dz / l, dx / l]; };
+      const way = (k) => { const dx = pts[k * 2 + 2] - pts[k * 2], dz = pts[k * 2 + 3] - pts[k * 2 + 1], l = Math.hypot(dx, dz) || 1; return [-dz / l, dx / l]; };
       const a = way(Math.max(0, i - 1)), b = way(Math.min(n - 2, i)), l = Math.hypot(a[0] + b[0], a[1] + b[1]) || 1, x = (a[0] + b[0]) / l, z = (a[1] + b[1]) / l;
       const wide = Math.min(1.6, 1 / Math.max(0.1, x * a[0] + z * a[1]));
       return [x * wide, z * wide];
     });
     for (let i = 1; i < n; i++) {
-      const ax = r.pts[i * 2 - 2], az = r.pts[i * 2 - 1], bx = r.pts[i * 2], bz = r.pts[i * 2 + 1];
+      const ax = pts[i * 2 - 2], az = pts[i * 2 - 1], bx = pts[i * 2], bz = pts[i * 2 + 1];
       const L = Math.hypot(bx - ax, bz - az);
       if (L < 0.05) continue;
       if (!region.all && !region.ownsSegment(ax, az, bx, bz)) { along += L; continue; } // (the mobile profile: a cell's own)
-      const p = (s, side) => { const [nx, nz] = edge[s ? i : i - 1]; return [(s ? bx : ax) + nx * side * width / 2, 0, (s ? bz : az) + nz * side * width / 2]; };
+      const c = (s) => (s ? [bx, bz] : [ax, az]), p = (s, side) => { const [nx, nz] = edge[s ? i : i - 1], [x, z] = c(s), o = closedUp(side * width / 2, width / 2, x, z); return [x + nx * o, 0, z + nz * o]; };
       const t = (s, side) => [(side + 1) / 2, along + (s ? L : 0)];
-      // (counter-clockwise seen from above, so that the strips face up)
-      positions.push(...p(0, -1), ...p(1, 1), ...p(1, -1), ...p(0, -1), ...p(0, 1), ...p(1, 1));
-      uvs.push(...t(0, -1), ...t(1, 1), ...t(1, -1), ...t(0, -1), ...t(0, 1), ...t(1, 1));
+      // (through an underpass it lies on its floor; closing up before one in strips, the classic tracks as wide as ever)
+      const mx = (ax + bx) / 2, mz = (az + bz) / 2, floor = trailFloor(mx, mz), to = floor === floor ? under : { positions, uvs }, across = narrowAt(ax, az) || narrowAt(bx, bz) ? ACROSS : WHOLE;
+      for (let k = 1; k < across.length; k++) {
+        const l = across[k - 1], m = across[k];
+        // (counter-clockwise seen from above, so that the strips face up)
+        to.positions.push(...p(0, l), ...p(1, m), ...p(1, l), ...p(0, l), ...p(0, m), ...p(1, m));
+        to.uvs.push(...t(0, l), ...t(1, m), ...t(1, l), ...t(0, l), ...t(0, m), ...t(1, m));
+      }
       along += L;
     }
-    if (!positions.length) continue;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(positions.length).fill(0).map((_, k) => (k % 3 === 1 ? 1 : 0)), 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    geometries.push(drapeTrail(g, { lift: LOIPE_LIFT }));
-    g.dispose();
+    const made = (from) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(from.positions, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(from.positions.map((_, k) => (k % 3 === 1 ? 1 : 0)), 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(from.uvs, 2));
+      return g;
+    };
+    if (positions.length) { const g = made({ positions, uvs }); geometries.push(drapeTrail(g, { lift: LOIPE_LIFT })); g.dispose(); }
+    if (under.positions.length) {
+      const q = under.positions;
+      for (let k = 0; k < q.length; k += 3) { const y = trailFloor(q[k], q[k + 2]); q[k + 1] = (y === y ? y : trodWide(q[k], q[k + 2])) + LOIPE_LIFT; }
+      const g = made(under);
+      g.computeVertexNormals();
+      geometries.push(g);
+    }
   }
   return geometries.length ? mergeGeometries(geometries, false) : null;
 }
@@ -192,7 +218,7 @@ export function postSites(trails) {
         // Alternating sides, a little off the berm
         const side = n++ % 2 ? 1 : -1, off = width / 2 + 0.85, yaw = rand() * Math.PI;
         const spot = stakeSpot(streets, (d, s) => { const f = t + d / L; return f < 0 || f > 1 ? null : { x: ax + (bx - ax) * f + nx * off * s, z: az + (bz - az) * f + nz * off * s }; }, side);
-        if (spot) sites.push({ ...spot, y: groundHeight(spot.x, spot.z), yaw });
+        if (spot && !inOpening(spot.x, spot.z, 0.7)) sites.push({ ...spot, y: groundHeight(spot.x, spot.z), yaw });
         next += 25 + rand() * 25;
       }
       along += L;
