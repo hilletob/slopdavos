@@ -1,3 +1,4 @@
+import { upright } from './upright.js';
 import { outwardRing, pointInRing, ringArea2, wallFrame, onWall } from './spital-data.js';
 
 // What the villages written by tools/build-village-houses.mjs share (js/filisur-data.js, js/schmitten-data.js, js/laret-data.js):
@@ -106,3 +107,6 @@ export const outlineRings = (house) => open(house) ? [] : [house.outline, ...hou
 export const wallOut = (house, a, b) => wallFrame(a, b);
 
 export { outwardRing, ringArea2, wallFrame, onWall, pointInRing };
+
+/** The colliders of the villages' fountains (a house's `troughs`: the axis' ends [ax, az, bx, bz], the width, the ground's height) */
+export const troughColliders = (houses) => houses.flatMap((h) => (h.troughs || []).map(([ax, az, bx, bz, w, y]) => upright([ax, az], [bx, bz], w, y - 0.4, y + 0.66)));

@@ -12,8 +12,7 @@ import { GROUND_KINDS, groundKindNodes } from './ground-kinds.js';
 import { strokePolyline, linePoints, ringDistance, ringBounds, chunkCoverage, tiledPolygon } from './ground-geometry.js';
 import { GROUND_SPORTS } from './ground-sports-data.js';
 import { SEEGALERIE_GROUND } from './seegalerie-lot.js';
-import { GROUND_MARKINGS } from './ground-markings-data.js';
-import { decodeMarkingsCell } from './ground-markings-area.js';
+import { GROUND_CELLS, decodeMarkingsCell } from './ground-markings-area.js';
 import { inCleared } from './cleared-sites.js';
 
 // js/vector-ground.js — the vector ground: what must be sharp on the ground drawn as draped vectors over the orthophoto
@@ -379,7 +378,7 @@ export function streamGroundMarkings(scene, { radius = QUALITY.mobile ? 260 : 75
       for (const [id, cell] of live) {
         if (cell.ground && distance(cell.box, p) > radius + 150) { cell.ground.dispose(); live.delete(id); stats.cells--; }
       }
-      const wanted = GROUND_MARKINGS.cells.filter((c) => !c.empty && !live.has(c.id) && distance(c.box, p) < radius).sort((a, b) => distance(a.box, p) - distance(b.box, p));
+      const wanted = GROUND_CELLS.filter((c) => !c.empty && !live.has(c.id) && distance(c.box, p) < radius).sort((a, b) => distance(a.box, p) - distance(b.box, p));
       for (const c of wanted) {
         if (loading >= 2) break;
         loading++;

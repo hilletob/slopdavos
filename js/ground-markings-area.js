@@ -1,5 +1,6 @@
 import { GROUND_MARKINGS } from './ground-markings-data.js';
 import { FILISUR_LOTS } from './filisur-station-data.js';
+import { VILLAGE_CELLS } from './village-grounds-data.js';
 
 // js/ground-markings-area.js — where the road paint was read from the aerial photo (js/ground-markings-data.js,
 // tools/trace-ground.mjs --layer markings, drawn anew by rule by tools/markings-clean.mjs): there js/vector-ground.js
@@ -7,6 +8,8 @@ import { FILISUR_LOTS } from './filisur-station-data.js';
 // lettering and OSM crossings) step back. And the decoding of that data: a cell's file, the rows of a car park's bays.
 
 // (`fill` cells hold only the asphalt strips round a car park outside the traced town: no paint, the game's own stays)
+/** Every cell with a file of its own: the traced ones, and the villages' (tools/village-grounds.mjs), which hold yards alone */
+export const GROUND_CELLS = [...(GROUND_MARKINGS.cells || []), ...VILLAGE_CELLS];
 const BOXES = (GROUND_MARKINGS.cells || []).filter((c) => !c.fill).map((c) => c.box);
 
 const CELLS = new Map(); // (the boxes by 120 m cell: asked for each piece of the town's paint)

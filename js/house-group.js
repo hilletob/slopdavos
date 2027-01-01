@@ -793,6 +793,18 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
     pbox(B, F, 0.12, 0.88, -0.03, 0.03, y + 1.15, y + 1.22, TRIM.cap, 'fketu');
   }
 
+  // A village fountain: a trough of stone, its rim round the water, the column with its spout at one end
+  function trough(B, [ax, az, bx, bz, w, y]) {
+    const F = wallFrame([ax, az], [bx, bz]), L = F.len, h = w / 2, t = Math.min(0.16, w * 0.16), stone = [0.36, 0.35, 0.32], rim = [0.41, 0.4, 0.37];
+    for (const [s0, s1, o0, o1, faces] of [[0, L, h - t, h, 'fkt'], [0, L, -h, t - h, 'fkt'], [0, t, t - h, h - t, 'etf'], [L - t, L, t - h, h - t, 'etf']]) {
+      pbox(B, F, s0, s1, o0, o1, y - 0.4, y + 0.6, stone, faces + 'e'); pbox(B, F, s0 - 0.03, s1 + 0.03, o0 - 0.02, o1 + 0.02, y + 0.6, y + 0.66, rim, 'fketu');
+    }
+    pbox(B, F, t, L - t, t - h, h - t, y + 0.4, y + 0.52, [0.03, 0.06, 0.06], 't');
+    const m = Math.min(0.42, w * 0.4) / 2;
+    pbox(B, F, 0.02, 0.02 + 2 * m, -m, m, y, y + 1.55, stone, 'fke'); pbox(B, F, -0.03, 0.07 + 2 * m, -m - 0.05, m + 0.05, y + 1.55, y + 1.68, rim, 'fketu');
+    pbox(B, F, 2 * m, 2 * m + 0.42, -0.025, 0.025, y + 1.08, y + 1.13, TRIM.cap, 'fketu');
+  }
+
   // A railing round a flat roof (a terrace): a parapet of boards in the railing's colour along its free edges
   function terrace(B, part) {
     const R = outwardRing(part.ring);
@@ -918,6 +930,7 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
       for (const Dr of house.doors || []) door(B, house, Dr);
       for (const Ch of house.chimneys || []) chimney(B, house, Ch);
       for (const Aw of house.arched || []) archedWindow(B, Aw);
+      for (const Tr of house.troughs || []) trough(B, Tr);
       for (const Cl of house.clocks || []) clockFace(B, Cl);
       for (const Cr of house.crosses || []) towerCross(B, Cr);
       for (const Gz of house.glazing || []) glazing(B, house, Gz);

@@ -12,7 +12,7 @@ export { HOUSES, BURIED } from './filisur-data.js';
 // rule from its age and use. The engine is the quarters' (js/house-group.js).
 
 const VILLAGE = houseGroup(D, {
-  name: 'Filisur',
+  name: 'Filisur', barriers: () => D.troughColliders(D.HOUSES),
   atlas: {
     cells: { grischuna: [0, 0, 1024, 72] }, size: [1024, 72], lazy: true,
     // (the hotel's name as painted on its wall towards the tracks: thin dark capitals)

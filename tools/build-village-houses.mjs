@@ -9,6 +9,8 @@
 //  - its look: the village's own (STYLES below: after Mapillary's street photographs), and for the houses they show the colours read off them
 //    (tools/data/village-houses-by-hand.json, by OpenStreetMap id or "x,z" of its centre). What no photograph shows is drawn by the village's
 //    rule from the house's age and use and a number of its own: a guess, as good as the houses round it.
+// A village's `fountains` in that file: the surveyed outlines of its fountains (amtliche Vermessung, © Kanton Graubünden), each given to the
+// nearest house, whose cell draws it: a stone trough with its column (their height is not surveyed).
 // A village's `leave` in that file: the centres [x, z] of the buildings this tool does not touch (another module builds them).
 // usage: node tools/build-village-houses.mjs [village …] [--list]
 import fs from 'node:fs';
@@ -458,6 +460,14 @@ for (const slug of chosen) {
   // 3: the looks and what they need
   const palette = [], colourIndex = (c) => { const v = (typeof c === 'string' ? C[c] : c).map((q) => Math.round(q * 200) / 200), k = v.join(); let i = palette.findIndex((p) => p.join() === k); if (i < 0) { i = palette.length; palette.push(v); } return i; };
   const rows = [], tally = {};
+  const fountains = (hand.fountains || []).map((r) => {
+    // the rectangle along its longest edge
+    let u = [1, 0], most = 0; for (let i = 2; i < r.length; i += 2) { const dx = r[i] - r[i - 2], dz = r[i + 1] - r[i - 1], l = Math.hypot(dx, dz); if (l > most) { most = l; u = [dx / l, dz / l]; } }
+    const s = [], t = []; for (let i = 0; i < r.length; i += 2) { s.push(r[i] * u[0] + r[i + 1] * u[1]); t.push(-r[i] * u[1] + r[i + 1] * u[0]); }
+    const [s0, s1, t0, t1] = [Math.min(...s), Math.max(...s), Math.min(...t), Math.max(...t)], m = (t0 + t1) / 2, P = (q) => [r2(q * u[0] - m * u[1]), r2(q * u[1] + m * u[0])];
+    const a = P(s0), b = P(s1), x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2;
+    return { trough: [...a, ...b, r2(t1 - t0), r2(Math.max(groundHeight(...a), groundHeight(x, z), groundHeight(...b)))], by: standing.reduce((n, o) => (Math.hypot(o.x - x, o.z - z) < Math.hypot(n.x - x, n.z - z) ? o : n)) };
+  });
   for (const o of standing.sort((p, q) => p.x - q.x || p.z - q.z)) {
     const H = { ...(hand[o.osm?.id] || {}), ...(hand[o.part] || {}), ...(hand[`${Math.round(o.x)},${Math.round(o.z)}`] || {}) };
     // (a house's wings look like the house: the numbers its look is drawn from are its largest body's)
@@ -577,6 +587,8 @@ for (const slug of chosen) {
     if (clocks.length) extras.clocks = clocks.map(([i, at, y, r]) => ({ on: own2(i), s: r2(at), y: r2(y), r: r2(r) }));
     if (crosses.length) extras.crosses = crosses.map((p) => p.map(r2));
     // (names on the walls: on the widest wall that looks the way `to` says, `down` m under its eaves)
+    const own3 = fountains.filter((f) => f.by === o);
+    if (own3.length) extras.troughs = own3.map((f) => f.trough);
     if (L.letters) extras.letters = L.letters.map(({ key, to, w, h, down, at = 0.5 }) => {
       const f = packedFaces.filter((q) => q.free).sort((p, q) => (q.F.n[0] * to[0] + q.F.n[1] * to[1] > 0.85 ? q.F.len : 0) - (p.F.n[0] * to[0] + p.F.n[1] * to[1] > 0.85 ? p.F.len : 0))[0], top = Math.min(...f.line.map((p) => p[1]));
       return { on: own2(packedFaces.indexOf(f)), s: r2(f.F.len * at), w, y0: r2(top - down - h), y1: r2(top - down), key };
