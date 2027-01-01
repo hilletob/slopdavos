@@ -8,6 +8,14 @@ export const CHANGELOG = [
     date: '2027-01-01',
     models: [
       {
+        id: 'bahnhof-filisur', shots: ['bahnhof-filisur-perron'],
+        title: { de: 'Bahnhof Filisur', en: 'Filisur station' },
+        text: {
+          de: 'Der Bahnhof Filisur ist nach Fotos, Luftbild und Vermessung gebaut: das Stationsgebäude mit Schindeln, grünen Läden und Ziegeldach, zwei Perrons mit Dächern aus hellem Holz, der Warteraum und die Laube vor dem Haus. Eine Unterführung mit Treppen und Rampe führt zu den Zügen. Auf dem Bahnhofplatz stehen Brunnen, Bänke und parkierte Autos, und nachts brennt Licht unter den Dächern.',
+          en: 'Filisur station is built after photographs, the aerial picture and the survey: the house with its shingles, green shutters and tiled roof, two platforms under roofs of light timber, the waiting room and the veranda. A subway with stairs and a ramp leads to the trains. A fountain, benches and parked cars stand on the square, and at night there is light under the roofs.'
+        }
+      },
+      {
         id: 'landwasserviadukt', fresh: 'news', shots: ['landwasserviadukt-tunnel', 'filisur-wende'],
         title: { de: 'Landwasserviadukt und Filisur', en: 'Landwasser viaduct and Filisur' },
         text: {

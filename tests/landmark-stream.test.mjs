@@ -32,7 +32,8 @@ test('the baked file covers every registered building and has two valid compact 
       assert.equal(total, faces);
     }
   }
-  assert.ok(far < mid / 2 && mid < 350000);
+  // (350000 until Filisur's station came with the larger map)
+  assert.ok(far < mid / 2 && mid < 355000, `${far} / ${mid}`);
   await assert.rejects(parseLandmarkData(buffer.slice(0, -1)), /Incomplete/);
 });
 

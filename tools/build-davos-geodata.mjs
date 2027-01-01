@@ -150,6 +150,7 @@ function boxCrossings(p, q, len, left, right, m) {
 function segmentMeetsBox(p, q, len, left, right, m) { return boxCrossings(p, q, len, left, right, m).length > 0; }
 
 // --- Roads & railways ---------------------------------------------------------------------------------------------------
+const SQUARES = new Set([831683639, 831683638]); // Filisur's Bahnhofplatz, the slab of its bicycle shelter
 const WIDTH = { ...STREET_WIDTH, pedestrian: 6, cycleway: 2.5, footway: 2, path: 1.5, steps: 2.5, track: 3 };
 const LANES = STREET_LANES;
 const DRIVABLE = new Set(['motorway', 'motorway_link', 'trunk', 'trunk_link', 'primary', 'primary_link', 'secondary', 'secondary_link', 'tertiary', 'tertiary_link', 'residential', 'unclassified', 'living_street']);
@@ -412,6 +413,7 @@ for (const e of osm.elements) {
   // OSM maps crosswalks as footways across the carriageway: the engine paints its own (and would take them
   // for sidewalks in the middle of the street)
   if (t.footway === 'crossing' || t.cycleway === 'crossing' || t.path === 'crossing') continue;
+  if (SQUARES.has(e.id)) continue; // (the outline of a paved square, not a street round it: js/parking-data.js draws it)
   const kind = t.highway.replace(/_link$/, '') in WIDTH ? t.highway : 'service';
   const base = kind.replace(/_link$/, '');
   const lanes = num(t.lanes) ?? LANES[base] ?? 1;

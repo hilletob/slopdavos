@@ -805,7 +805,7 @@ async function initApp() {
   const aoFoundation = model('aoFoundation', buildAoFoundation); // the AO Foundation's research institute in Clavadel, by hand from photographs (js/ao-foundation.js)
   const youthpalace = model('youthpalace', buildYouthpalace); // the Youthpalace, the former sanatorium above Davos Platz, by hand from photographs (js/youthpalace.js)
   const flueelaHospiz = skipped('flueelaHospiz') ? { colliders: [] } : buildFlueelaHospiz(scene); // the Flüela Hospiz on the pass, by hand from photographs (js/flueela-hospiz.js)
-  const rhbStations = model('rhbStations', buildRhbStations); // the RhB stations Wolfgang, Frauenkirch, Glaris and Monstein, by hand from photographs (js/rhb-stations.js)
+  const rhbStations = model('rhbStations', buildRhbStations); // the RhB stations Wolfgang, Frauenkirch, Glaris, Monstein and Filisur, by hand from photographs (js/rhb-stations.js)
   const stationCanopies = skipped('stationCanopies') ? { colliders: [], setTime: NOOP } : buildStationCanopies(scene); // the platform roofs of Davos Dorf and Davos Platz, after photographs from the platforms (js/station-canopies.js)
   const hoehenweg = skipped('hoehenweg') ? { colliders: [] } : buildHoehenweg(scene); // the Parsennbahn's middle station Höhenweg and its restaurant, by hand from photographs (js/hoehenweg.js)
   const subways = skipped('subways') ? { colliders: [] } : buildSubways(scene); // the ways under the railway, the streets and a meadow (js/subways.js)

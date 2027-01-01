@@ -1429,9 +1429,11 @@ function buildPlatforms(B) {
   const R = PLATFORM_RISE;
   for (const P of PLATFORMS) {
     const ring = ringPoints(P.ring);
-    // the outline every 3 m, the top over the ground at each point
+    // the outline every 3 m (`step`: on level ground longer), the top over the ground at each point
     const pts = [];
-    for (let i = 0; i < ring.length; i++) for (const [p] of pieces(ring[i], ring[(i + 1) % ring.length], 3)) pts.push(p);
+    for (let i = 0; i < ring.length; i++) for (const [p] of pieces(ring[i], ring[(i + 1) % ring.length], P.step ?? 3)) pts.push(p);
+    // (the material reads v from 4000 on as edge stones and lines: the plan's metres from the ring's own corner)
+    const plan = ([x, z]) => [x - ring[0][0], z - ring[0][1]];
     const top = (x, z) => groundHeight(x, z) + R + 0.02;
     const tris = THREE.ShapeUtils.triangulateShape(pts.map(([x, z]) => new THREE.Vector2(x, z)), []);
     for (const [i, j, k] of tris) {
@@ -1442,12 +1444,12 @@ function buildPlatforms(B) {
           const v = [q[0], q[n - 1], q[n]].map(([x, , z]) => [x, z]), up = (v[1][0] - v[0][0]) * (v[2][1] - v[0][1]) - (v[1][1] - v[0][1]) * (v[2][0] - v[0][0]);
           if (Math.abs(up) < 1e-4) continue;
           const [a, b, c] = up > 0 ? [v[0], v[2], v[1]] : v;
-          B.tri('platform', [a[0], top(a[0], a[1]), a[1]], [b[0], top(b[0], b[1]), b[1]], [c[0], top(c[0], c[1]), c[1]], a, b, c, [0, 1, 0]);
+          B.tri('platform', [a[0], top(a[0], a[1]), a[1]], [b[0], top(b[0], b[1]), b[1]], [c[0], top(c[0], c[1]), c[1]], ...[a, b, c].map(plan), [0, 1, 0]);
         }
         continue;
       }
       const [a, b, c] = t;
-      B.tri('platform', [a[0], top(a[0], a[1]), a[1]], [b[0], top(b[0], b[1]), b[1]], [c[0], top(c[0], c[1]), c[1]], a, b, c, [0, 1, 0]);
+      B.tri('platform', [a[0], top(a[0], a[1]), a[1]], [b[0], top(b[0], b[1]), b[1]], [c[0], top(c[0], c[1]), c[1]], ...[a, b, c].map(plan), [0, 1, 0]);
     }
     let u = 0;
     for (let i = 0; i < pts.length; i++) {
@@ -1458,7 +1460,7 @@ function buildPlatforms(B) {
     // along the tracks: the edge stones (0.35 m) and the white line 0.8 m in
     for (const e of P.track) {
       const a0 = ring[e], b0 = ring[(e + 1) % ring.length], n = outward(ring, a0, b0);
-      for (const [p, q] of pieces(a0, b0, 3)) {
+      for (const [p, q] of pieces(a0, b0, P.step ?? 3)) {
         const strip = (d0, d1, v, lift) => {
           const P0 = [p[0] - n[0] * d0, p[1] - n[1] * d0], Q0 = [q[0] - n[0] * d0, q[1] - n[1] * d0];
           const P1 = [p[0] - n[0] * d1, p[1] - n[1] * d1], Q1 = [q[0] - n[0] * d1, q[1] - n[1] * d1];

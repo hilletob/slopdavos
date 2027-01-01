@@ -16,6 +16,7 @@
 // Monstein from the platform (the gable with its name board, the annex) and from along the track (the south-south-west
 // eave side, green shutters). Sides no photo shows are guessed (see each station).
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
+import { filisurHouse } from './filisur-station-data.js';
 
 export { outwardRing, ringArea2, wallFrame, onWall, pointInRing };
 
@@ -357,7 +358,8 @@ export const STATIONS = [
     ],
     benches: [{ wall: 'ese', s0: 2.6, s1: 4.3, out: 0.5 }, { wall: 'ssw', s0: 2.7, s1: 4.4, out: 0.5 }],
     machines: [{ wall: 'ese', s: 5.2, out: 0.05 }]
-  }
+  },
+  filisurHouse(tris)
 ];
 
 // (the union outline of a station with one part: that part's)

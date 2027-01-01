@@ -7,18 +7,18 @@ import { STATIONS, frameOf, onWall, outwardRing, partOf, pointInRing, ringArea2,
 // The compass bearing a wall faces (0 north, 90 east; z is south)
 const bearing = (F) => ((Math.atan2(F.n[0], -F.n[1]) * 180) / Math.PI + 360) % 360;
 const COMPASS = { n: 0, nne: 22.5, ne: 45, ese: 112.5, e: 90, se: 135, s: 180, ssw: 202.5, sw: 225, w: 270, wnw: 292.5, nw: 315 };
-const facing = (name) => COMPASS[name] ?? COMPASS[{ wn: 'w', ws: 'w', es: 'e', en: 'e', door: 'ese', annexEse: 'ese', annexNne: 'nne' }[name]];
+const facing = (name) => COMPASS[name] ?? COMPASS[{ wn: 'w', ws: 'w', es: 'e', en: 'e', door: 'ese', annexEse: 'ese', annexNne: 'nne', nEast: 'n', nShed: 'n', sShed: 's', sEast: 's', bay: 'n', jut: 'w', back: 'e' }[name]];
 const angle = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
 // The survey's tops: Wolfgang's block, the chalets' ridges
-const SURVEY_TOP = { wolfgang: 76.8, frauenkirch: -43.1, glaris: -93.7, monstein: -201.6 };
+const SURVEY_TOP = { wolfgang: 76.8, frauenkirch: -43.1, glaris: -93.7, monstein: -201.6, filisur: -470.61 };
 const segDist = (p, a, b) => {
   const dx = b[0] - a[0], dz = b[1] - a[1], L = dx * dx + dz * dz, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / L));
   return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dz);
 };
 const ringDist = (ring, p) => Math.min(...ring.map((a, i) => segDist(p, a, ring[(i + 1) % ring.length])));
 
-test('the four stations: outlines of some size, walls facing out, the named walls on their parts facing their names', () => {
-  assert.deepEqual(STATIONS.map((s) => s.id), ['wolfgang', 'frauenkirch', 'glaris', 'monstein']);
+test('the five stations: outlines of some size, walls facing out, the named walls on their parts facing their names', () => {
+  assert.deepEqual(STATIONS.map((s) => s.id), ['wolfgang', 'frauenkirch', 'glaris', 'monstein', 'filisur']);
   for (const st of STATIONS) {
     for (const p of st.parts) {
       assert.ok(Math.abs(ringArea2(p.ring)) / 2 > 10, `${st.id} ${p.id}: an outline of some size`);
@@ -72,7 +72,8 @@ test('the openings, signs and machines: on their walls, under the roof, over the
       assert.ok(o.s - half >= 0.1 && o.s + half <= F.len - 0.1, `${st.id} ${o.wall} ${o.s}: within its wall`);
       const top = Math.min(wallTopAt(st, o.wall, o.s - half), wallTopAt(st, o.wall, o.s + half));
       assert.ok(st.floor + o.y1 + 0.3 < top, `${st.id} ${o.wall} ${o.s}: under the roof`);
-      assert.ok(o.y0 >= st.plinth - 0.01, `${st.id} ${o.wall} ${o.s}: over the plinth`);
+      assert.ok(o.y0 >= st.plinth - 0.01 || (st.own && o.door), // (Filisur's doors: level with the platform)
+        `${st.id} ${o.wall} ${o.s}: over the plinth`);
       // the windows' sills over the ground along their wall (the slope at Frauenkirch)
       if (!o.door) for (const t of [-half, 0, half]) { const [x, z] = onWall(F, o.s + t, 0.5); assert.ok(st.floor + o.y0 - 0.15 > groundHeight(x, z) + 0.2, `${st.id} ${o.wall} ${o.s}: over the ground`); }
       boxes.push({ wall: o.wall, s0: o.s - half, s1: o.s + half, y0: o.y0 - 0.15, y1: o.y1 + 0.08, what: `opening ${o.s}` });
@@ -199,12 +200,13 @@ async function build(simple) {
   } finally { QUALITY.simpleMaterials = was; }
 }
 
-test('the stations in Node: five meshes over all four, every vertex finite, every normal unit length, heights within the survey\'s', async () => {
+test('the stations in Node: five meshes over the four up the valley, Filisur\'s own, every vertex finite, every normal unit length, heights within the survey\'s', async () => {
   const { group, colliders } = await build(false);
   assert.equal(group.userData.terrain, 'absolute');
-  assert.deepEqual(group.children.map((m) => m.name).sort(), ['RhB stations decal', 'RhB stations glass', 'RhB stations roof', 'RhB stations trim', 'RhB stations wall']);
-  assert.ok(group.children.length <= 8);
-  assert.deepEqual(colliders, []);
+  assert.deepEqual(group.children.map((m) => m.name).sort(), [...['decal', 'glass', 'light', 'pool', 'sheet', 'soffit', 'tiles', 'trim', 'wall'].map((n) => `RhB station Filisur ${n}`), 'RhB stations decal', 'RhB stations glass', 'RhB stations roof', 'RhB stations trim', 'RhB stations wall']);
+  assert.ok(group.children.length <= 14);
+  assert.ok(colliders.length > 40); // (the piers, posts, benches on Filisur's platforms)
+  for (const c of colliders) assert.ok([c.minX, c.maxX, c.minZ, c.maxZ, c.baseY, c.maxY].every(Number.isFinite) && c.maxY > c.baseY);
   let tris = 0;
   for (const m of group.children) {
     const p = m.geometry.attributes.position, n = m.geometry.attributes.normal;
@@ -215,12 +217,13 @@ test('the stations in Node: five meshes over all four, every vertex finite, ever
     // each vertex near one station, within its heights (the plinths' feet under the ground, the roofs' tops)
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-      const st = STATIONS.find((s) => Math.hypot(x - s.parts[0].ring[0][0], z - s.parts[0].ring[0][1]) < 30);
+      const st = STATIONS.find((s) => Math.hypot(x - s.parts[0].ring[0][0], z - s.parts[0].ring[0][1]) < (s.own ? 190 : 30));
       assert.ok(st, `${m.name}: a vertex by a station`);
-      assert.ok(y > st.floor - 3 && y <= SURVEY_TOP[st.id] + 0.05, `${m.name}: a height of ${y} at ${st.id}`);
+      assert.ok(y > st.floor - 3 && y <= SURVEY_TOP[st.id] + (st.own ? 1.3 : 0.05), // (its chimneys)
+        `${m.name}: a height of ${y} at ${st.id}`);
     }
   }
-  assert.ok(tris < 12000, `${tris} triangles`);
+  assert.ok(tris < 16000, `${tris} triangles`);
 });
 
 test('the atlas: its cells within it, none over another', async () => {
@@ -248,7 +251,7 @@ test('on the phone: only SIMPLE_SKINS, the trim\'s vertex colours and the decals
       const mat = m.material;
       const decal = mat.opacityNode && mat.transparent && !mat.emissiveNode && !mat.roughnessNode;
       const plain = !mat.colorNode && !mat.emissiveNode && !mat.roughnessNode && !mat.normalNode && !mat.positionNode;
-      assert.ok(mat.userData.simpleSkin || (m.name === 'RhB stations decal' && decal) || (m.name === 'RhB stations trim' && plain && mat.vertexColors), `${m.name}: a phone's material`);
+      assert.ok(mat.userData.simpleSkin || (/^RhB stations? .*decal$/.test(m.name) && decal) || (/^RhB stations? .*trim$/.test(m.name) && plain && mat.vertexColors), `${m.name}: a phone's material`);
     }
   } finally { Object.assign(SIMPLE_SKINS, saved); }
 });

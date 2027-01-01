@@ -1,4 +1,5 @@
 import { GROUND_MARKINGS } from './ground-markings-data.js';
+import { FILISUR_LOTS } from './filisur-station-data.js';
 
 // js/ground-markings-area.js — where the road paint was read from the aerial photo (js/ground-markings-data.js,
 // tools/trace-ground.mjs --layer markings, drawn anew by rule by tools/markings-clean.mjs): there js/vector-ground.js
@@ -70,7 +71,7 @@ export function rowBays(rows) {
   return out;
 }
 /** The rows of bays of a car park: its own (a traced one) or, by its id, those worked out for OSM's (lotRows) */
-export const lotRowsOf = (lot) => lot.rows || GROUND_MARKINGS.lotRows?.[lot.id]?.rows || [];
+export const lotRowsOf = (lot) => lot.rows || FILISUR_LOTS[lot.id] || GROUND_MARKINGS.lotRows?.[lot.id]?.rows || [];
 /** The colour its lines are painted in on the photo ('w', 'y'), or null */
 export const lotPaint = (lot) => lot.c || GROUND_MARKINGS.lotRows?.[lot.id]?.c || null;
 
@@ -80,7 +81,7 @@ let nearBays = null;
 function bayCells() {
   if (nearBays) return nearBays;
   nearBays = new Map();
-  const rows = [...(GROUND_MARKINGS.cells || []).flatMap((c) => c.lots || []).flatMap((l) => l.rows || []), ...Object.values(GROUND_MARKINGS.lotRows || {}).flatMap((l) => l.rows)];
+  const rows = [...(GROUND_MARKINGS.cells || []).flatMap((c) => c.lots || []).flatMap((l) => l.rows || []), ...Object.values(GROUND_MARKINGS.lotRows || {}).flatMap((l) => l.rows), ...Object.values(FILISUR_LOTS).flat()];
   for (const b of rowBays(rows)) { const k = `${Math.floor(b.x / NEAR_CELL)},${Math.floor(b.z / NEAR_CELL)}`; if (!nearBays.has(k)) nearBays.set(k, []); nearBays.get(k).push(b); }
   return nearBays;
 }

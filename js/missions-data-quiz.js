@@ -105,7 +105,7 @@ export const QUIZ_QUESTIONS = [
   { id: 'map-names', kind: 'world', topic: 'count', text: 'Peaks, huts, streams, meadows: how many names are written on the map around Davos?', unit: 'names', answer: 1408, tol: 0.5 },
   { id: 'highest-peak', kind: 'world', topic: 'height', text: 'How high is the highest peak on the map of this game, the Piz Vadret?', unit: 'm above sea level', answer: 3228, half: 250 },
   { id: 'flueela', kind: 'world', topic: 'height', text: 'How high is the Flüelapass?', unit: 'm above sea level', answer: 2383, half: 250 },
-  { id: 'car-parks', kind: 'world', topic: 'count', text: 'How many car parks are there in the valley, from the big ones down to the yard behind the hotel?', unit: 'car parks', answer: 149, tol: 0.4 },
+  { id: 'car-parks', kind: 'world', topic: 'count', text: 'How many car parks are there in the valley, from the big ones down to the yard behind the hotel?', unit: 'car parks', answer: 150, tol: 0.4 },
   { id: 'lake-distance', kind: 'world', topic: 'distance', text: 'As the crow flies from this table to the shore of the Davosersee: how many metres?', unit: 'm', answer: 3221 },
   { id: 'joch-distance', kind: 'world', topic: 'distance', text: 'As the crow flies from this table up to the Weissfluhjoch: how many metres?', unit: 'm', answer: 4879 },
   // --- the real Davos ---------------------------------------------------------------------------------------------

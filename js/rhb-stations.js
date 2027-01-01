@@ -1,12 +1,13 @@
 import * as THREE from 'three/webgpu';
 import { settled } from './house-settle.js';
-import { abs, float, floor, fract, hash, mix, positionWorld, smoothstep, step, uv, vec3 } from 'three/tsl';
+import { abs, exp, float, floor, fract, hash, mix, positionWorld, smoothstep, step, uv, vec3 } from 'three/tsl';
 import { groundHeight } from './terrain.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
 import { excludeBuildings } from './swissbuildings3d.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, nightGlow, worldNoise } from './building-kit.js';
+import { buildFilisurPlatforms, TUBE_EVERY, TUBE_OFF } from './filisur-station.js';
 import { STATIONS, frameOf, onWall, outwardRing, pointInRing, wallFrame, wallTop, topAt, roofY } from './rhb-stations-data.js';
 
 export { STATIONS };
@@ -34,15 +35,26 @@ const ROOF_T = 0.22; // the roof slab's thickness (fascia, soffit)
 
 // --- Materials (linear colours) ----------------------------------------------------------------------------------------
 const LOG = [0.1, 0.056, 0.032], SHINGLE = [0.085, 0.042, 0.026];
+const TUBE_LIGHT = [1.0, 0.95, 0.84];
 function materials() {
   const M = {};
   M.roof = SIMPLE_SKINS.snowRoof([0.13, 0.11, 0.095], 0.88);
+  M.tiles = SIMPLE_SKINS.snowRoof([0.2, 0.095, 0.055], 0.9); // (Filisur's old tiles; its platform roofs' grey sheet)
+  M.sheet = SIMPLE_SKINS.snowRoof([0.17, 0.175, 0.18], 0.6);
+  M.soffit = SIMPLE_SKINS.glow([0.36, 0.215, 0.1], 0.8, 0, TUBE_LIGHT, 0.14); // (the boards under them, in the tubes' light)
+  M.light = SIMPLE_SKINS.glow([0.75, 0.76, 0.74], 0.4, 0, TUBE_LIGHT, 1.6);
   M.trim = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.02 });
   if (QUALITY.simpleMaterials) {
     // (the mobile profile: the timber's mean colour; the windows are modelled, their panes glow from dusk on)
     M.wall = SIMPLE_SKINS.plain([0.092, 0.05, 0.03], 0.88);
     M.glass = SIMPLE_SKINS.glow([0.035, 0.045, 0.05], 0.15, 0.5, [1.0, 0.76, 0.48], 0.3);
     return M;
+  }
+  // the tubes' light on the platform, added to what lies there (as under js/station-canopies.js's roofs)
+  M.pool = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  {
+    const along = abs(fract(uv().x.div(TUBE_EVERY).add(0.5)).sub(0.5)).mul(TUBE_EVERY).sub(0.9).max(0), across = abs(uv().y).sub(TUBE_OFF);
+    M.pool.colorNode = vec3(...TUBE_LIGHT).mul(exp(along.mul(along).add(across.mul(across)).div(-5))).mul(nightGlow()).mul(0.07);
   }
   const U = uv().x, V = uv().y;
   const fine = fade(8, 28), mid = fade(20, 70);
@@ -89,7 +101,7 @@ export const ATLAS = {
   wolfgang: [0, 0, 512, 64], frauenkirch: [512, 0, 512, 64], glaris: [0, 64, 512, 64], monstein: [512, 64, 512, 64],
   blueWolfgang: [0, 128, 512, 64], blueFrauenkirch: [512, 128, 512, 64], blueGlaris: [0, 192, 512, 64], blueMonstein: [512, 192, 512, 64],
   clock: [0, 256, 128, 128], timetable: [128, 256, 96, 128], poster: [224, 256, 96, 128], machine: [320, 256, 96, 160], post: [416, 256, 64, 80],
-  flowers: [480, 256, 256, 48], fretwork: [480, 320, 256, 48]
+  flowers: [480, 256, 256, 48], fretwork: [480, 320, 256, 48], rhbFilisur: [0, 424, 480, 88]
 };
 
 function atlasTexture() {
@@ -119,6 +131,12 @@ function atlasTexture() {
       g.fillText(text, w / 2, h / 2 + 2, w - 30);
     });
   }
+  // Filisur's: the railway's name on red, the station's on blue
+  cell('rhbFilisur', (w, h) => {
+    g.fillStyle = '#d3121b'; g.fillRect(0, 0, w * 0.47, h); g.fillStyle = '#1f3d9c'; g.fillRect(w * 0.47, 0, w * 0.53, h);
+    g.strokeStyle = '#ffffff'; g.lineWidth = 3; g.strokeRect(w * 0.47 + 5, 5, w * 0.53 - 10, h - 10); g.lineWidth = 5; g.beginPath(); g.moveTo(18, h * 0.72); g.lineTo(w * 0.43, h * 0.72); g.stroke();
+    g.fillStyle = '#ffffff'; g.font = 'bold italic 44px Helvetica, Arial, sans-serif'; g.fillText('RhB', w * 0.24, h * 0.42); g.font = 'bold 56px Helvetica, Arial, sans-serif'; g.fillText('Filisur', w * 0.735, h / 2 + 3, w * 0.48);
+  });
   // the station clock: a white dial, black strokes, the hands at ten past ten
   cell('clock', (w, h) => {
     const r = w / 2 - 3;
@@ -256,9 +274,9 @@ function buildWalls(B, st, part) {
 }
 
 /** A roof from its triangles: the surface (snowy in winter), its soffit under it, the fascia round its edges */
-function buildRoof(B, roof) {
+function buildRoof(B, roof, bucket = 'roof') {
   for (const [a, b, c] of roof) {
-    B.tri('roof', a, b, c, [[a[0], a[2]], [b[0], b[2]], [c[0], c[2]]]);
+    B.tri(bucket, a, b, c, [[a[0], a[2]], [b[0], b[2]], [c[0], c[2]]]);
     const d = (p) => [p[0], p[1] - ROOF_T, p[2]];
     B.tri('trim', d(a), d(c), d(b), undefined, { colour: C.soffit });
   }
@@ -348,7 +366,7 @@ function buildMachine(B, F, s, out, y) {
 
 /** One station: its parts' walls and roofs, the openings, canopies, balconies, brackets, signs and props */
 function buildStation(B, st) {
-  for (const part of st.parts) { buildWalls(B, st, part); buildRoof(B, part.roof); }
+  for (const part of st.parts) { buildWalls(B, st, part); buildRoof(B, part.roof, st.roofOf); }
   const ground = (F, s, o = 0.5) => { const [x, z] = onWall(F, s, o); return groundHeight(x, z); };
   for (const o of st.openings) {
     const F = frameOf(st, o.wall), y0 = st.floor + o.y0, y1 = st.floor + o.y1;
@@ -403,8 +421,8 @@ function buildStation(B, st) {
     const [x, z] = onWall(F, br.s, br.out), yr = roofY(part.roof, x, z) - ROOF_T;
     const [xw, zw] = onWall(F, br.s, 0.05), yw = roofY(part.roof, xw, zw) - ROOF_T;
     const y0 = st.floor + br.y0;
-    B.box('trim', F, br.s - 0.07, br.s + 0.07, 0, 0.12, y0, yw, C.rail);
-    beam(B, F, br.s - 0.06, br.s + 0.06, [0.1, y0 + 0.2], [br.out, yr - 0.02], 0.13, C.rail);
+    B.box('trim', F, br.s - 0.07, br.s + 0.07, 0, 0.12, y0, yw, st.timber || C.rail);
+    beam(B, F, br.s - 0.06, br.s + 0.06, [0.1, y0 + 0.2], [br.out, yr - 0.02], 0.13, st.timber || C.rail);
   }
   for (const sg of st.signs || []) {
     const F = frameOf(st, sg.wall);
@@ -429,9 +447,14 @@ export function buildRhbStations(scene) {
   root.name = 'RhB stations';
   root.userData.terrain = 'absolute'; // (heights surveyed: main.js placeOnTerrain leaves it be)
   const B = new Builder({ atlas: ATLAS, atlasSize: ATLAS_SIZE, walls: 'none', name: 'RhB stations' }), M = materials();
-  for (const st of STATIONS) buildStation(B, st);
+  for (const st of STATIONS) if (!st.own) buildStation(B, st);
+  // (Filisur, far down the valley with its platform roofs: meshes of its own)
+  const f = STATIONS.find((st) => st.own), BF = new Builder({ atlas: ATLAS, atlasSize: ATLAS_SIZE, walls: 'none', name: 'RhB station Filisur' });
+  buildStation(BF, f);
+  const colliders = buildFilisurPlatforms(BF, f, { C, beam: (...a) => beam(BF, ...a), bench: (...a) => buildBench(BF, ...a), machine: (...a) => buildMachine(BF, ...a) });
   M.decal = decalMaterial(atlasTexture());
-  root.add(...B.meshes(M));
+  root.add(...B.meshes(M), ...BF.meshes(M));
+  for (const m of root.children) if (/ (pool|light)$/.test(m.name)) m.castShadow = false;
   scene.add(root);
-  return settled('rhb-stations', { group: root, colliders: [] });
+  return settled('rhb-stations', { group: root, colliders });
 }
