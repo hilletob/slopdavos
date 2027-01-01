@@ -60,3 +60,19 @@ test('the stick does not stand out behind the upper hand', () => {
     assert.ok(long > 1.05, `${JSON.stringify(o)}: ${(SHAFT - long).toFixed(2)} m behind the hand`);
   }
 });
+
+test('from the wind-up through the shot no arm flips over', () => {
+  const turned = (rig, b) => new THREE.Quaternion().fromArray(rig.pose, b * 8), arms = [B.UPPER_ARM_L, B.FOREARM_L, B.UPPER_ARM_R, B.FOREARM_R];
+  for (const power of [0.15, 0.6, 1]) {
+    const f = player(), puck = before(-0.3, 0.95), held = 30 + Math.round(45 * power) + 6; let wind = 0, swing = 0, was = null;
+    for (let i = 0; i < 140; i++) { // (as poseHockey in js/missions-hockey.js winds up and lets go)
+      if (i === held) swing = 1;
+      const pull = i >= 30 && i < held ? Math.max(0, Math.min(1, ((i - 30) / 60 - 0.05) / 0.75)) : 0;
+      wind += (pull - wind) * Math.min(1, (swing > 0 ? 34 : 14) / 60);
+      poseHockeyPlayer(f, AT.x, AT.y, AT.z, YAW, { phase: i / 30, push: 0.6, speed: 0.6, wind, swing, power, t: i / 60 }, i < held ? puck : null, 1 / 60);
+      const now = arms.map((b) => turned(f.rig, b));
+      if (was && i > 5) now.forEach((q, n) => { const d = q.angleTo(was[n]) * 180 / Math.PI; assert.ok(d < 45, `power ${power}, frame ${i}: arm ${n} turns ${d.toFixed(0)}° in one picture`); });
+      was = now; if (i >= held) swing = Math.max(0, swing - 2.6 / 60);
+    }
+  }
+});

@@ -301,14 +301,14 @@ function poseHockey(run, f, p, dt) {
   const H = run.hky, G = H.look, S = H.site, yaw = H.yaw0 - p.h, v = Math.hypot(p.vx, p.vy), has = G.puck.holder === p.i;
   world(S, p.x, p.y, _w);
   const windup = p.i === G.me && G.charge >= 0 ? clamp((G.charge - 0.05) / CHARGE.full, 0, 1) * (has || G.puck.to === p.i ? 1 : 0.5) : p.wind >= 0 ? clamp(p.wind / 0.3, 0, 1) : 0;
-  f.wind += (windup - f.wind) * Math.min(1, dt * 14);
+  f.wind += (windup - f.wind) * Math.min(1, dt * (p.swing > 0 ? 34 : 14)); // (let go, the stick comes down at once: the puck is off)
   f.clock = (f.clock ?? p.i * 1.3) + dt;
   const party = H.party === p.team && G.phase === 'goal'; f.party = party ? f.party + dt * 6 : 0;
   // the hard stop: hips and skates across
   f.turn += ((p.stop > 0.25 ? p.stopSide * -1.15 * Math.min(1, p.stop) : 0) - f.turn) * Math.min(1, dt * 12);
   const fall = clamp(p.fall / 0.45, 0, 1), poke = p.poke >= 0 ? Math.sin(clamp(p.poke / (p.pokeWind + 0.16), 0, 1) * Math.PI) : 0;
   const stick0 = poseHockeyPlayer(f, _w.x, S.y, _w.z, yaw, {
-    phase: p.gait * 1.55, push: p.push, speed: clamp(v / 7, 0, 1), lean: -p.lean * 0.9 + f.turn * -0.22, turn: f.turn, wind: f.wind, swing: f.wind < 0.1 ? p.swing : 0, power: p.swingK, poke, fall, party: party ? f.party : null, t: f.clock
+    phase: p.gait * 1.55, push: p.push, speed: clamp(v / 7, 0, 1), lean: -p.lean * 0.9 + f.turn * -0.22, turn: f.turn, wind: f.wind, swing: p.swing, power: p.swingK, poke, fall, party: party ? f.party : null, t: f.clock
   }, has && !party && !(p.swing > 0) ? _b.set(H.vis.x, S.y + 0.03, H.vis.z) : null, dt);
   stick(H, H.sticks, p.i, stick0.blade, stick0.top, Math.sin(yaw), Math.cos(yaw));
 }

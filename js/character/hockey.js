@@ -14,7 +14,7 @@ export const SHAFT = 1.3; // m from the blade's heel to the upper hand
 
 /**
  * The body and where the blade goes, in the player's own frame (+x their left, +z ahead, on the ice). `o`: { phase (rad) and push 0 … 1 of
- * the stroke, speed 0 … 1, lean (rad, + left), turn (rad: the skates across, stopping), wind 0 … 1, swing 0 … 1 through the shot and its
+ * the stroke, speed 0 … 1, lean (rad, + left), turn (rad: the skates across, stopping), wind 0 … 1, swing 1 … 0 through the shot and its
  * power, poke 0 … 1, fall 0 … 1, party (s) or null, blade: [x, z] with the puck on it, else null, t: any clock }
  */
 export function hockeyPose({ phase = 0, push = 0, speed = 0, lean = 0, turn = 0, wind = 0, swing = 0, power = 0.5, poke = 0, fall = 0, party = null, blade = null, t = 0 }) {
@@ -49,8 +49,11 @@ export function hockeyPose({ phase = 0, push = 0, speed = 0, lean = 0, turn = 0,
     p.hip[0] -= 0.07 * e; p.hip[2] -= 0.03 * e; p.hipR[1] -= 0.34 * e; p.spine[1] -= 0.62 * e; p.spine[2] -= 0.1 * e; p.spine[0] -= 0.06 * e; p.head[1] += 0.92 * e; p.head[2] += 0.08 * e;
     top = [mix(top[0], 0.02, e), mix(top[1], 1.13, e), mix(top[2], 0.3, e)]; grip = mix(grip, 0.6, e);
     p.feet[0][2] += 0.12 * e; p.feet[1][2] -= 0.1 * e; p.feet[0][0] += 0.05 * e; p.feet[1][0] -= 0.05 * e;
-  } else if (swing > 0.01) { // through the puck and up after it, the weight onto the front leg, the rear skate leaves the ice
-    const e = 1 - swing, k = 0.35 + 0.65 * power, on = ease(e / 0.45), hold = 1 - ease((e - 0.55) / 0.45), a = mix(-1.1 * k, 0.5 * k, on), far = 1.04 + 0.86 * k * ease((e - 0.04) / 0.3), rise = (0.12 + 0.95 * k) * ease((e - 0.16) / 0.45) * hold;
+    p.elbows[0] = [mix(p.elbows[0][0], 0.75, e), mix(p.elbows[0][1], -0.9, e), mix(p.elbows[0][2], 0.25, e)]; // (the arm lies across the chest: its elbow hangs down)
+  }
+  if (swing > 0.01) { // through the puck and up after it, the weight onto the front leg, the rear skate leaves the ice
+    const e = 1 - swing, k = 0.35 + 0.65 * power, on = ease(e / 0.45), hold = (1 - ease((e - 0.55) / 0.45)) * (1 - ease(wind)), // (out of what is left of the wind-up)
+      a = mix(-1.1 * k, 0.5 * k, on), far = 1.04 + 0.86 * k * ease((e - 0.04) / 0.3), rise = (0.12 + 0.95 * k) * ease((e - 0.16) / 0.45) * hold;
     b = [mix(b[0], sin(a) * far, hold), 0.03 + rise, mix(b[2], cos(a) * far, hold)]; // (the arms and the stick reach out after the puck)
     const h = hold * k;
     p.hip[0] += 0.08 * on * h; p.hip[2] += 0.07 * on * h; p.hipR[1] += mix(-0.3, 0.38, on) * h; p.spine[1] += mix(-0.6, 0.62, on) * h; p.spine[2] += 0.12 * on * h; p.head[1] -= mix(-0.8, 0.8, on) * h;
