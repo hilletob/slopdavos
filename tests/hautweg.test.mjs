@@ -7,7 +7,7 @@ import {
 } from '../js/hautweg-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { wellInMap } from '../js/davos-frame.js';
-import { TERRAIN, groundHeight } from '../js/terrain.js';
+import { groundHeight } from '../js/terrain.js';
 import { distanceToLines, inAnyPart, osmRing } from './helpers/house-geometry.mjs';
 
 // (the round's buildings built here as houses, ya-a … ya-zv but the three lift stations)
