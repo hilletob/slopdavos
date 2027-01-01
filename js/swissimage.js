@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { attribute, texture, uniform, positionWorld, normalWorld, vec2, vec3, float, mix, length, fwidth, mx_noise_float, smoothstep } from 'three/tsl';
-import { snowyGround, isWinter, winter } from './season.js';
+import { snowyGround, isWinter, winter, woodsFloor } from './season.js';
 import { orthoLevel, orthoScale, coversShown } from './ortho-levels.js';
 import { QUALITY } from './quality.js';
 import { releaseImageAfterUpload } from './gpu-memory.js';
@@ -222,13 +222,13 @@ const groundMaterial = () => {
   const mapUV = vec2(positionWorld.x.sub(rect.x).mul(rect.z), float(1).sub(positionWorld.z.sub(rect.y).mul(rect.w)));
   const node = texture(PLACEHOLDER, mapUV).onObjectUpdate(({ object }) => object.userData.orthoMap || PLACEHOLDER);
   // summer as photographed; snow in winter (season.js), with the player groomer's tracks in it (groom-map.js)
-  let base = node.rgb;
+  let base = woodsFloor(node.rgb);
   if (QUALITY.groundClasses) {
     // the ground cover, where the chunk shows it (its orthoMap is then the natural ground's colour): one more texture read
     const covered = uniform(0).onObjectUpdate(({ object }, self) => { self.value = object.userData.classMap ? 1 : 0; });
     const cover = texture(CLASS_NONE, mapUV).onObjectUpdate(({ object }) => object.userData.classMap || CLASS_NONE);
     const { colour, under } = groundCover({ hard: cover.r, detail: cover.g, natural: node.rgb, p: positionWorld.xz, px: length(fwidth(positionWorld.xz)), simple: QUALITY.simpleMaterials });
-    base = mix(node.rgb, mix(colour, under, winter), covered);
+    base = mix(base, mix(colour, under, winter), covered);
   }
   material.colorNode = groomedGround(bankInWinter(base));
   material.roughnessNode = groomedRoughness(0.96);

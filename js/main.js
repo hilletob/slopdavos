@@ -346,6 +346,7 @@ import { EVENT_SETS } from './event-sets.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { missionClockTime } from './mission-windows.js';
 import { stepFlags } from './flag-wave.js';
+import { buildGrass } from './grass.js';
 import { buildFastForward } from './fast-forward.js';
 import { presetMinute, createSample, sampleDay, skiersOut, wearHoursAt } from './day-cycle.js';
 import { groomMap } from './groom-map.js';
@@ -544,6 +545,8 @@ async function initApp() {
   const precipitation = new THREE.Group();
   precipitation.name = 'precipitation';
   scene.add(precipitation);
+  let grassHouses = null; // (which houses there are: the controllers know, built later)
+  const grass = skipped('grass') ? { update: NOOP } : buildGrass(scene, { inHouse: (x, z) => !!grassHouses?.insideBuilding(x, z) }); // the blades round the camera in summer
   const snowfall = skipped('snowfall') ? { update: NOOP } : buildSnowfall(precipitation, { night: lightingSystem.uNightFactor }); // falling snow in winter
   const rainfall = skipped('rainfall') ? { update: NOOP } : buildRainfall(precipitation, { night: lightingSystem.uNightFactor }); // rain in summer
   // A thunderstorm's lightning; its thunder is the audio's (built later: looked up when it strikes)
@@ -2047,6 +2050,7 @@ async function initApp() {
     lightingSystem.update(cameraSystem.currentPos);
     surround?.update(mirrorsAt());
     snowfall.update(cameraSystem.camera);
+    { const at = controllerManager.getActiveEntity(), p = at?.position || at; grassHouses = controllerManager; grass.update(cameraSystem.camera.position, p && { x: p.x, y: p.y, z: p.z, r: controllerManager.activeMode === 'person' ? 0.5 : 1.7 }); }
     stepFlags(dt, weatherNow.wind); // the flags wave (js/flag-wave.js)
     rainfall.update(cameraSystem.camera);
     lightning.update(realDt, cameraSystem.camera);

@@ -8,6 +8,14 @@ export const CHANGELOG = [
     date: '2027-01-01',
     models: [
       {
+        id: 'gras-wiese', shots: ['gras-waldboden'],
+        title: { de: 'Gras auf den Wiesen, Nadeln im Wald', en: 'Grass on the meadows, needles in the woods' },
+        text: {
+          de: 'Aus der Nähe waren die Wiesen nur ein verschwommenes Luftbild. Am Computer stehen jetzt im Sommer Halme darauf, vor den Häusern kurz gemäht, draussen hoch und mit einzelnen Blumen. Sie bewegen sich im Wind und legen sich unter den Füssen und Rädern um. Der Waldboden war fast schwarz, jetzt liegen dort Nadeln, Erde und Moos, auch auf dem Handy.',
+          en: 'From close by the meadows were nothing but a blurred aerial photograph. On a computer blades now stand on them in summer, mown short in front of the houses, tall and with a flower here and there further out. They move in the wind and bend down under feet and wheels. The floor of the woods was nearly black, now needles, earth and moss lie there, on the phone too.'
+        }
+      },
+      {
         id: 'winter-randsteine', fresh: 'text',
         title: { de: 'Keine schwarzen Linien mehr im Schnee', en: 'No more black lines in the snow' },
         text: {

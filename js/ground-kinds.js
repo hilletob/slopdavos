@@ -101,7 +101,7 @@ export function groundCover({ hard, detail, natural, p, px, simple = false }) {
   // grass and what grows: the photo's colour, patchy, with a grain of blades; clumps where it is shrub, stones where earth
   const shrub = smoothstep(0.42, 0.1, detail), earth = smoothstep(0.7, 0.8, detail.add(mid.sub(0.5).mul(0.06)));
   const patchy = low.sub(0.5).mul(0.2).add(mid.sub(0.5).mul(shrub.mul(0.3).add(0.16)));
-  const grainy = fine.sub(0.5).mul(near).mul(0.42).add(blade.sub(0.5).mul(nearer).mul(0.8));
+  const grainy = fine.sub(0.5).mul(near).mul(simple ? 0.42 : 0.14).add(blade.sub(0.5).mul(nearer).mul(0.4));
   // (gravel and bare earth in their own colour, with a sharp edge: the map's colour is 2 m a pixel)
   const bare = mix(natural, GRAVEL, earth.mul(0.85));
   const green = bare.mul(patchy.add(grainy).add(1)).mul(mix(vec3(1, 1, 1), vec3(1.1, 1.0, 0.82), mid.mul(low).mul(float(1).sub(earth))));

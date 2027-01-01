@@ -11,6 +11,8 @@ import { abs, attribute, cos, float, min, normalLocal, positionLocal, positionWo
 
 // (the phase is summed up here: were it time × speed, every change of the wind would make all flags jump)
 const phase = uniform(0).setGroup(renderGroup), wind = uniform(0.25).setGroup(renderGroup);
+/** The wind for whatever else moves in it (js/grass.js) */
+export const flagWind = { phase, force: wind };
 let clock = 0;
 /** Once a frame: `blows` 0 calm … 1 a storm */
 export function stepFlags(dt, blows = 0.25) {

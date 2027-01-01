@@ -1,4 +1,4 @@
-import { abs, uniform, renderGroup, float, vec3, mix, max, min, dot, sin, normalize, smoothstep, step, mx_noise_float, positionWorld, normalWorld, normalWorldGeometry, normalViewGeometry, cameraViewMatrix, cameraPosition } from 'three/tsl';
+import { abs, uniform, renderGroup, float, vec2, vec3, mix, max, min, dot, sin, normalize, smoothstep, step, mx_noise_float, positionWorld, normalWorld, normalWorldGeometry, normalViewGeometry, cameraViewMatrix, cameraPosition } from 'three/tsl';
 import { QUALITY } from './quality.js';
 import { gameClock, applyClockSwitches } from './game-clock.js';
 import { applyEventSwitch } from './calendar.js';
@@ -72,6 +72,18 @@ export function snowLies(fine = float(0.5)) {
 }
 // 1 in the woods round the camera, 0 where only the photograph's dark canopy says that there are any (m)
 const woodsClose = () => smoothstep(340, 110, positionWorld.sub(cameraPosition).length());
+
+/** The woods' floor in summer close by: the photograph shows the canopy from above, nearly black, where one walks between the trunks over
+ *  needles, earth and moss. Far off, under the trees, it stays as photographed (`base`, linear) */
+export function woodsFloor(base) {
+  const lum = dot(base, vec3(0.2126, 0.7152, 0.0722)), p = positionWorld.xz;
+  const blue = smoothstep(0.92, 1.04, base.b.div(base.g.max(0.002))).mul(smoothstep(0.17, 0.11, lum)); // (the gaps between the crowns, in the sky's light)
+  const there = smoothstep(0.075, 0.03, lum).max(blue).mul(woodsClose()).mul(smoothstep(720, 480, positionWorld.y)).mul(float(1).sub(winter));
+  const broad = SIMPLE() ? sin(p.x.mul(0.31).add(sin(p.y.mul(0.23)).mul(1.7))).mul(0.5).add(0.5) : mx_noise_float(p.mul(0.35)).mul(0.5).add(0.5);
+  const fine = SIMPLE() ? float(0.5) : mx_noise_float(p.mul(5.3)).mul(0.5).add(0.5), needles = SIMPLE() ? float(0.5) : mx_noise_float(p.mul(vec2(37, 29))).mul(0.5).add(0.5);
+  const litter = mix(vec3(0.075, 0.058, 0.033), vec3(0.122, 0.104, 0.058), fine.mul(0.6).add(needles.mul(0.4))), moss = mix(vec3(0.045, 0.065, 0.022), vec3(0.085, 0.115, 0.04), fine.mul(0.5).add(needles.mul(0.5)));
+  return mix(base, mix(litter, moss, smoothstep(0.42, 0.68, broad.add(fine.sub(0.5).mul(0.3)))), there.mul(0.9));
+}
 
 /** Packed snow (pistes, Loipen): it lies to the end of the thaw */
 export const packedSnow = smoothstep(0.01, 0.12, winter);

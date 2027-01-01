@@ -57,6 +57,16 @@ export async function loadYards(x, z) {
   try { yards.set(cell.id, await load); } catch { yards.delete(cell.id); return false; } // (no network: asked for again)
   return true;
 }
+const unread = new Set(); // (cells whose yards could not be fetched: not asked for again and again)
+/** Whether what lies on the ground round (x, z) is known; fetches it if not */
+export function yardsReady(x, z) {
+  const cell = cellAt(x, z);
+  if (!cell || cell.empty || unread.has(cell.id)) return true;
+  const known = yards.get(cell.id);
+  if (Array.isArray(known)) return true;
+  if (!known) loadYards(x, z).then((fresh) => { if (!fresh && !yards.has(cell.id)) unread.add(cell.id); });
+  return false;
+}
 /** The height of the highest yard, pavement or island at (x, z), 0 without one */
 function yardTop(x, z) {
   const cell = cellAt(x, z);

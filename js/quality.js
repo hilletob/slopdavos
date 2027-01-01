@@ -37,6 +37,7 @@ const PROFILES = {
     hires: true, // the optional high-resolution roof crops (npm run data:hires), when present
     fineOrtho: false, // the finer orthophotos outside the settled ground (data/ortho-fine/; ULTRA below)
     ssrScale: 0.5, ssrQuality: 0.25, // the reflections' resolution and how closely their rays are followed (js/main.js)
+    grassReach: 42, // m: blades of grass round the camera in summer (js/grass.js; 0: none, ?qset=grassReach:0 to compare)
     surroundReflections: true, // the vehicles mirror the houses and mountains about them (js/surround-reflections.js)
     orthoFullNear: 1200, orthoFullFar: 1600, orthoFullScale: 1, orthoSmall: 1 / 8, orthoLoads: 3,
     // winter: no high-resolution image, the light one at half its size (the snow covers the photo; js/ortho-levels.js);
@@ -117,6 +118,7 @@ const PROFILES = {
     hires: false,
     fineOrtho: false,
     ssrScale: 0.5, ssrQuality: 0.25,
+    grassReach: 0,
     surroundReflections: false,
     orthoFullNear: 450, orthoFullFar: 650, orthoFullScale: 0.5, orthoSmall: 1 / 8, orthoLoads: 1,
     orthoWinterLevel: 1, orthoWinterScale: 0.25, orthoSkipCoverage: 2,
@@ -305,12 +307,12 @@ if (QUALITY.softCanvases) softCanvases(globalThis);
 
 // --- The level: how much of the profile this device manages (js/quality-governor.js measures it, js/main.js) -----------------------
 /** The shares of a level, 3 (all of the profile) down to 0: the people, the traffic; how far parked cars, trees, houses in detail and the
- *  sun's shadows reach; `pixels` how much of the profile's pixelRatio */
+ *  sun's shadows reach; how far the grass reaches, under a half its near layer only (js/grass.js); `pixels` how much of the profile's pixelRatio */
 export const LEVELS = [
-  { people: 0.35, traffic: 0.5, parked: 0.45, trees: 0.6, detail: 0.5, shadow: 0.45, pixels: 0.6 },
-  { people: 0.6, traffic: 0.7, parked: 0.65, trees: 0.8, detail: 0.7, shadow: 0.65, pixels: 0.67 },
-  { people: 0.8, traffic: 0.85, parked: 0.8, trees: 0.9, detail: 0.85, shadow: 0.8, pixels: 0.84 },
-  { people: 1, traffic: 1, parked: 1, trees: 1, detail: 1, shadow: 1, pixels: 1 }
+  { grass: 0, people: 0.35, traffic: 0.5, parked: 0.45, trees: 0.6, detail: 0.5, shadow: 0.45, pixels: 0.6 },
+  { grass: 0.4, people: 0.6, traffic: 0.7, parked: 0.65, trees: 0.8, detail: 0.7, shadow: 0.65, pixels: 0.67 },
+  { grass: 0.8, people: 0.8, traffic: 0.85, parked: 0.8, trees: 0.9, detail: 0.85, shadow: 0.8, pixels: 0.84 },
+  { grass: 1, people: 1, traffic: 1, parked: 1, trees: 1, detail: 1, shadow: 1, pixels: 1 }
 ];
 const SHADOW_FAR = QUALITY.shadowFarMax;
 /** The shares in force now: read each time they are needed (one shared object), they change while one plays */
@@ -366,7 +368,7 @@ export function softCanvases(env) {
  * The systems ?qset=skip:a+b+c leaves out (a bisect switch for devices that crash at the start: "+" or spaces between
  * the names; "all" leaves out every one of them, which keeps the terrain with its orthophotos, the player and the camera).
  */
-export const SKIP_NAMES = ['buildings', 'landmarks', 'detailhouses', 'golf', 'ground', 'parking', 'parkingTraffic', 'shops', 'streams', 'signs', 'bergbahnen',
+export const SKIP_NAMES = ['buildings', 'grass', 'landmarks', 'detailhouses', 'golf', 'ground', 'parking', 'parkingTraffic', 'shops', 'streams', 'signs', 'bergbahnen',
   'rhb', 'traffic', 'pedestrians', 'trees', 'details', 'winter', 'snowfall', 'rainfall', 'surroundings', 'lights', 'postfx', 'water', 'walls'];
 
 /** The skipped systems' names (a Set; 'all' expanded) */
