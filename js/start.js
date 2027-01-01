@@ -3,7 +3,6 @@
 // while its modules load. A guest goes straight on (nothing else is loaded for one), and a slow or missing network costs at
 // most PULL_LIMIT: the game then starts from this device's save. A first visit is asked how to play (js/start-choice.js):
 // signed in from here, the city is built only once. A link with switches (?mission=...) goes straight to what it points at.
-import { dressLoadingScreen } from './loading-scene.js';
 
 const SESSION_KEY = 'slopdavos-session'; // (js/account.js; a static import here would load it for every guest)
 const PULL_LIMIT = 1500; // ms
@@ -30,8 +29,11 @@ let tellTips = () => {};
     const saved = read('slopdavos-player-state'), at = saved?.entities?.[saved.activeMode];
     if (Number.isFinite(at?.x) && Number.isFinite(at?.z)) player = at;
   } catch { /* (storage off: a first visit's) */ }
-  tellTips = dressLoadingScreen({ winter, night, first, player });
-  tellTips(isGerman());
+  // (not waited for, and the game starts without them if the file does not come)
+  import('./loading-scene.js').then(({ dressLoadingScreen }) => {
+    tellTips = dressLoadingScreen({ winter, night, first, player });
+    tellTips(isGerman());
+  }).catch((error) => console.warn('[loading screen]', error));
 }
 
 // The map's big tables as JSON, their text for the modules that hold them (filled in when the site is published,
