@@ -125,10 +125,16 @@ function builtOver(x, z) {
   }
   return onCarriageway(x, z);
 }
+let carriageways = null; // (the roads asked about, each with its box: every mast asks for a few places, along two thousand roads)
 function onCarriageway(x, z, clear = 0.3) {
-  return DAVOS_DATA.roads.some(({ pts, kind, tunnel, bridge, width }) => {
-    if (tunnel || bridge || /foot|path|steps|track|cycle/.test(kind)) return false;
+  carriageways ??= DAVOS_DATA.roads.filter(({ kind, tunnel, bridge }) => !(tunnel || bridge || /foot|path|steps|track|cycle/.test(kind))).map(({ pts, width }) => {
+    const b = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let k = 0; k < pts.length; k += 2) { b[0] = Math.min(b[0], pts[k]); b[1] = Math.min(b[1], pts[k + 1]); b[2] = Math.max(b[2], pts[k]); b[3] = Math.max(b[3], pts[k + 1]); }
+    return { pts, width, b };
+  });
+  return carriageways.some(({ pts, width, b }) => {
     const reach = (width || 5) / 2 + clear;
+    if (b[0] > x + reach || b[2] < x - reach || b[1] > z + reach || b[3] < z - reach) return false;
     for (let k = 2; k < pts.length; k += 2) {
       const ax = pts[k - 2], az = pts[k - 1], bx = pts[k], bz = pts[k + 1];
       if ((ax > x + reach && bx > x + reach) || (ax < x - reach && bx < x - reach) || (az > z + reach && bz > z + reach) || (az < z - reach && bz < z - reach)) continue;

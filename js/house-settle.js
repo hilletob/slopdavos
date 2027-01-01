@@ -45,34 +45,52 @@ function boxOf(ring) {
   return b;
 }
 const within = (r, x, z) => { const b = boxOf(r); return x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3] && inside(r, x, z); };
-/** How far (x, z) is from each region; from one further away than 6 m and than the nearest and a bit: only that it is */
-const ALL_BOXES = new WeakMap();
+/**
+ * How far (x, z) is from each region, left in `D` (the nearest returned); from one further away than 6 m and than the nearest
+ * and a bit: only that it is. (Nothing is made for it: a million triangles ask at the start.)
+ */
+const ALL_BOXES = new WeakMap(), D = [], KNOWN = [];
 function distances(regions, x, z) {
   let boxes = ALL_BOXES.get(regions);
   if (!boxes || boxes.length !== regions.length) ALL_BOXES.set(regions, (boxes = regions.map(({ ring }) => boxOf(ring))));
-  const d = [], known = [];
-  for (const b of boxes) { d.push(Math.hypot(Math.max(0, b[0] - x, x - b[2]), Math.max(0, b[1] - z, z - b[3]))); known.push(false); }
-  const know = (i) => { known[i] = true; d[i] = inside(regions[i].ring, x, z) ? 0 : off(regions[i].ring, x, z); };
+  const n = boxes.length;
+  for (let i = 0; i < n; i++) { const b = boxes[i]; D[i] = Math.hypot(Math.max(0, b[0] - x, x - b[2]), Math.max(0, b[1] - z, z - b[3])); KNOWN[i] = false; }
   let least = Infinity;
-  for (let i = 0; i < d.length; i++) if (d[i] < least) { know(i); least = Math.min(least, d[i]); }
+  for (let i = 0; i < n; i++) if (D[i] < least) { know(regions, i, x, z); least = Math.min(least, D[i]); }
   const most = Math.max(6, least + 0.5) + 1e-6;
-  for (let i = 0; i < d.length; i++) if (!known[i] && d[i] <= most) know(i);
-  return { d, least };
+  for (let i = 0; i < n; i++) if (!KNOWN[i] && D[i] <= most) know(regions, i, x, z);
+  return least;
 }
-/** The region a point of the walls or the roof belongs to: `y` the highest of its triangle, `n` the wall's normal [x, z] */
-export function regionAt(regions, x, z, y, n = null) {
-  const pick = (list) => list.reduce((a, b) => (!a ? b : Math.abs(b.top - y) < 0.03 && Math.abs(a.top - y) >= 0.03 ? b : Math.abs(a.top - y) < 0.03 ? a
-    : a.top < y - 0.3 ? (b.top > a.top ? b : a) : b.top >= y - 0.3 && b.top < a.top ? b : a), null);
-  let far = null;
-  const away = () => (far ??= distances(regions, x, z));
-  // (what is well over the roof it lies on: the eaves of a taller part beside it)
-  const eaves = (own) => (own.top < y - 2 ? regions.filter((r, i) => away().d[i] <= 6 && r.top > y - 0.5).reduce((a, b) => (a === own || b.top < a.top ? b : a), own) : own);
-  if (n) { const own = pick(regions.filter((r) => within(r.ring, x - n[0] * 0.35, z - n[1] * 0.35))); if (own) return eaves(own); }
-  const { d, least } = away();
+function know(regions, i, x, z) { KNOWN[i] = true; D[i] = inside(regions[i].ring, x, z) ? 0 : off(regions[i].ring, x, z); }
+// Of the parts that hold a point: the one whose roof is at `y`, else the lowest of those over it, else the highest
+const better = (a, b, y) => (!a ? b : Math.abs(b.top - y) < 0.03 && Math.abs(a.top - y) >= 0.03 ? b : Math.abs(a.top - y) < 0.03 ? a
+  : a.top < y - 0.3 ? (b.top > a.top ? b : a) : b.top >= y - 0.3 && b.top < a.top ? b : a);
+// (what is well over the roof it lies on: the eaves of a taller part beside it; D holds the distances)
+function eaves(regions, own, y) {
+  let a = own;
+  for (let i = 0; i < regions.length; i++) { const b = regions[i]; if (D[i] <= 6 && b.top > y - 0.5 && (a === own || b.top < a.top)) a = b; }
+  return a;
+}
+/** The region a point of the walls or the roof belongs to: `y` the highest of its triangle, (`nx`, `nz`) the wall's normal, NaN if it is none */
+export function regionAt(regions, x, z, y, nx = NaN, nz = NaN) {
+  if (nx === nx) {
+    const ix = x - nx * 0.35, iz = z - nz * 0.35;
+    let own = null;
+    for (const r of regions) if (within(r.ring, ix, iz)) own = better(own, r, y);
+    if (own) { if (!(own.top < y - 2)) return own; distances(regions, x, z); return eaves(regions, own, y); }
+  }
+  const least = distances(regions, x, z);
   // (before the walls: what stands low on the ground stays; a canopy or a post is the house's, not its low annexe's)
   if (least > 0.15 && y < groundHeight(x, z) + 3) return STAYS;
-  if (least > 0.4) return regions.filter((r, i) => d[i] <= Math.max(2.5, least + 0.5)).reduce((a, b) => (b.top > a.top ? b : a));
-  return eaves(pick(regions.filter((r, i) => d[i] <= Math.max(0.3, least + 0.3))));
+  let own = null;
+  if (least > 0.4) {
+    const most = Math.max(2.5, least + 0.5);
+    for (let i = 0; i < regions.length; i++) if (D[i] <= most && (!own || regions[i].top > own.top)) own = regions[i];
+    return own;
+  }
+  const most = Math.max(0.3, least + 0.3);
+  for (let i = 0; i < regions.length; i++) if (D[i] <= most) own = better(own, regions[i], y);
+  return own.top < y - 2 ? eaves(regions, own, y) : own;
 }
 
 // The signs, windows and pictures laid on the walls (two triangles each): a small one moves as it is, a tall one from foot
@@ -86,7 +104,7 @@ function settleDecals(geometry, regions) {
     quads.push({ i, x, z, lo, hi, n: [-az / l, ax / l] });
   }
   for (const q of quads) {
-    const { map } = regionAt(regions, q.x, q.z, q.hi, q.n), m = (q.lo + q.hi) / 2, h = q.hi - q.lo;
+    const { map } = regionAt(regions, q.x, q.z, q.hi, ...q.n), m = (q.lo + q.hi) / 2, h = q.hi - q.lo;
     const k = map.findIndex((p, j) => j && p[0] > m && map[j - 1][0] <= m && p[1] - map[j - 1][1] < 1e-6);
     if (k > 0 && h < 2.6) {
       const s = map[k][0] - map[k - 1][0];
@@ -161,7 +179,7 @@ function settleGeometry(geometry, regions) {
     const lo = Math.min(ay, by, cy), hi = Math.max(ay, by, cy);
     const nx = (by - ay) * (cz - az) - (bz - az) * (cy - ay), nz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
     const l = Math.hypot(nx, nz);
-    const { map } = regionAt(regions, (ax + bx + cx) / 3, (az + bz + cz) / 3, hi, hi - lo > 0.01 && l > 0 ? [nx / l, nz / l] : null);
+    const { map } = regionAt(regions, (ax + bx + cx) / 3, (az + bz + cz) / 3, hi, hi - lo > 0.01 && l > 0 ? nx / l : NaN, nz / l);
     if (hi <= map[0][0] || lo >= map[map.length - 1][0]) { whole(i, map); continue; }
     if (hi - lo < 0.5) { // (a small piece: moved whole, gone with a storey whose middle it lies in)
       const m = (hi + lo) / 2, k = map.findIndex((q) => q[0] > m);

@@ -116,13 +116,14 @@ function createPedestrianRoutes({ walkable, onSidewalk }, blockAt) {
     const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z)));
     for (let i = 0; i <= steps; i++) {
       const x = a.x + (b.x - a.x) * i / steps, z = a.z + (b.z - a.z) * i / steps;
-      let distance = Infinity;
-      for (let j = 0, k = block.poly.length - 1; j < block.poly.length; k = j++) {
+      let near = false;
+      for (let j = 0, k = block.poly.length - 1; j < block.poly.length && !near; k = j++) {
         const p = block.poly[j], q = block.poly[k], dx = q.x - p.x, dz = q.z - p.z;
         const t = Math.max(0, Math.min(1, ((x - p.x) * dx + (z - p.z) * dz) / (dx * dx + dz * dz || 1)));
-        distance = Math.min(distance, Math.hypot(x - p.x - dx * t, z - p.z - dz * t));
+        const ex = x - p.x - dx * t, ez = z - p.z - dz * t, off = ex * ex + ez * ez;
+        near = off < 16.001 && Math.hypot(ex, ez) <= 4;
       }
-      if (distance > 4) return false;
+      if (!near) return false;
     }
     return true;
   }

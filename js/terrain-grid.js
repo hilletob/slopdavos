@@ -661,6 +661,20 @@ export function splitAtCuts(grid, positions, weights, sources) {
 // (the index list grows in a scratch buffer kept between calls: the terrain's ~570 chunks at the start built theirs in
 // plain arrays, ~270 MB of garbage)
 let levelScratch = new Uint32Array(1 << 16);
+/** The value at place k of `a` in order (a is left half sorted: only the part with that place is gone into) */
+function ranked(a, k) {
+  for (let lo = 0, hi = a.length - 1; lo < hi;) {
+    const pivot = a[(lo + hi) >> 1];
+    let i = lo, j = hi;
+    while (i <= j) {
+      while (a[i] < pivot) i++;
+      while (a[j] > pivot) j--;
+      if (i <= j) { const t = a[i]; a[i] = a[j]; a[j] = t; i++; j--; }
+    }
+    if (k <= j) hi = j; else if (k >= i) lo = i; else break;
+  }
+  return a[k];
+}
 // `view`: the index as a view of that scratch buffer (no copy; valid until the next call: for a caller that only reads it)
 export function gridLevels(nx, nz, ys, steps = [1, 2, 4, 8], { secondary = null, quantile = 1, view = false, fine = null, hole = null } = {}) {
   const W = nx + 1, at = (i, j) => j * W + i;
@@ -686,7 +700,7 @@ export function gridLevels(nx, nz, ys, steps = [1, 2, 4, 8], { secondary = null,
     const C = xs.length - 1, R = zs.length - 1, full = (fine || hole) && step > 1 ? new Uint8Array(C * R) : null;
     const isFull = (ci, cj) => full !== null && ci >= 0 && cj >= 0 && ci < C && cj < R && full[cj * C + ci] > 0; // (1: in full, 2: a hole)
     // (the sides of a cell on which every node stays: the block's border, and a neighbour in full)
-    const sides = (ci, cj) => [ci === 0 || isFull(ci - 1, cj), ci === C - 1 || isFull(ci + 1, cj), cj === 0 || isFull(ci, cj - 1), cj === R - 1 || isFull(ci, cj + 1)];
+    const leftOf = (ci, cj) => ci === 0 || isFull(ci - 1, cj), rightOf = (ci, cj) => ci === C - 1 || isFull(ci + 1, cj), below = (ci, cj) => cj === 0 || isFull(ci, cj - 1), above = (ci, cj) => cj === R - 1 || isFull(ci, cj + 1);
     if (full) {
       for (let cj = 0; cj < R; cj++) for (let ci = 0; ci < C; ci++) {
         const cells = [xs[ci], xs[ci + 1], zs[cj], zs[cj + 1]];
@@ -696,8 +710,7 @@ export function gridLevels(nx, nz, ys, steps = [1, 2, 4, 8], { secondary = null,
       for (let more = true; more;) {
         more = false;
         for (let cj = 0; cj < R; cj++) for (let ci = 0; ci < C; ci++) {
-          const [l, r, b, t] = sides(ci, cj);
-          if (!isFull(ci, cj) && ((l && r) || (b && t))) { full[cj * C + ci] = 1; more = true; }
+          if (!isFull(ci, cj) && ((leftOf(ci, cj) && rightOf(ci, cj)) || (below(ci, cj) && above(ci, cj)))) { full[cj * C + ci] = 1; more = true; }
         }
       }
     }
@@ -716,7 +729,7 @@ export function gridLevels(nx, nz, ys, steps = [1, 2, 4, 8], { secondary = null,
         }
       }
       if (isFull(ci, cj)) { fineCell(x0, x1, z0, z1, step); continue; }
-      const [left, right, bottom, top] = sides(ci, cj);
+      const left = leftOf(ci, cj), right = rightOf(ci, cj), bottom = below(ci, cj), top = above(ci, cj);
       if (x1 - x0 === 1 && z1 - z0 === 1 || !(left || right || bottom || top)) {
         const a = at(x0, z0), b = at(x1, z0), c = at(x0, z1), d = at(x1, z1);
         push(a, d, b, step); push(a, c, d, step);
@@ -734,7 +747,7 @@ export function gridLevels(nx, nz, ys, steps = [1, 2, 4, 8], { secondary = null,
       const k0 = ring.indexOf(apex);
       for (let k = 1; k + 1 < ring.length; k++) push(apex, ring[(k0 + k) % ring.length], ring[(k0 + k + 1) % ring.length], step);
     }
-    if (errors) { errors.sort(); error = errors[Math.min(errors.length - 1, Math.floor(errors.length * quantile))]; }
+    if (errors) error = ranked(errors, Math.min(errors.length - 1, Math.floor(errors.length * quantile)));
     levels.push({ step, start, count: n - start, error });
   }
   const big = W * (nz + 1) > 65535;

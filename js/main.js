@@ -1,6 +1,7 @@
 import { keepTidy, tidies, tidyMemory } from './tidy-memory.js';
 import { getLanguage, setLocalizedText, setTextDress, t } from './i18n.js';
 import * as THREE from 'three/webgpu';
+import './fast-bounds.js';
 import { pass, mrt, output, normalView, positionView, metalness, roughness, vec2, vec3, smoothstep } from 'three/tsl';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import { createPostProcessing } from './post-processing.js';

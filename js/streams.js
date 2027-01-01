@@ -354,9 +354,8 @@ function cellMeshes({ names, corners, index, size }, material, name) {
   const cells = new Map(), meshes = [], own = new Int32Array(corners.length);
   for (let t = 0; t < size.length; t++) {
     const [a, b, c] = [corners[index[t * 3]], corners[index[t * 3 + 1]], corners[index[t * 3 + 2]]];
-    const key = `${Math.floor((a[0] + b[0] + c[0]) / 3 / CELL)},${Math.floor((a[1] + b[1] + c[1]) / 3 / CELL)}`;
-    if (!cells.has(key)) cells.set(key, []);
-    cells.get(key).push(t);
+    const key = Math.floor((a[0] + b[0] + c[0]) / 3 / CELL) * 65536 + Math.floor((a[1] + b[1] + c[1]) / 3 / CELL), list = cells.get(key);
+    if (list) list.push(t); else cells.set(key, [t]);
   }
   for (const tris of cells.values()) {
     own.fill(-1);
