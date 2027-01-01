@@ -1292,7 +1292,7 @@ function refineChunk(i0, j0, nc, nr, positions, normals, index, levels) {
     if (cut) { const pieces = []; cutCell(c, r, cells.get(cr), cut, pieces); wetPieces.set(cr, pieces); }
   }
   // (the vertices of the streams' banks and of the steep ground by them: BANK_NORMAL, below)
-  const banks = new Set();
+  const banks = new Set(), beside = new Set();
   // A cell a stream's channel runs through: its triangles outside the rims (new corners at the drawn surface's height)
   if (wet.size) {
     const rims = new Map();
@@ -1311,7 +1311,7 @@ function refineChunk(i0, j0, nc, nr, positions, normals, index, levels) {
         return v;
       };
       const put = (pieces) => {
-        for (const poly of subtractQuads(pieces, quads)) { const ids = poly.map(id); for (let q = 2; q < ids.length; q++) tris.push(ids[0], ids[q - 1], ids[q]); for (const v of ids) banks.add(v); }
+        for (const poly of subtractQuads(pieces, quads)) { const ids = poly.map(id); for (let q = 2; q < ids.length; q++) tris.push(ids[0], ids[q - 1], ids[q]); for (const v of ids) beside.add(v); }
       };
       if (wetPieces.has(cr)) { put(wetPieces.get(cr)); return; }
       for (let b = 0; b < F; b++) for (let a = 0; a < F; a++) {
@@ -1356,8 +1356,9 @@ function refineChunk(i0, j0, nc, nr, positions, normals, index, levels) {
     pos[v] = extra[e]; pos[v + 1] = extra[e + 1]; pos[v + 2] = extra[e + 2];
     nor[v] = extra[e + 3]; nor[v + 1] = extra[e + 4]; nor[v + 2] = extra[e + 5];
   }
-  for (const v of banks) {
+  for (const v of [...banks, ...beside]) {
     const l = Math.hypot(nor[v * 3], nor[v * 3 + 1], nor[v * 3 + 2]) / 127;
+    if (!banks.has(v) && nor[v * 3 + 1] < l * 127 * 0.64) continue; // (a rock face by the stream, js/swissimage.js rockFace: no bank)
     if (nor[v * 3 + 1] < l * 127 * 0.85) for (let q = 0; q < 3; q++) nor[v * 3 + q] = Math.round((nor[v * 3 + q] / l) * BANK_NORMAL);
   }
   // The new index: the full level (plain cells' triangles, then the fine ones), then the coarse levels as they were

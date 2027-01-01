@@ -1,5 +1,6 @@
-import { abs, uniform, renderGroup, float, vec2, vec3, mix, max, min, dot, sin, normalize, smoothstep, step, mx_noise_float, positionWorld, normalWorld, normalWorldGeometry, normalViewGeometry, cameraViewMatrix, cameraPosition } from 'three/tsl';
+import { abs, uniform, renderGroup, float, vec2, vec3, mix, max, min, dot, sin, normalize, smoothstep, step, mx_noise_float, positionWorld, normalWorld, normalWorldGeometry, normalViewGeometry, cameraViewMatrix, cameraPosition, texture, dFdx, dFdy, Fn, If } from 'three/tsl';
 import { QUALITY } from './quality.js';
+import { screeTexture, TILE } from './scree.js';
 import { gameClock, applyClockSwitches } from './game-clock.js';
 import { applyEventSwitch } from './calendar.js';
 import { presetMinute } from './day-cycle.js';
@@ -72,6 +73,39 @@ export function snowLies(fine = float(0.5)) {
 }
 // 1 in the woods round the camera, 0 where only the photograph's dark canopy says that there are any (m)
 const woodsClose = () => smoothstep(340, 110, positionWorld.sub(cameraPosition).length());
+
+/** The high mountains in summer (`base`, linear, as photographed): scree and bare turf lie in the photograph so bright that they stood white
+ *  as fog in the game's sun (ALPINE_TONE), and at 2 m a picture point nothing was to be seen on them from close by. Stones
+ *  lie there near the camera: gravel, here and there blocks, and the turf in tussocks */
+export const ALPINE_TONE = { from: 440, to: 620, dark: 0.34, lo: 0.08, hi: 0.36 };
+export function mountainGround(base) {
+  const A = ALPINE_TONE, lum = dot(base, vec3(0.2126, 0.7152, 0.0722)), high = smoothstep(A.from, A.to, positionWorld.y).mul(float(1).sub(winter));
+  const toned = base.mul(mix(float(1), float(A.dark), smoothstep(A.lo, A.hi, lum).mul(high)));
+  const stones = screeTexture(SIMPLE() ? 256 : 512);
+  if (SIMPLE()) { // (the phone: the picture at half the size, read once)
+    const close = smoothstep(90, 15, positionWorld.sub(cameraPosition).length()), turf = smoothstep(0.98, 1.1, base.g.div(base.r.max(0.002)));
+    const lie = texture(stones, positionWorld.xz.div(TILE));
+    return toned.mul(mix(float(1), mix(lie.r.sub(0.45).mul(1.6).add(0.95), lie.g.mul(0.6).add(0.68), turf), close.mul(high)));
+  }
+  return Fn(() => {
+    const out = toned.toVar(), away = positionWorld.sub(cameraPosition).length().toVar();
+    // (the derivatives outside the branch: there the picture may only be read with them given)
+    const p = positionWorld.xz.toVar(), q = p.div(TILE).toVar(), dx = dFdx(q).toVar(), dy = dFdy(q).toVar();
+    If(high.greaterThan(0.01).and(away.lessThan(320)), () => {
+      // (read at two sizes, turned against each other: stones, and blocks among them here and there)
+      const turned = (v) => vec2(v.x.mul(0.8).sub(v.y.mul(0.6)), v.x.mul(0.6).add(v.y.mul(0.8))).mul(0.27);
+      const near = texture(stones, q).grad(dx, dy), wide = texture(stones, turned(q)).grad(turned(dx), turned(dy));
+      const close = smoothstep(130, 30, away), mid = smoothstep(320, 130, away), broad = mx_noise_float(p.mul(0.13)).mul(0.5).add(0.5);
+      const hi = max(base.r, max(base.g, base.b)), sat = hi.sub(min(base.r, min(base.g, base.b))).div(max(hi, 0.002));
+      const turf = smoothstep(0.95, 1.1, base.g.div(base.r.max(0.002))).mul(smoothstep(0.2, 0.42, sat)).add(broad.sub(0.5).mul(0.7)).clamp(0, 1);
+      const blocks = smoothstep(0.42, 0.62, broad).mul(0.6).add(0.3);
+      const stony = float(0.9).add(near.r.sub(0.45).mul(1.7).mul(close)).add(wide.r.sub(0.45).mul(1.7).mul(mid).mul(blocks));
+      const tussock = mix(float(0.62), float(1.2), near.g.mul(0.6).add(wide.g.mul(0.4)));
+      out.assign(toned.mul(mix(mix(float(1), stony, high), mix(float(1), tussock, close.mul(high)), turf)));
+    });
+    return out;
+  })();
+}
 
 /** The woods' floor in summer close by: the photograph shows the canopy from above, nearly black, where one walks between the trunks over
  *  needles, earth and moss. Far off, under the trees, it stays as photographed (`base`, linear) */

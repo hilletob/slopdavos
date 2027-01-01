@@ -8,6 +8,22 @@ export const CHANGELOG = [
     date: '2027-01-01',
     models: [
       {
+        id: 'berge-geroell', shots: ['berge-geroell-schwarzhorn'],
+        title: { de: 'Geröll auf den Gipfeln', en: 'Scree on the summits' },
+        text: {
+          de: 'Im Sommer standen die Wanderer oben in den Bergen auf einer weissen, verschwommenen Fläche, aus der sogar weisses Gras wuchs. Jetzt liegen dort Steine, der Boden hat die Helligkeit von Fels, und das Gras bleibt auf den Matten. Auch auf dem Handy.',
+          en: 'In summer hikers high up in the mountains stood on a white blurred surface, with even white grass growing out of it. Now stones lie there, the ground is as bright as rock is, and the grass keeps to the turf. On the phone too.'
+        }
+      },
+      {
+        id: 'felswand-viadukt',
+        title: { de: 'Fels in der Schlucht', en: 'Rock in the gorge' },
+        text: {
+          de: 'An sehr steilen Hängen war das Luftbild zu langen Schlieren verzogen, am stärksten unter dem Wiesener Viadukt. Jetzt steht dort geschichteter Fels, im Winter liegt der Schnee auf seinen Bändern.',
+          en: 'On very steep slopes the aerial photograph was drawn out into long smears, worst of all under the Wiesen viaduct. Now layered rock stands there, and in winter the snow lies on its ledges.'
+        }
+      },
+      {
         id: 'treppenhaus-skistrasse',
         title: { de: 'Treppenhäuser an der Skistrasse', en: 'Staircases on the Skistrasse' },
         text: {

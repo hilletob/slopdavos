@@ -13,7 +13,7 @@ import {
   attribute, cameraPosition, float, floor, fract, mix, normalize, positionLocal, sin, smoothstep, step, transformNormalToView, uniform, varying, vec2, vec3
 } from 'three/tsl';
 import { LIVE, QUALITY } from './quality.js';
-import { winter } from './season.js';
+import { winter, ALPINE_TONE } from './season.js';
 import { flagWind } from './flag-wave.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { groundHeight, groundNormal, onMappedWater, streamAt, surfaceHeight } from './terrain.js';
@@ -165,6 +165,15 @@ function grassMaterial(reach, tread) {
 
 // --- Planting --------------------------------------------------------------------------------------------------------------------------
 const hash = (a, b, c) => { const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return s - Math.floor(s); };
+const step01 = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** The same high up: short and sparse, in the ground's own tone (js/season.js mountainGround), none on the pale stones */
+export function alpine(g, y) {
+  const A = ALPINE_TONE, up = step01(A.from, A.to, y);
+  if (!up) return g;
+  const hi = Math.max(g.r, g.g, g.b), sat = (hi - Math.min(g.r, g.g, g.b)) / hi, lum = g.r * 0.2126 + g.g * 0.7152 + g.b * 0.0722, turf = step01(0.96, 1.06, g.g / g.r) * step01(0.24, 0.42, sat);
+  const tone = 1 + (A.dark - 1) * step01(A.lo, A.hi, lum) * up;
+  return up > 0.3 && (turf < 0.25 || g === WOODS) ? null : { ...g, r: g.r * tone, g: g.g * tone, b: g.b * tone, high: g.high * (1 - up), thin: (g.thin ?? 1) * (1 - up * (1 - turf * 0.8)) };
+}
 /**
  * The tufts of the layer's cell (i, j) into `place`, `look`, `lie` from the instance `at` on. `ask`: { photo(x, z) → growth or null,
  * open(x, z) → 0 before the houses … 1 out in the meadow, covered(x, z, y), height, normal }. Returns how many stand
@@ -175,7 +184,7 @@ export function plantCell({ cell: CELL, tufts: TUFTS }, i, j, at, { place, look,
   const open = ask.open((i + 0.5) * CELL, (j + 0.5) * CELL);
   for (let k = 0; k < TUFTS; k++) {
     const o = at + k, x = (i + ((k % side) + hash(i, j, k)) / side) * CELL, z = (j + (Math.floor(k / side) + hash(j, i, k + 500)) / (TUFTS / side)) * CELL, own = hash(i + 0.3, j, k + 900);
-    const g = ask.photo(x, z), y = g ? ask.height(x, z) : 0;
+    const seen = ask.photo(x, z), y = seen ? ask.height(x, z) : 0, g = seen && alpine(seen, y);
     look[o * 4 + 3] = 0;
     place[o * 4] = x; place[o * 4 + 1] = y; place[o * 4 + 2] = z; place[o * 4 + 3] = own;
     if (!g || (g.thin && hash(o * 0.013, i, j) > g.thin)) continue;

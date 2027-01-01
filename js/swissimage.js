@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { attribute, texture, uniform, positionWorld, normalWorld, vec2, vec3, float, mix, length, fwidth, mx_noise_float, smoothstep } from 'three/tsl';
-import { snowyGround, isWinter, winter, woodsFloor } from './season.js';
+import { attribute, texture, uniform, positionWorld, normalWorld, vec2, vec3, float, mix, length, fwidth, mx_noise_float, smoothstep, dot, sin, cameraPosition, vec4, Fn, If } from 'three/tsl';
+import { snowyGround, isWinter, winter, woodsFloor, mountainGround } from './season.js';
 import { orthoLevel, orthoScale, coversShown } from './ortho-levels.js';
 import { QUALITY } from './quality.js';
 import { releaseImageAfterUpload } from './gpu-memory.js';
@@ -208,13 +208,63 @@ let ground = null;
 // The ground in winter (season.js snowyGround), and the streams' banks (js/terrain.js BANK_NORMAL: their vertices' normals
 // are shorter): steeper than the snow lies elsewhere, they stayed the summer's green; here the snow holds on them too, dead
 // brown grass and dark stone showing through where it has slid off
-function bankInWinter(base) {
-  const l = length(attribute('normal', 'vec3')), bank = smoothstep(0.74, 0.62, l).mul(winter);
+function bankInWinter(base, ledges) {
+  const bank = bankMark().mul(winter);
   const patch = mx_noise_float(positionWorld.mul(vec3(0.9, 1.6, 0.9))).mul(0.5).add(0.5), grit = mx_noise_float(positionWorld.mul(vec3(4.5, 7, 4.5))).mul(0.5).add(0.5);
   const dead = mix(vec3(0.085, 0.07, 0.048), vec3(0.19, 0.155, 0.1), grit);
   const slope = normalWorld.y.max(mix(float(0.42), float(0.86), smoothstep(0.24, 0.5, patch.mul(0.7).add(grit.mul(0.3)))));
-  return snowyGround(mix(base, dead, bank), { slope: mix(normalWorld.y, slope, bank) });
+  // (on a rock face the snow lies on the ledges)
+  const face = normalWorld.y.add(ledges);
+  return snowyGround(mix(base, dead, bank), { slope: mix(face, slope, bank) });
 }
+const bankMark = () => smoothstep(0.74, 0.62, length(attribute('normal', 'vec3')));
+// Ground steeper than ~52 degrees, near the camera: the photograph, taken from above, is drawn out into long smears there
+// (the gorge under the Wiesen viaduct). Layered rock in its place, a little in the photo's brightness; the streams' banks,
+// what is clearly green in the photo and the cuts behind the houses of Davos stay as they are, and from 900 m on the photo
+// does. Worked out on the steep pixels only. → the colour, and how much better (or worse) than its steepness the snow
+// holds there: on the ledges
+const rockFace = Fn(([base]) => {
+  const out = vec4(base, 0).toVar(), p = positionWorld, up = normalWorld.y;
+  const town = smoothstep(2300, 1900, p.x.sub(300).abs()).mul(smoothstep(3000, 2600, p.z.add(900).abs())).mul(smoothstep(190, 130, p.y));
+  const there = smoothstep(900, 350, p.sub(cameraPosition).length()).mul(float(1).sub(town));
+  If(up.lessThan(0.72).and(there.greaterThan(0.01)), () => {
+    const lum = dot(base, vec3(0.2126, 0.7152, 0.0722)), along = p.x.sub(p.z).mul(0.7071), across = p.x.add(p.z).mul(0.7071);
+    // (a bank is left alone but where the photo is black with shade)
+    const bank = bankMark().mul(smoothstep(0.02, 0.06, lum).max(winter));
+    const green = smoothstep(1.1, 1.35, base.g.div(base.r.max(0.002))).mul(smoothstep(0.06, 0.12, lum));
+    let face, ledge, grain;
+    if (QUALITY.simpleMaterials) {
+      // (the phone: one noise, read at two heights)
+      const bend = sin(along.mul(0.11).add(sin(across.mul(0.13)))).mul(1.6), relief = (y) => mx_noise_float(vec3(along.mul(0.27), p.y.add(y).add(bend).mul(0.7), across.mul(0.27)));
+      const at = relief(0);
+      ledge = at.mul(0.75).add(0.5).clamp(0, 1); grain = float(0.5);
+      face = vec3(0.12, 0.113, 0.097).mul(at.sub(relief(0.35)).mul(1.9).clamp(-0.6, 0.5).add(1));
+    } else {
+      // (the layers: bent and a little tilted, thin ones within thick ones; the relief lit from above by the difference to a hand's breadth higher up)
+      const bend = mx_noise_float(p.mul(0.045)).mul(3.2).add(along.mul(0.09));
+      const broad = mx_noise_float(p.mul(vec3(0.16, 0.07, 0.16))).mul(0.5).add(0.5);
+      // (here the layers show, there the rock is massive, in blocks)
+      const layered = smoothstep(0.3, 0.68, mx_noise_float(p.mul(vec3(0.052, 0.085, 0.052)).add(7.3)).mul(0.5).add(0.5));
+      const relief = (y) => {
+        const bed = p.y.add(y).add(bend), q = p.add(vec3(0, y, 0));
+        return mx_noise_float(vec3(along.mul(0.11), bed.mul(0.5), across.mul(0.11))).mul(0.42)
+          .add(mx_noise_float(vec3(along.mul(0.4), bed.mul(1.9), across.mul(0.4))).mul(layered).mul(0.27))
+          .add(mx_noise_float(q.mul(vec3(0.72, 0.46, 0.72))).mul(mix(float(0.85), float(0.34), layered)));
+      };
+      const at = relief(0), lit = at.sub(relief(0.22)).mul(3.7).clamp(-0.7, 0.6);
+      ledge = at.mul(0.75).add(0.5).clamp(0, 1);
+      grain = mx_noise_float(p.mul(vec3(2.6, 3.4, 2.6))).mul(0.5).add(0.5);
+      face = mix(vec3(0.078, 0.073, 0.063), vec3(0.165, 0.155, 0.132), broad.mul(0.55).add(grain.mul(0.45))).mul(lit.add(1));
+    }
+    face = face.mul(mix(float(0.8), float(1.2), smoothstep(0.02, 0.25, lum)));
+    // (grass and moss hold on the ledges, the more the less steep)
+    const grown = smoothstep(0.56, 0.74, ledge.add(grain.sub(0.5).mul(0.3))).mul(smoothstep(0.25, 0.55, up)).mul(0.75).mul(float(1).sub(winter));
+    face = mix(face, mix(vec3(0.048, 0.058, 0.026), vec3(0.09, 0.106, 0.043), grain), grown);
+    const rock = smoothstep(0.64, 0.5, up.add(grain.sub(0.5).mul(0.16))).mul(there).mul(float(1).sub(green)).mul(float(1).sub(bank));
+    out.assign(vec4(mix(base, face, rock), ledge.sub(0.42).mul(0.75).mul(rock)));
+  });
+  return out;
+});
 const groundMaterial = () => {
   if (ground) return ground;
   const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.96, metalness: 0 });
@@ -222,7 +272,7 @@ const groundMaterial = () => {
   const mapUV = vec2(positionWorld.x.sub(rect.x).mul(rect.z), float(1).sub(positionWorld.z.sub(rect.y).mul(rect.w)));
   const node = texture(PLACEHOLDER, mapUV).onObjectUpdate(({ object }) => object.userData.orthoMap || PLACEHOLDER);
   // summer as photographed; snow in winter (season.js), with the player groomer's tracks in it (groom-map.js)
-  let base = woodsFloor(node.rgb);
+  let base = mountainGround(woodsFloor(node.rgb));
   if (QUALITY.groundClasses) {
     // the ground cover, where the chunk shows it (its orthoMap is then the natural ground's colour): one more texture read
     const covered = uniform(0).onObjectUpdate(({ object }, self) => { self.value = object.userData.classMap ? 1 : 0; });
@@ -230,7 +280,8 @@ const groundMaterial = () => {
     const { colour, under } = groundCover({ hard: cover.r, detail: cover.g, natural: node.rgb, p: positionWorld.xz, px: length(fwidth(positionWorld.xz)), simple: QUALITY.simpleMaterials });
     base = mix(base, mix(colour, under, winter), covered);
   }
-  material.colorNode = groomedGround(bankInWinter(base));
+  const face = rockFace(base).toVar();
+  material.colorNode = groomedGround(bankInWinter(face.rgb, face.a));
   material.roughnessNode = groomedRoughness(0.96);
   material.name = 'TerrainOrthophoto';
   return (ground = material);
