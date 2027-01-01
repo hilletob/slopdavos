@@ -110,7 +110,10 @@ export function crossingRoad(c, roads = DAVOS_DATA?.roads || []) {
   for (const r of roads) {
     if (r.bridge || r.tunnel || (!c.foot && !DRIVEN.test(r.kind))) continue;
     for (let i = 2; i < r.pts.length; i += 2) {
-      const ax = r.pts[i - 2], az = r.pts[i - 1], ex = r.pts[i] - ax, ez = r.pts[i + 1] - az, L = Math.hypot(ex, ez);
+      const ax = r.pts[i - 2], az = r.pts[i - 1], ex = r.pts[i] - ax, ez = r.pts[i + 1] - az;
+      // (far off, as nearly all of the valley's roads are: said without the root)
+      if (Math.abs(ax - c.x) + Math.abs(az - c.z) > (Math.abs(ex) + Math.abs(ez)) * 1.5 + 12.001) continue;
+      const L = Math.hypot(ex, ez);
       if (L < 0.1 || Math.abs(ax - c.x) + Math.abs(az - c.z) > L * 1.5 + 12) continue;
       const cos = (ex * c.dx + ez * c.dz) / L;
       if (Math.abs(cos) < 0.97) continue;

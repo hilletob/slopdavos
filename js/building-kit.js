@@ -151,8 +151,8 @@ export class Builder {
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     const l = Math.hypot(nx, ny, nz) || 1;
     nx /= l; ny /= l; nz /= l;
-    for (const i of [0, 1, 2, 0, 2, 3]) {
-      const p = [a, b, c, d][i];
+    for (let k = 0; k < 6; k++) {
+      const i = k < 3 ? k : k === 3 ? 0 : k - 2, p = i === 0 ? a : i === 1 ? b : i === 2 ? c : d;
       B.pos.push(p[0], p[1], p[2]); B.nrm.push(nx, ny, nz); B.uv.push(uvs[i][0], uvs[i][1]); B.half.push(half);
       if (colour) B.col.push(colour[0], colour[1], colour[2]);
     }

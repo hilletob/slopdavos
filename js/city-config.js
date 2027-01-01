@@ -233,10 +233,14 @@ const waterCellSet=(k,v)=>{const s=(k&3)*2;WATER_GRID[k>>2]=(WATER_GRID[k>>2]&~(
 const waterCell=(k)=>(WATER_GRID[k>>2]>>((k&3)*2))&3;
 {
  const rings=[];for(const w of WATER_POLYGONS){rings.push(w.poly,...w.inner);}
- const xs=[];
+ // (each edge put down in the rows it crosses, not every row held against every edge of every shore)
+ const crossed=[];
+ for(const r of rings)for(let i=0,k=r.length-1;i<r.length;k=i++){
+  const a=r[i],b=r[k],j0=Math.max(0,Math.floor((Math.min(a.z,b.z)-minZ)/WATER_CELL-.5)),j1=Math.min(WNZ-1,Math.ceil((Math.max(a.z,b.z)-minZ)/WATER_CELL-.5));
+  for(let j=j0;j<=j1;j++){const zc=minZ+(j+.5)*WATER_CELL;if((a.z>zc)!==(b.z>zc))(crossed[j]??=[]).push(a.x+(zc-a.z)*(b.x-a.x)/(b.z-a.z));}
+ }
  for(let j=0;j<WNZ;j++){
-  const zc=minZ+(j+.5)*WATER_CELL;xs.length=0;
-  for(const r of rings)for(let i=0,k=r.length-1;i<r.length;k=i++){const a=r[i],b=r[k];if((a.z>zc)!==(b.z>zc))xs.push(a.x+(zc-a.z)*(b.x-a.x)/(b.z-a.z));}
+  const xs=crossed[j];if(!xs)continue;
   xs.sort((p,q)=>p-q);
   for(let t=0;t+1<xs.length;t+=2){const i0=Math.max(0,Math.ceil((xs[t]-minX)/WATER_CELL-.5)),i1=Math.min(WNX-1,Math.floor((xs[t+1]-minX)/WATER_CELL-.5));for(let i=i0;i<=i1;i++)waterCellSet(j*WNX+i,1);}
  }

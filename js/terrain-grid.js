@@ -344,11 +344,13 @@ export function gridNormal(grid, x, z, out = { x: 0, y: 1, z: 0 }) {
 export function fillCuts(grid, corridors, { skip = () => false, depth = 0.8, ring = [12, 24], iterations = 400, seeds = null } = {}) {
   const { cols, rows, cell, minX, minZ, heights } = grid;
   const candidate = new Uint8Array(cols * rows);
+  let iMin = cols, iMax = -1, jMin = rows, jMax = -1; // (the nodes the corridors reach: the map has five million more)
   for (const { pts, half } of corridors) {
     for (let k = 2; k < pts.length; k += 2) {
       const ax = pts[k - 2], az = pts[k - 1], dx = pts[k] - ax, dz = pts[k + 1] - az, L2 = dx * dx + dz * dz || 1e-9;
       const i0 = Math.max(0, Math.ceil((Math.min(ax, pts[k]) - half - minX) / cell)), i1 = Math.min(cols - 1, Math.floor((Math.max(ax, pts[k]) + half - minX) / cell));
       const j0 = Math.max(0, Math.ceil((Math.min(az, pts[k + 1]) - half - minZ) / cell)), j1 = Math.min(rows - 1, Math.floor((Math.max(az, pts[k + 1]) + half - minZ) / cell));
+      iMin = Math.min(iMin, i0); iMax = Math.max(iMax, i1); jMin = Math.min(jMin, j0); jMax = Math.max(jMax, j1);
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
         const x = minX + i * cell, z = minZ + j * cell, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2));
         if (!candidate[j * cols + i] && Math.hypot(ax + t * dx - x, az + t * dz - z) <= half && !skip(x, z)) candidate[j * cols + i] = 1;
@@ -358,7 +360,7 @@ export function fillCuts(grid, corridors, { skip = () => false, depth = 0.8, rin
   const [r0, r1] = ring, reach = Math.ceil(r1 / cell);
   const pit = new Uint8Array(cols * rows);
   const around = [];
-  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+  for (let j = jMin; j <= jMax; j++) for (let i = iMin; i <= iMax; i++) {
     const k = j * cols + i;
     if (!candidate[k]) continue;
     around.length = 0;
@@ -390,7 +392,7 @@ export function fillCuts(grid, corridors, { skip = () => false, depth = 0.8, rin
     pit.set(joined);
   }
   const filled = [];
-  for (let j = 1; j < rows - 1; j++) for (let i = 1; i < cols - 1; i++) {
+  for (let j = Math.max(1, jMin); j <= Math.min(rows - 2, jMax); j++) for (let i = Math.max(1, iMin); i <= Math.min(cols - 2, iMax); i++) {
     const k = j * cols + i;
     if (pit[k] || (candidate[k] && (pit[k - 1] || pit[k + 1] || pit[k - cols] || pit[k + cols]))) filled.push(k);
   }
@@ -588,18 +590,20 @@ export function splitAtCuts(grid, positions, weights, sources) {
   const emit = (v, src) => { P.push(v[0], v[1], v[2]); Wt.push(v[3], v[4], v[5]); S.push(src); N.push(v[6], v[7]); };
   for (let t = 0; t < positions.length; t += 9) {
     const src = sources[t / 3];
-    const tri = [0, 1, 2].map((k) => [positions[t + k * 3], positions[t + k * 3 + 1], positions[t + k * 3 + 2], weights[t + k * 3], weights[t + k * 3 + 1], weights[t + k * 3 + 2], 0, 0]);
-    const x0 = Math.min(tri[0][0], tri[1][0], tri[2][0]), x1 = Math.max(tri[0][0], tri[1][0], tri[2][0]);
-    const z0 = Math.min(tri[0][2], tri[1][2], tri[2][2]), z1 = Math.max(tri[0][2], tri[1][2], tri[2][2]);
-    const cuts = [];
+    const x0 = Math.min(positions[t], positions[t + 3], positions[t + 6]), x1 = Math.max(positions[t], positions[t + 3], positions[t + 6]);
+    const z0 = Math.min(positions[t + 2], positions[t + 5], positions[t + 8]), z1 = Math.max(positions[t + 2], positions[t + 5], positions[t + 8]);
+    let cuts = null;
     for (let j = Math.max(0, Math.floor((z0 - minZ) / cell)); j <= Math.min(rows - 2, Math.floor((z1 - minZ) / cell)); j++) {
       for (let i = Math.max(0, Math.floor((x0 - minX) / cell)); i <= Math.min(cols - 2, Math.floor((x1 - minX) / cell)); i++) {
         const c = cutOf(grid, j * cols + i);
-        if (c) cuts.push(c);
+        if (c) (cuts ??= []).push(c);
       }
     }
-    if (!cuts.length) { for (const v of tri) emit(v, src); continue; }
-    let pieces = [tri];
+    if (!cuts) { // (as nearly every triangle: taken over without a list for each corner)
+      for (let o = t; o < t + 9; o += 3) { P.push(positions[o], positions[o + 1], positions[o + 2]); Wt.push(weights[o], weights[o + 1], weights[o + 2]); S.push(src); N.push(0, 0); }
+      continue;
+    }
+    let pieces = [[0, 1, 2].map((k) => [positions[t + k * 3], positions[t + k * 3 + 1], positions[t + k * 3 + 2], weights[t + k * 3], weights[t + k * 3 + 1], weights[t + k * 3 + 2], 0, 0])];
     for (const c of cuts.flatMap((cut) => cut.chords.map((ch) => ({ ...ch, k: cut.k })))) {
       const dx = c.bx - c.ax, dz = c.bz - c.az, L = Math.hypot(dx, dz) || 1e-9, lx = -dz / L, lz = dx / L;
       const ci = c.k % cols, cj = (c.k - ci) / cols, bx0 = minX + ci * cell - 0.01, bx1 = bx0 + cell + 0.02, bz0 = minZ + cj * cell - 0.01, bz1 = bz0 + cell + 0.02;

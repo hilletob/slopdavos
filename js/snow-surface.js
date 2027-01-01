@@ -42,15 +42,19 @@ const smooth = (t) => { const k = t < 0 ? 0 : t > 1 ? 1 : t; return k * k * (3 -
 export function snowLifts(x, z, out = {}) {
   if (!grid) build();
   const list = grid.get(Math.floor(x / CELL) * 65536 + Math.floor(z / CELL));
-  out.run = out.loipe = 0;
-  if (list) for (const p of list) {
-    const key = p.run ? 'run' : 'loipe';
-    if (p.lift <= out[key]) continue;
-    if (p.ring) { if (inFlatRing(p.ring, x, z) && !p.holes.some((h) => inFlatRing(h, x, z))) out[key] = p.lift; continue; }
+  let run = 0, loipe = 0; // (written out once: every number put in an object is one for the garbage, and three million corners ask)
+  if (list) for (let i = 0; i < list.length; i++) {
+    const p = list[i];
+    if (p.lift <= (p.run ? run : loipe)) continue;
+    if (p.ring) { if (inFlatRing(p.ring, x, z) && !p.holes.some((h) => inFlatRing(h, x, z))) { if (p.run) run = p.lift; else loipe = p.lift; } continue; }
     const px = x - p.ax, pz = z - p.az, L2 = p.dx * p.dx + p.dz * p.dz || 1, t = Math.max(0, Math.min(1, (px * p.dx + pz * p.dz) / L2));
+    const ex = px - p.dx * t, ez = pz - p.dz * t;
+    if (ex * ex + ez * ez > p.half * p.half + 0.01) continue; // (beside it)
     const half = p.run ? p.half : closedUp(p.half, p.half, p.ax + p.dx * t, p.az + p.dz * t);
-    out[key] = Math.max(out[key], p.lift * smooth((half - Math.hypot(px - p.dx * t, pz - p.dz * t)) / EDGE));
+    const lift = p.lift * smooth((half - Math.hypot(ex, ez)) / EDGE);
+    if (p.run) run = Math.max(run, lift); else loipe = Math.max(loipe, lift);
   }
+  out.run = run; out.loipe = loipe;
   return out;
 }
 const _l = {};

@@ -32,10 +32,11 @@ function trackChains() {
     return { x: r.pts[k], z: r.pts[k + 1], dx: dx / d, dz: dz / d }; // (outwards)
   };
   const turned = (c) => ({ parts: c.parts.slice().reverse().map(({ r, back }) => ({ r, back: !back })) });
+  const ends = open.map((c) => [end(c, true), end(c, false)]), SIDES = [0, 1];
   for (;;) { // the straightest joint first: at a switch the through track runs on
     let best = null;
-    for (let i = 0; i < open.length; i++) for (let j = i + 1; j < open.length; j++) for (const a of [true, false]) for (const b of [true, false]) {
-      const p = end(open[i], a), q = end(open[j], b);
+    for (let i = 0; i < open.length; i++) for (let j = i + 1; j < open.length; j++) for (const ka of SIDES) for (const kb of SIDES) {
+      const p = ends[i][ka], q = ends[j][kb], a = !ka, b = !kb;
       if (Math.abs(p.x - q.x) > 0.6 || Math.abs(p.z - q.z) > 0.6) continue;
       const straight = -(p.dx * q.dx + p.dz * q.dz);
       if (straight > 0.9 && (!best || straight > best.straight)) best = { i, j, a, b, straight };
@@ -43,7 +44,8 @@ function trackChains() {
     if (!best) break;
     const first = best.a ? open[best.i] : turned(open[best.i]), then = best.b ? turned(open[best.j]) : open[best.j];
     open[best.i] = { parts: [...first.parts, ...then.parts] };
-    open.splice(best.j, 1);
+    open.splice(best.j, 1); ends.splice(best.j, 1);
+    ends[best.i] = [end(open[best.i], true), end(open[best.i], false)];
   }
   return open.map(({ parts }) => {
     const pts = [], cum = [], ways = [];

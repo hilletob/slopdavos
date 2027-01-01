@@ -123,7 +123,7 @@ function touches(q, x, z, s) {
   for (let i = 0; i < 4; i++) {
     const a = q[i], b = q[(i + 1) & 3], ex = b[0] - a[0], ez = b[1] - a[1];
     let out = true;
-    for (const [px, pz] of [[x, z], [x + s, z], [x, z + s], [x + s, z + s]]) if ((ex * (pz - a[1]) - ez * (px - a[0])) * sign > -1e-6) { out = false; break; }
+    for (let c = 0; c < 4; c++) { const px = c & 1 ? x + s : x, pz = c & 2 ? z + s : z; if ((ex * (pz - a[1]) - ez * (px - a[0])) * sign > -1e-6) { out = false; break; } }
     if (out) return false;
   }
   return true;

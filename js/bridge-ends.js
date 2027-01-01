@@ -12,8 +12,9 @@ export const ENDS = {
   look: [1.5, 3, 5], even: 0.4, least: 0.04, off: 1.3 // m along the road where its height is read; its unevenness there, the steps that count
 };
 
-const key = (x, z) => `${Math.round(x * 10)},${Math.round(z * 10)}`;
-/** The ways at each point of the map's: 'x,z' → [{ road, dir (into the way from its end there, 0 on its way) }] */
+// (a number for a point to the decimetre: forty thousand of them made into texts took a tenth of a second)
+const key = (x, z) => Math.round(x * 10) * 4194304 + Math.round(z * 10);
+/** The ways at each point of the map's: key(x, z) → [{ road, dir (into the way from its end there, 0 on its way) }] */
 function joints(roads) {
   const at = new Map();
   for (const road of roads) for (let i = 0, n = road.pts.length / 2; i < n && n > 1; i++) {

@@ -25,7 +25,8 @@ const r2 = (v) => Math.round(v * 100) / 100;
 /** The highest of a pitched roof's triangles over a point (`slack` past their edges), or null */
 function trisAt(tris, x, z, slack = 0.002) {
   let y = null;
-  for (const [ax, ay, az, bx, by, bz, cx, cy, cz] of tris) {
+  for (let i = 0; i < tris.length; i++) {
+    const t = tris[i], ax = t[0], ay = t[1], az = t[2], bx = t[3], by = t[4], bz = t[5], cx = t[6], cy = t[7], cz = t[8];
     const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
     if (Math.abs(d) < 1e-9) continue;
     const p = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, q = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d, r = 1 - p - q;

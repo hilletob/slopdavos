@@ -46,8 +46,12 @@ function boxOf(ring) {
 }
 const within = (r, x, z) => { const b = boxOf(r); return x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3] && inside(r, x, z); };
 /** How far (x, z) is from each region; from one further away than 6 m and than the nearest and a bit: only that it is */
+const ALL_BOXES = new WeakMap();
 function distances(regions, x, z) {
-  const d = regions.map(({ ring }) => { const b = boxOf(ring); return Math.hypot(Math.max(0, b[0] - x, x - b[2]), Math.max(0, b[1] - z, z - b[3])); }), known = d.map(() => false);
+  let boxes = ALL_BOXES.get(regions);
+  if (!boxes || boxes.length !== regions.length) ALL_BOXES.set(regions, (boxes = regions.map(({ ring }) => boxOf(ring))));
+  const d = [], known = [];
+  for (const b of boxes) { d.push(Math.hypot(Math.max(0, b[0] - x, x - b[2]), Math.max(0, b[1] - z, z - b[3]))); known.push(false); }
   const know = (i) => { known[i] = true; d[i] = inside(regions[i].ring, x, z) ? 0 : off(regions[i].ring, x, z); };
   let least = Infinity;
   for (let i = 0; i < d.length; i++) if (d[i] < least) { know(i); least = Math.min(least, d[i]); }

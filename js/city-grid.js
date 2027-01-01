@@ -1403,7 +1403,7 @@ async function buildMappedCityGrid(scene) {
     const ix1 = Math.min(cx + 1, Math.floor((x + reach) / 8)), iz0 = Math.max(cz - 1, Math.floor((z - reach) / 8)), iz1 = Math.min(cz + 1, Math.floor((z + reach) / 8));
     for (let ix = Math.max(cx - 1, Math.floor((x - reach) / 8)); ix <= ix1; ix++) for (let iz = iz0; iz <= iz1; iz++) {
       const list = treeCells.get(ix * 100000 + iz);
-      if (list) for (const t of list) if (Math.hypot(t.x - x, t.z - z) < radius) return true;
+      if (list) for (let i = 0; i < list.length; i++) { const dx = list[i].x - x, dz = list[i].z - z; if (dx * dx + dz * dz < radius * radius) return true; }
     }
     return false;
   };

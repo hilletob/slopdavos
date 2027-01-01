@@ -13,6 +13,7 @@ import {
   BAY, HALL, HOUSES, STOREY, WIN, groundOutlines, hallPosts, hallRoof, hallSoffit, hallWalls, onWall, outwardRing, partTop, pointInRing, roofEdges,
   roofY, solid, storeyOf, wallFrame, wallOut, winOf
 } from './nachzuegler-data.js';
+import { coverIndex } from './ring.js';
 
 export { HOUSES, HALL };
 
@@ -209,14 +210,7 @@ function flatFace(B, ring, y, up, colour) {
   for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(contour, [])) triUp(B, 'trim', [ring[i], ring[j], ring[k]].map(([x, z]) => [x, y, z]), up, { colour });
 }
 // (a point inside one of the houses' parts, but `self`: the highest of their tops there, or −Infinity)
-function coverAt(self, x, z) {
-  let y = -Infinity;
-  for (const h of HOUSES) for (const p of h.parts) {
-    if (p === self || !solid(p) || !pointInRing(p.ring, x, z)) continue;
-    y = Math.max(y, partTop(h, p, x, z));
-  }
-  return y;
-}
+const coverAt = coverIndex(HOUSES, { solid, pointInRing, partTop });
 // The highest ground along a wall from s0 to s1, half a metre out of it
 function groundAlong(F, s0 = 0, s1 = F.len) {
   let hi = -Infinity;
