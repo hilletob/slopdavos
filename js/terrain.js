@@ -1712,6 +1712,19 @@ export function drapeTrail(geometry, { lift, maxEdge = 4 }) {
   return out;
 }
 
+/** Layers laid on the ground a few triangles at a time (js/steps.js), the pieces in order into `out`: merged, they are what one go gives */
+export function* drapeSteps(out, geometry, options, drape = drapeOverlay, batch = 120) {
+  const g = geometry.index ? geometry.toNonIndexed() : geometry, n = g.attributes.position.count;
+  for (let from = 0; from < n; from += batch * 3) {
+    const part = new THREE.BufferGeometry();
+    for (const [name, a] of Object.entries(g.attributes)) part.setAttribute(name, new THREE.BufferAttribute(a.array.subarray(from * a.itemSize, (from + batch * 3) * a.itemSize), a.itemSize, a.normalized));
+    out.push(drape(part, options));
+    part.dispose();
+    yield;
+  }
+  if (g !== geometry) g.dispose();
+}
+
 const _px = new Float64Array(4), _pz = new Float64Array(4), _ph = new Float64Array(4);
 /** Lifts every vertex by the surface height under it (small solids: curbs, walls; `deck` follows bridge decks) */
 export function displaceGeometry(geometry, { deck = false } = {}) {

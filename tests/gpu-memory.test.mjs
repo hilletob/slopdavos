@@ -111,7 +111,7 @@ test('what is torn down while playing releases its render state, what is built l
   assert.match(source('main.js'), /if \(QUALITY\.flatDraws\) flattenDraws\(renderer\)/, 'the flat-draws profile, before anything is drawn');
   assert.match(source('main.js'), /if \(QUALITY\.dropShaderModules\) dropShaderModules\(renderer\)/, 'modules only while a pipeline is made');
   assert.match(source('quality.js'), /dropShaderModules: true/, 'on the mobile profile');
-  assert.match(source('main.js'), /buildWinterScenery\(\);\s+finishLateScenery\(/, 'the winter scenery on the mobile profile');
+  assert.match(source('main.js'), /if \(late\) finishLateScenery\(\[group\]\)/, 'the winter scenery built after the start');
 });
 
 test('indexGeometry leaves a geometry alone that is to stay flat (the terrain chunks on a phone)', () => {

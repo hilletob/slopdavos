@@ -2,13 +2,14 @@ import * as THREE from 'three/webgpu';
 import { cameraPosition, distance, float, fract, max, mix, mx_noise_float, positionGeometry, positionLocal, positionWorld, smoothstep, uv, vec2, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LOIPEN } from './loipe-paths.js';
-import { drapeTrail, groundHeight, inOpening, trailFloor, trodWide } from './terrain.js';
+import { drapeSteps, drapeTrail, groundHeight, inOpening, trailFloor, trodWide } from './terrain.js';
 import { ACROSS, closedUp, narrowAt } from './loipe-narrows.js';
 import { LOIPE_LIFT } from './snow-surface.js';
 import { winter, packedSnow } from './season.js';
 import { snowDepth } from './ski-pistes.js';
 import { QUALITY, REGION_ALL } from './quality.js';
-import { chunkedMeshes } from './scene-culling.js';
+import { chunkedMeshSteps } from './scene-culling.js';
+import { finish } from './steps.js';
 import { bumpedNormal, FULL_DAY, groomSample, loipeBase, trackMarks, wearSince } from './groom-map.js';
 import { SETTER } from './track-setter.js';
 import { worldReady } from './world-ready.js';
@@ -51,9 +52,10 @@ function inNarrows(pts) {
 }
 
 // Strips along each trail: uv.x across (0 left edge, 1 right edge), uv.y along in metres
-function strips(trails, width, region) {
+function* strips(trails, width, region) {
   const geometries = [];
   for (const r of trails) {
+    yield;
     const pts = inNarrows(r.pts), positions = [], uvs = [], under = { positions: [], uvs: [] }, n = pts.length / 2;
     let along = 0;
     // (the edges mitred at every corner, so that the grooves run on through the bends)
@@ -87,7 +89,7 @@ function strips(trails, width, region) {
       g.setAttribute('uv', new THREE.Float32BufferAttribute(from.uvs, 2));
       return g;
     };
-    if (positions.length) { const g = made({ positions, uvs }); geometries.push(drapeTrail(g, { lift: LOIPE_LIFT })); g.dispose(); }
+    if (positions.length) { const g = made({ positions, uvs }); yield* drapeSteps(geometries, g, { lift: LOIPE_LIFT }, drapeTrail); g.dispose(); }
     if (under.positions.length) {
       const q = under.positions;
       for (let k = 0; k < q.length; k += 3) { const y = trailFloor(q[k], q[k + 2]); q[k + 1] = (y === y ? y : trodWide(q[k], q[k + 2])) + LOIPE_LIFT; }
@@ -268,14 +270,15 @@ function buildWarning() {
 
 const materials = new Map(); // (kind -> its material, one for all cells)
 /** The trails' surfaces in the region (all at once, or a cell of the phone's: js/world-stream.js winterBuilders) */
-export function loipeSurfaces(region = REGION_ALL) {
+export const loipeSurfaces = (region = REGION_ALL) => finish(loipeSteps(LOIPEN, region));
+function* loipeSteps(trails, region) {
   const out = [];
   for (const [kind, layout] of Object.entries(LAYOUT)) {
-    const list = LOIPEN.filter((t) => (LAYOUT[t.grooming] ? t.grooming : 'classic+skating') === kind);
-    const geometry = list.length ? strips(list, layout.width, region) : null;
+    const list = trails.filter((t) => (LAYOUT[t.grooming] ? t.grooming : 'classic+skating') === kind);
+    const geometry = list.length ? yield* strips(list, layout.width, region) : null;
     if (!geometry) continue;
     if (!materials.has(kind)) materials.set(kind, createLoipeMaterial(layout));
-    const surfaces = chunkedMeshes(geometry, materials.get(kind), { cell: 2500, setup: (mesh) => {
+    const surfaces = yield* chunkedMeshSteps(geometry, materials.get(kind), { cell: 2500, setup: (mesh) => {
       mesh.name = `Loipen ${kind}`;
       mesh.receiveShadow = true;
       mesh.renderOrder = 2;
@@ -285,15 +288,19 @@ export function loipeSurfaces(region = REGION_ALL) {
   return out;
 }
 
-/** `streamed`: without the surfaces, which come cell by cell */
-export function buildLoipen(scene, { streamed = false } = {}) {
+/** `streamed`: without the surfaces, which come cell by cell; `sample`: see loipenSteps */
+export const buildLoipen = (scene, options) => finish(loipenSteps(scene, options));
+/** The same in steps (js/steps.js). `sample`: one trail of each kind, for the shaders (js/winter-scenery.js) */
+export function* loipenSteps(scene, { streamed = false, sample = false } = {}) {
   const group = new THREE.Group();
   group.name = 'Loipen';
   group.userData.terrain = 'absolute'; // draped above
-  const trails = LOIPEN;
-  if (!streamed) group.add(...loipeSurfaces());
+  const trails = sample ? Object.keys(LAYOUT).flatMap((kind) => LOIPEN.filter((t) => (LAYOUT[t.grooming] ? t.grooming : 'classic+skating') === kind).slice(0, 1)) : LOIPEN;
+  if (!streamed) group.add(...(yield* loipeSteps(trails, REGION_ALL)));
+  yield;
   const posts = buildPosts(trails);
   if (posts) group.add(posts);
+  yield;
   const walls = buildLoipeWalls(trails.map((t) => ({ pts: t.pts, half: (LAYOUT[t.grooming] || LAYOUT['classic+skating']).width / 2 })));
   group.add(walls.group, buildWarning());
   group.userData.update = walls.update;
@@ -301,7 +308,7 @@ export function buildLoipen(scene, { streamed = false } = {}) {
   // Not drawn at all in summer (the trails and posts are faded out then); drawn while the loading screen compiles the
   // shaders (js/world-ready.js), so that switching to winter doesn't stall on them
   Object.defineProperty(group, 'visible', {
-    get: () => winter.value > 0 || !worldReady(),
+    get: () => winter.value > 0 || !worldReady() || !!group.userData.introduced, // (js/winter-scenery.js)
     set() {}
   });
   scene.add(group);

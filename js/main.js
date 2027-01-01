@@ -21,11 +21,10 @@ import { buildTunnels } from './tunnels.js';
 import { seehornColliders } from './seehorn-gallery.js';
 import { buildVBD } from './vbd.js';
 import { buildLevelCrossings } from './level-crossings.js';
-import { buildLoipen } from './loipen.js';
+import { createWinterScenery } from './winter-scenery.js';
 import { buildCrossCountry } from './cross-country.js';
 import { createSkiBodies, roadBodies } from './ski-avoid.js';
 import { buildSkiTheft } from './ski-theft.js';
-import { buildWinterHikes } from './winter-hikes.js';
 import { createAnnouncements } from './announcements.js';
 import { createDispatch } from './radio.js';
 import { buildFlowTrail } from './flow-trail-world.js';
@@ -33,7 +32,6 @@ import { buildSnowPark } from './snow-park.js';
 import { buildWinterHikers } from './winter-hikers.js';
 import { buildGolf, golfReach } from './golf.js';
 import { buildHelipad, HELIPAD } from './helipad.js';
-import { buildSkiPistes } from './ski-pistes.js';
 import { createSurround } from './surround-reflections.js';
 import { buildWinterSports } from './winter-sports.js';
 import { buildSnowfall } from './snowfall.js';
@@ -329,7 +327,7 @@ import { FIXED, MODES, createGovernor, readSaved, save as saveGraphics } from '.
 import { releaseMapLayers } from './map-layer-cache.js';
 import { releaseUploadedGeometry, releasedGeometryStats, compactStaticGeometry, keepPipelinesOfReleasedObjects, flattenDraws, flatDrawStats, dropShaderModules, shaderModuleStats, dropFarGeometry, farGeometryStats } from './gpu-memory.js';
 import { releaseCutBuffers } from './terrain-grid.js';
-import { isWinter, onSeasonChange, setSeason, setWinterBlend, winter } from './season.js';
+import { isWinter, setSeason, setWinterBlend, winter } from './season.js';
 import { gameClock } from './game-clock.js';
 import { dayLine, eventAt, eventName } from './calendar.js';
 import { createEventWorld, eventOverlay } from './event-world.js';
@@ -635,29 +633,18 @@ async function initApp() {
   // summer visit never shows; they lie on the terrain already, 'absolute'). It stays built through the summers: compacted
   // it is ~4 MB of vertex data, and building it again would allocate ~50 MB of arrays and about as much again of objects
   // each time, on a phone whose trouble is such peaks
-  let winterSceneryBuilt = false;
-  let winterHikePosts = [], loipen = null, winterSnow = null;
-  const buildWinterScenery = () => {
-    if (winterSceneryBuilt) return;
-    winterSceneryBuilt = true;
-    const streamed = !!world;
-    if (world) winterSnow = streamWinterSnow(scene, townHooks.onAdded); // (their snow, on the phone: round the player)
-    loipen = buildLoipen(scene, { streamed }); // cross-country ski trails, shown in winter
-    buildSkiPistes(scene, { streamed }); // the groomed downhill runs with their edge poles, shown in winter
-    const { posts } = buildWinterHikes(scene, { streamed }).userData; // the signposted winter hiking trails with their pink markers, shown in winter
-    if (worldHooks.controllers) worldHooks.controllers.addKnockablePosts(posts); else winterHikePosts = posts; // (their signposts are solid)
-  };
-  const winterSceneryPending = () => !skipped('winter') && !winterSceneryBuilt;
-  if (skipped('winter')) { /* (no pistes, trails or winter hikes) */ } else if (!QUALITY.lazyWinter || isWinter()) { buildWinterScenery(); await winterSnow?.prime(WORLD.x, WORLD.z); await breathe(); }
-  else {
-    const stop = onSeasonChange((on) => {
-      if (!on) return;
-      stop();
-      const before = new Set(scene.children);
-      buildWinterScenery();
-      finishLateScenery(scene.children.filter((o) => !before.has(o)));
-    });
-  }
+  // On the desktop a start in summer builds it once the town is on screen (js/winter-scenery.js)
+  let winterHikePosts = [], winterSnow = null;
+  const winterScenery = skipped('winter') ? null : createWinterScenery(scene, {
+    streamed: !!world, lazy: QUALITY.lazyWinter, snowing: gameClock.winterBlend > 0, frame: () => renderer.info.frame,
+    begin() { if (world) winterSnow = streamWinterSnow(scene, townHooks.onAdded); }, // (their snow, on the phone: round the player)
+    built(group, posts, late) {
+      if (posts) { if (worldHooks.controllers) worldHooks.controllers.addKnockablePosts(posts); else winterHikePosts = posts; } // (the trails' signposts are solid)
+      if (late) finishLateScenery([group]);
+    }
+  });
+  const winterSceneryPending = () => !!winterScenery?.pending();
+  if (winterScenery && !winterSceneryPending()) { await winterSnow?.prime(WORLD.x, WORLD.z); await breathe(); }
   const crossCountry = skipped('winter') ? { update: NOOP } : buildCrossCountry(scene); // cross-country skiers on them (js/cross-country.js)
   const winterHikers = skipped('winter') ? { update: NOOP } : buildWinterHikers(scene); // winter hikers (and dogs) on them near the camera (js/winter-hikers.js)
   // (the mobile profile, js/quality.js: the golf course and the streams are built a few seconds after the first frame,
@@ -2091,7 +2078,7 @@ async function initApp() {
     gta.update(dt, cameraSystem.camera); // getting in and out, the parked vehicles (js/gta.js)
     snowPark.update(dt, cameraSystem.camera);
     flowTrail.update(dt, cameraSystem.camera); // the Chüggelibahn's walls and jumps in summer, the Rinerhorn's sled run in winter, and the ride down them
-    loipen?.userData.update(cameraSystem.camera.position); // the walls of snow along the Loipen, round the camera
+    winterScenery?.loipen?.userData.update(cameraSystem.camera.position); // the walls of snow along the Loipen, round the camera
     skiTheft.update(dt, cameraSystem.camera); // on somebody's skis: the snow off them, and off they come when a mission starts
     lakeSport.update(dt, cameraSystem.camera); // the sails on the lake, one's own among them
     wakeWorld.update(dt, cameraSystem.camera); // the wakeboard cable, and whoever rides it
@@ -2221,6 +2208,7 @@ async function initApp() {
         setInterval(releaseStatic, 5000);
         if (sweepFar) setInterval(() => sweepFar(scene, cameraSystem.camera), 5000);
         setTimeout(buildDeferred, 2000);
+        setTimeout(() => winterScenery?.later().catch((error) => console.warn('[winter]', error)), 1500);
         if (tidying) { clearInterval(tidier); tidyMemory(); tidier = keepTidy(QUALITY.tidyLoading); calmAt = performance.now() + 40000; setTimeout(() => { clearInterval(tidier); tidier = keepTidy(QUALITY.tidyEvery); }, 40000); }
         loading.progress(1);
         memHud?.startMemHud({ renderer, scene, state: () => ({ season: gameClock.season, winterScenery: winterSceneryPending() ? 'not built' : 'built' }) });
