@@ -6,11 +6,12 @@ import { QUALITY } from './quality.js';
 // The grain of asphalt, plaster and wood, from photographed surfaces (assets/textures/, made by tools/build-surface-textures.mjs from Poly
 // Haven's, CC0). They hold no colour, only how much lighter or darker than its surroundings a spot is and its relief: every house and
 // street keeps the colour it was given. The desktop's only (js/quality.js `surfaceTextures`): on the phone the nodes are not there at all.
+// The rock of the steep faces (js/swissimage.js rockFace) is the exception: the phone has it too, at half the size.
 
-const FILES = { asphalt: 'asphalt', plaster: 'plaster', wood: 'wood' };
 const on = QUALITY.surfaceTextures;
+const FILES = on ? { asphalt: 'asphalt', plaster: 'plaster', wood: 'wood', rock: 'rock' } : { rock: 'rock-small' };
 const maps = {};
-if (on) for (const name in FILES) {
+for (const name in FILES) {
   // (a flat grey until loadSurfaces() is through, and for good where a picture is missing)
   const t = maps[name] = new THREE.Texture({ data: new Uint8Array([128, 128, 128, 255]), width: 1, height: 1 });
   t.name = `surface ${name}`; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
@@ -31,6 +32,9 @@ export async function loadSurfaces() {
     maps[name].needsUpdate = true;
   }));
 }
+
+/** The rock's picture (brightness, relief along and up), and how many metres of cliff it shows */
+export const rockMap = maps.rock, ROCK_TILE = 8.14;
 
 /** Two sizes of a picture together, one turned: alone, its tile showed along a street */
 const twice = (map, p, size) => {

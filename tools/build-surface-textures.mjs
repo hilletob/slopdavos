@@ -1,13 +1,14 @@
-// tools/build-surface-textures.mjs — the grain of asphalt, plaster and wood (assets/textures/*.webp, js/surface-textures.js) from
-// photographed surfaces of Poly Haven (CC0): asphalt_04, painted_plaster_wall, oak_veneer_01, each its _diff_1k.jpg and _nor_gl_1k.jpg.
+// tools/build-surface-textures.mjs — the grain of asphalt, plaster, wood and rock (assets/textures/*.webp, js/surface-textures.js) from
+// photographed surfaces of Poly Haven (CC0): asphalt_04, painted_plaster_wall, oak_veneer_01, each its _diff_1k.jpg and _nor_gl_1k.jpg,
+// and marble_cliff_06 (its 2k ones), which the phone gets too, at half the size (rock-small.webp).
 // Red: the brightness beside its surroundings' (0.5 the mean, so that a wall keeps its own colour); green, blue: the relief (x, y).
-// usage: node tools/build-surface-textures.mjs <folder with <name>_diff.jpg and <name>_nor_gl.jpg> [out]
-import { mkdirSync } from 'node:fs';
+// usage: node tools/build-surface-textures.mjs <folder with <name>_diff.jpg and <name>_nor_gl.jpg> [out]   (what has no picture in the folder is left as it is)
+import { existsSync, mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 
 const [from, out = 'assets/textures'] = process.argv.slice(2), N = 1024;
 // `keep`: how much of the broad blotches stays (they are what shows a tile repeating); `turn`: the grain along the boards; `gain`: contrast
-const SURFACES = { asphalt: { of: 'asphalt_04', keep: 0.25, gain: 1 }, plaster: { of: 'painted_plaster_wall', keep: 0.55, gain: 1.5 }, wood: { of: 'oak_veneer_01', keep: 0.5, gain: 1, turn: true } };
+const SURFACES = { asphalt: { of: 'asphalt_04', keep: 0.25, gain: 1 }, plaster: { of: 'painted_plaster_wall', keep: 0.55, gain: 1.5 }, wood: { of: 'oak_veneer_01', keep: 0.5, gain: 1, turn: true }, rock: { of: 'marble_cliff_06', keep: 0.6, gain: 1, small: 512 } };
 const read = async (file) => (await sharp(file).resize(N, N).removeAlpha().raw().toBuffer({ resolveWithObject: true }));
 
 /** A box blur that goes on over the edges, as the tile does */
@@ -26,7 +27,8 @@ function blur(a, r) {
 }
 
 mkdirSync(out, { recursive: true });
-for (const [name, { of, keep, gain, turn }] of Object.entries(SURFACES)) {
+for (const [name, { of, keep, gain, turn, small }] of Object.entries(SURFACES)) {
+  if (!existsSync(`${from}/${of}_diff.jpg`)) continue;
   const [c, n] = await Promise.all([read(`${from}/${of}_diff.jpg`), read(`${from}/${of}_nor_gl.jpg`)]), ch = c.info.channels, nh = n.info.channels;
   const lum = new Float32Array(N * N);
   for (let i = 0; i < N * N; i++) lum[i] = 0.3 * c.data[i * ch] + 0.59 * c.data[i * ch + 1] + 0.11 * c.data[i * ch + 2];
@@ -39,4 +41,5 @@ for (const [name, { of, keep, gain, turn }] of Object.entries(SURFACES)) {
   }
   const info = await sharp(px, { raw: { width: N, height: N, channels: 3 } }).webp({ quality: 82, smartSubsample: true }).toFile(`${out}/${name}.webp`);
   console.log(`${name}.webp ${(info.size / 1024).toFixed(0)} KB`);
+  if (small) await sharp(px, { raw: { width: N, height: N, channels: 3 } }).resize(small, small).webp({ quality: 82, smartSubsample: true }).toFile(`${out}/${name}-small.webp`);
 }

@@ -19,8 +19,8 @@ export const CHANGELOG = [
         id: 'felswand-viadukt',
         title: { de: 'Fels in der Schlucht', en: 'Rock in the gorge' },
         text: {
-          de: 'An sehr steilen Hängen war das Luftbild zu langen Schlieren verzogen, am stärksten unter dem Wiesener Viadukt. Jetzt steht dort geschichteter Fels, im Winter liegt der Schnee auf seinen Bändern.',
-          en: 'On very steep slopes the aerial photograph was drawn out into long smears, worst of all under the Wiesen viaduct. Now layered rock stands there, and in winter the snow lies on its ledges.'
+          de: 'An sehr steilen Hängen war das Luftbild zu langen Schlieren verzogen, am stärksten unter dem Wiesener Viadukt. Jetzt steht dort Fels nach dem Foto einer echten Felswand, mit Rissen und Simsen, auf denen im Winter der Schnee liegt.',
+          en: 'On very steep slopes the aerial photograph was drawn out into long smears, worst of all under the Wiesen viaduct. Now rock made from the photograph of a real cliff stands there, with cracks and ledges on which the snow lies in winter.'
         }
       },
       {

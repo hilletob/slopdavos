@@ -1,11 +1,12 @@
 import * as THREE from 'three/webgpu';
-import { attribute, texture, uniform, positionWorld, normalWorld, vec2, vec3, float, mix, length, fwidth, mx_noise_float, smoothstep, dot, sin, cameraPosition, vec4, Fn, If } from 'three/tsl';
+import { attribute, texture, uniform, positionWorld, normalWorldGeometry, normalViewGeometry, cameraViewMatrix, normalize, property, dFdx, dFdy, vec2, vec3, float, mix, length, fwidth, mx_noise_float, smoothstep, dot, cameraPosition, vec4, Fn, If } from 'three/tsl';
 import { snowyGround, isWinter, winter, woodsFloor, mountainGround } from './season.js';
 import { orthoLevel, orthoScale, coversShown } from './ortho-levels.js';
 import { QUALITY } from './quality.js';
 import { releaseImageAfterUpload } from './gpu-memory.js';
 import { groomedGround, groomedRoughness } from './groom-map.js';
 import { groundCover } from './ground-kinds.js';
+import { rockMap, ROCK_TILE } from './surface-textures.js';
 
 // swisstopo SWISSIMAGE orthophotos (data/swissimage/, tools/fetch-swissimage.mjs): one WebP per terrain mesh chunk,
 // reaching `margin` metres beyond it. The terrain chunks drape their own image; a swissBUILDINGS3D tile drapes its roofs
@@ -212,56 +213,55 @@ function bankInWinter(base, ledges) {
   const bank = bankMark().mul(winter);
   const patch = mx_noise_float(positionWorld.mul(vec3(0.9, 1.6, 0.9))).mul(0.5).add(0.5), grit = mx_noise_float(positionWorld.mul(vec3(4.5, 7, 4.5))).mul(0.5).add(0.5);
   const dead = mix(vec3(0.085, 0.07, 0.048), vec3(0.19, 0.155, 0.1), grit);
-  const slope = normalWorld.y.max(mix(float(0.42), float(0.86), smoothstep(0.24, 0.5, patch.mul(0.7).add(grit.mul(0.3)))));
+  const slope = normalWorldGeometry.y.max(mix(float(0.42), float(0.86), smoothstep(0.24, 0.5, patch.mul(0.7).add(grit.mul(0.3)))));
   // (on a rock face the snow lies on the ledges)
-  const face = normalWorld.y.add(ledges);
+  const face = normalWorldGeometry.y.add(ledges);
   return snowyGround(mix(base, dead, bank), { slope: mix(face, slope, bank) });
 }
 const bankMark = () => smoothstep(0.74, 0.62, length(attribute('normal', 'vec3')));
 // Ground steeper than ~52 degrees, near the camera: the photograph, taken from above, is drawn out into long smears there
-// (the gorge under the Wiesen viaduct). Layered rock in its place, a little in the photo's brightness; the streams' banks,
-// what is clearly green in the photo (in summer) and the cuts behind the houses of Davos stay as they are, and from 900 m on the photo
-// does. Worked out on the steep pixels only. → the colour, and how much better (or worse) than its steepness the snow
-// holds there: on the ledges
+// (the gorge under the Wiesen viaduct). Rock in its place, a photographed cliff laid on from the side (js/surface-textures.js rockMap), a
+// little in the aerial photo's brightness; the streams' banks, what is clearly green in the photo (in summer) and the cuts behind the
+// houses of Davos stay as they are, and from 900 m on the photo does. Worked out on the steep pixels only. → the colour, and how much
+// better (or worse) than its steepness the snow holds there: on the ledges. `rockTilt`: how the relief turns the ground's normal, in the
+// world (read by the material's normalNode, so nothing before it may ask for normalWorld: the ground's own is normalWorldGeometry)
+const rockTilt = property('vec3', 'rockTilt');
 const rockFace = Fn(([base]) => {
-  const out = vec4(base, 0).toVar(), p = positionWorld, up = normalWorld.y;
+  const out = vec4(base, 0).toVar(), p = positionWorld, n = normalWorldGeometry, up = n.y;
+  rockTilt.assign(vec3(0));
   const town = smoothstep(2300, 1900, p.x.sub(300).abs()).mul(smoothstep(3000, 2600, p.z.add(900).abs())).mul(smoothstep(190, 130, p.y));
-  const there = smoothstep(900, 350, p.sub(cameraPosition).length()).mul(float(1).sub(town));
+  const away = p.sub(cameraPosition).length().toVar(), there = smoothstep(900, 350, away).mul(float(1).sub(town)).toVar();
+  // (the derivatives outside the branch: there the picture may only be read with them given)
+  const at = p.div(ROCK_TILE).toVar(), dx = dFdx(at).toVar(), dy = dFdy(at).toVar();
   If(up.lessThan(0.72).and(there.greaterThan(0.01)), () => {
-    const lum = dot(base, vec3(0.2126, 0.7152, 0.0722)), along = p.x.sub(p.z).mul(0.7071), across = p.x.add(p.z).mul(0.7071);
+    const lum = dot(base, vec3(0.2126, 0.7152, 0.0722));
     // (a bank is left alone but where the photo is black with shade)
     const bank = bankMark().mul(smoothstep(0.02, 0.06, lum).max(winter));
     const green = smoothstep(1.1, 1.35, base.g.div(base.r.max(0.002))).mul(smoothstep(0.06, 0.12, lum)).mul(float(1).sub(winter));
-    let face, ledge, grain;
-    if (QUALITY.simpleMaterials) {
-      // (the phone: one noise, read at two heights)
-      const bend = sin(along.mul(0.11).add(sin(across.mul(0.13)))).mul(1.6), relief = (y) => mx_noise_float(vec3(along.mul(0.27), p.y.add(y).add(bend).mul(0.7), across.mul(0.27)));
-      const at = relief(0);
-      ledge = at.mul(0.75).add(0.5).clamp(0, 1); grain = float(0.5);
-      face = vec3(0.12, 0.113, 0.097).mul(at.sub(relief(0.35)).mul(1.9).clamp(-0.6, 0.5).add(1));
-    } else {
-      // (the layers: bent and a little tilted, thin ones within thick ones; the relief lit from above by the difference to a hand's breadth higher up)
-      const bend = mx_noise_float(p.mul(0.045)).mul(3.2).add(along.mul(0.09));
-      const broad = mx_noise_float(p.mul(vec3(0.16, 0.07, 0.16))).mul(0.5).add(0.5);
-      // (here the layers show, there the rock is massive, in blocks)
-      const layered = smoothstep(0.3, 0.68, mx_noise_float(p.mul(vec3(0.052, 0.085, 0.052)).add(7.3)).mul(0.5).add(0.5));
-      const relief = (y) => {
-        const bed = p.y.add(y).add(bend), q = p.add(vec3(0, y, 0));
-        return mx_noise_float(vec3(along.mul(0.11), bed.mul(0.5), across.mul(0.11))).mul(0.42)
-          .add(mx_noise_float(vec3(along.mul(0.4), bed.mul(1.9), across.mul(0.4))).mul(layered).mul(0.27))
-          .add(mx_noise_float(q.mul(vec3(0.72, 0.46, 0.72))).mul(mix(float(0.85), float(0.34), layered)));
-      };
-      const at = relief(0), lit = at.sub(relief(0.22)).mul(3.7).clamp(-0.7, 0.6);
-      ledge = at.mul(0.75).add(0.5).clamp(0, 1);
-      grain = mx_noise_float(p.mul(vec3(2.6, 3.4, 2.6))).mul(0.5).add(0.5);
-      face = mix(vec3(0.078, 0.073, 0.063), vec3(0.165, 0.155, 0.132), broad.mul(0.55).add(grain.mul(0.45))).mul(lit.add(1));
-    }
-    face = face.mul(mix(float(0.8), float(1.2), smoothstep(0.02, 0.25, lum)));
+    // seen from the south (x, y) or from the east (z, y), the picture's rows running down
+    const south = (v) => vec2(v.x, v.y.negate()), east = (v) => vec2(v.z, v.y.negate());
+    // (the second size turned a little and shifted: blocks of a house's height, which alone are to be seen from afar)
+    const large = (v) => vec2(v.x.mul(0.97).sub(v.y.mul(0.24)), v.x.mul(0.24).add(v.y.mul(0.97))).mul(0.29);
+    const simple = QUALITY.simpleMaterials, far = smoothstep(20, 170, away), side = smoothstep(-0.14, 0.14, n.x.abs().sub(n.z.abs()));
+    const read = (plane) => {
+      const a = texture(rockMap, plane(at)).grad(plane(dx), plane(dy)).rgb.sub(0.5), b = texture(rockMap, large(plane(at)).add(0.37)).grad(large(plane(dx)), large(plane(dy))).rgb.sub(0.5);
+      return a.mul(mix(float(0.85), float(0.35), far)).add(b.mul(mix(float(0.45), float(0.95), far)));
+    };
+    const s = mix(read(south), read(east), side).toVar(), along = mix(vec3(1, 0, 0), vec3(0, 0, 1), side);
+    const tilt = along.mul(s.g).add(vec3(0, s.b, 0)).mul(2);
+    // (the phone: no noise and no normal, the relief lit from above)
+    const r = simple ? s.r.add(s.b.mul(0.5)) : s.r, broad = simple ? float(0.5) : mx_noise_float(p.mul(vec3(0.05, 0.09, 0.05))).mul(0.5).add(0.5);
+    // (lighter and darker parts of a large wall, on which the picture would show repeating; drawn out downwards, as the water runs)
+    const wide = simple ? float(1) : mx_noise_float(p.mul(vec3(0.021, 0.008, 0.021)).add(3.1)).mul(0.62).add(1);
+    const ledge = tilt.y.mul(0.55).add(0.42).clamp(0, 1);
+    let face = mix(vec3(0.125, 0.121, 0.112), vec3(0.158, 0.143, 0.117), broad).mul(r.mul(2).add(1).clamp(0.12, 1.9));
+    face = face.mul(mix(float(0.8), float(1.2), smoothstep(0.02, 0.25, lum))).mul(wide);
     // (grass and moss hold on the ledges, the more the less steep)
-    const grown = smoothstep(0.56, 0.74, ledge.add(grain.sub(0.5).mul(0.3))).mul(smoothstep(0.25, 0.55, up)).mul(0.75).mul(float(1).sub(winter));
-    face = mix(face, mix(vec3(0.048, 0.058, 0.026), vec3(0.09, 0.106, 0.043), grain), grown);
-    const rock = smoothstep(0.64, 0.5, up.add(grain.sub(0.5).mul(0.16))).mul(there).mul(float(1).sub(green)).mul(float(1).sub(bank));
-    out.assign(vec4(mix(base, face, rock), ledge.sub(0.42).mul(0.75).mul(rock)));
+    const grown = smoothstep(0.5, 0.7, ledge.add(broad.sub(0.5).mul(0.35))).mul(smoothstep(0.25, 0.55, up)).mul(0.75).mul(float(1).sub(winter));
+    face = mix(face, mix(vec3(0.048, 0.058, 0.026), vec3(0.09, 0.106, 0.043), r.add(0.5)), grown);
+    const rock = smoothstep(0.64, 0.5, up.add(r.mul(0.2))).mul(there).mul(float(1).sub(green)).mul(float(1).sub(bank)).toVar();
+    out.assign(vec4(mix(base, face, rock), ledge.sub(0.42).mul(0.95).mul(rock)));
+    if (!simple) rockTilt.assign(tilt.mul(rock).mul(float(1).sub(grown.mul(0.6))));
   });
   return out;
 });
@@ -283,6 +283,7 @@ const groundMaterial = () => {
   const face = rockFace(base).toVar();
   material.colorNode = groomedGround(bankInWinter(face.rgb, face.a));
   material.roughnessNode = groomedRoughness(0.96);
+  if (!QUALITY.simpleMaterials) material.normalNode = normalize(normalViewGeometry.add(cameraViewMatrix.mul(vec4(rockTilt, 0)).xyz));
   material.name = 'TerrainOrthophoto';
   return (ground = material);
 };
