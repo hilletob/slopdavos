@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { readPeople } from '../js/character/library.js';
-import { CLIMATES, climateOf, clothesFor, umbrellaUp } from '../js/character/climate.js';
+import { CLIMATES, climateOf, clothesFor, gearAlong, gearOf, umbrellaUp } from '../js/character/climate.js';
 import { BOTTOMS, HATS, SHOES, TOPS } from '../js/character/wardrobe.js';
 import { life } from '../js/character/life.js';
 import { gameClock } from '../js/game-clock.js';
@@ -24,9 +24,16 @@ test('the clothes exist; no bare arms or legs in the cold, nobody bareheaded in 
     assert.ok(TOPS[o.top] && BOTTOMS[o.bottom] && SHOES[o.shoes] && HATS[o.hat], `${c} ${body} ${i}: ${o.top} ${o.bottom} ${o.shoes} ${o.hat}`);
     if (c !== 'hot') assert.ok(o.top !== 'tee' && o.bottom !== 'shorts', `${c}: ${o.top}`);
     if (c === 'winter' || c === 'snow') assert.match(o.top, /Jacket/);
-    if (c === 'snow') assert.ok(['beanie', 'pompom'].includes(o.hat));
+    if (c === 'snow') assert.ok(['beanie', 'pompom', 'skiHelmet'].includes(o.hat));
   }
   assert.ok(umbrellaUp('rain', 0.9) && !umbrellaUp('hot', 0) && !umbrellaUp('snow', 0.9));
+});
+
+test('in winter some are on their way with skis, some with a snowboard: by day, in the boots for it', () => {
+  const gear = (c) => ['woman', 'man'].flatMap((body) => Array.from({ length: 8 }, (_, i) => gearOf(clothesFor(body, i, c)))).filter(Boolean);
+  assert.deepEqual([...new Set(gear('winter'))].sort(), ['board', 'skis']); assert.ok(gear('winter').length <= 5);
+  assert.ok(gear('snow').length && !gear('mild').length && !gear('hot').length && !gear('rain').length);
+  assert.ok(gearAlong(660, 0.2) && !gearAlong(660, 0.95) && !gearAlong(1380, 0.2));
 });
 
 test('the weather changes: whoever is in sight keeps their clothes, umbrellas go up one by one, the street follows', () => {

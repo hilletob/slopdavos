@@ -123,9 +123,9 @@ export const signLines = (to) => String(to).replace(/\s*\([^)]*\)\s*$/, '').repl
  *  'BahnhofPlatz'), within the town and in the Dischma the stop ('Stilli', 'Duchli', 'Teufi'), else the place
  *  ('Glaris', 'Laret', 'Sertig') */
 export function signName(to) {
-  const [place, stop] = signLines(to);
+  const [full, stop] = signLines(to), place = full?.replace(/\/.*$/, ''); // ('Lenzerheide/Lai': its German name)
   if (!stop) return place || '';
-  if (stop === 'Bahnhof') return `Bahnhof${place}`;
+  if (/^(Bahnhof|staziun|Post)$/.test(stop)) return /^(Platz|Dorf)$/.test(place) ? `Bahnhof${place}` : place;
   return /^(Platz|Dorf|Dischma)$/.test(place) ? stop : place;
 }
 /** What a bus shows off its line */
@@ -235,10 +235,12 @@ function quads(list) {
 
 // The displays follow the skin of the bus (js/citaro.js frontZ, rearZ, halfWidth), LIFT before it: a strip bowed with
 // the windscreen, one across the top of the rear pane, a flat one behind the front door
-const LIFT = 0.012;
+const LIFT = 0.012, CITARO = { frontZ, rearZ, halfWidth, display: DISPLAY, doors: DOORS };
 /** The signs of a bus as one geometry: `front` (over the windscreen, and behind the front door), `rear`; `shift`: how
- *  far the car's geometry was moved along z from the 12 m bus's (the two cars of an articulated bus) */
-export function signGeometry({ front = true, rear = true, shift = 0 } = {}) {
+ *  far the car's geometry was moved along z from the 12 m bus's (the two cars of an articulated bus); `bus`: another
+ *  model's outline (js/postauto.js MODELS) */
+export function signGeometry({ front = true, rear = true, shift = 0, bus = CITARO } = {}) {
+  const { frontZ, rearZ, halfWidth } = bus;
   const pos = [], uvs = [], strip = (place, w, y, n, m) => {
     const h = (w * SIGN.rows) / SIGN.cols;
     for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) for (const [di, dj] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) {
@@ -246,7 +248,7 @@ export function signGeometry({ front = true, rear = true, shift = 0 } = {}) {
       pos.push(...place((u - 0.5) * w, y + (v - 0.5) * h)); uvs.push(u, v);
     }
   };
-  const { front: F, rear: R, side: S } = DISPLAY;
+  const { front: F, rear: R, side: S } = bus.display;
   if (front) {
     strip((u, y) => [u, y, frontZ(u, y) + LIFT], F.w, F.y, 24, 2);
     strip((u, y) => [-halfWidth(y) - LIFT, y, S.z + u], S.w, S.y, 1, 1);
@@ -259,13 +261,14 @@ export function signGeometry({ front = true, rear = true, shift = 0 } = {}) {
   return g.translate(0, 0, shift);
 }
 
-/** The doors standing open (`doors`: which of js/citaro.js DOORS), unlit: the leaves folded in at the sides, the lit
+/** The doors standing open (`doors`: which of js/citaro.js DOORS, or of `bus`), unlit: the leaves folded in at the sides, the lit
  *  saloon behind (the floor, the far side with its windows and seats, the light along the ceiling), the handrails and the
  *  step's edge; behind the front one the driver's screen */
-export function doorGeometry({ doors = [0, 1, 2], shift = 0 } = {}) {
+export function doorGeometry({ doors = null, shift = 0, bus = CITARO } = {}) {
+  const { halfWidth } = bus;
   const list = [], RAIL = [0.34, 0.35, 0.36], SEAT = [0.02, 0.04, 0.105], GLASS = [0.022, 0.027, 0.034], WHITE = [0.8, 0.82, 0.82];
-  for (const k of doors) {
-    const { z, top } = DOORS[k], w = DOOR_HALF * 2 - 0.05, y1 = top - 0.05;
+  for (const k of doors || bus.doors.keys()) {
+    const { z, top, half = DOOR_HALF } = bus.doors[k], w = half * 2 - 0.05, y1 = top - 0.05, near = half / DOOR_HALF;
     // (a little before the skin all the way up: it leans in over the belt)
     const piece = (dz, a, b, width, lamp, lift) => list.push({ at: [-halfWidth(0) + 0.002, (a + b) / 2, z + dz], across: [0, 0, 1], up: [0, 1, 0], w: width, h: b - a, lift, lamp });
     piece(0, 0.35, y1, w, [0.012, 0.0125, 0.0135], 0.006);
@@ -273,14 +276,14 @@ export function doorGeometry({ doors = [0, 1, 2], shift = 0 } = {}) {
     piece(0, 0.72, 1.3, w - 0.1, [0.1, 0.1, 0.096], 0.009);
     piece(0, 1.3, 2.0, w - 0.1, [0.13, 0.165, 0.2], 0.009);
     piece(0, 2.0, y1 - 0.05, w - 0.1, [0.24, 0.235, 0.215], 0.009);
-    piece(-0.12, y1 - 0.2, y1 - 0.12, 0.96, [1.0, 0.96, 0.84], 0.0105);
-    for (const dz of k ? [-0.36, 0.02, 0.38] : [-0.3, 0.1]) { piece(dz, 0.72, 1.62, 0.3, SEAT, 0.0105); piece(dz, 1.62, 1.66, 0.3, RAIL, 0.0105); }
-    if (k === 0) piece(0.4, 0.42, 1.95, 0.3, [0.035, 0.037, 0.041], 0.012);
+    piece(-0.12 * near, y1 - 0.2, y1 - 0.12, 0.96 * near, [1.0, 0.96, 0.84], 0.0105);
+    for (const dz of k ? [-0.36, 0.02, 0.38] : [-0.3, 0.1]) { piece(dz * near, 0.72, 1.62, 0.3 * near, SEAT, 0.0105); piece(dz * near, 1.62, 1.66, 0.3 * near, RAIL, 0.0105); }
+    if (k === 0) piece(0.4 * near, 0.42, 1.95, 0.3 * near, [0.035, 0.037, 0.041], 0.012);
     piece(0, 0.385, 0.42, w - 0.1, [0.7, 0.47, 0.02], 0.0105);
     for (const side of [-1, 1]) {
-      piece(side * 0.58, 0.42, y1, 0.14, GLASS, 0.0135);
-      if (k) piece(side * 0.63, 0.42, y1, 0.045, WHITE, 0.0145);
-      piece(side * 0.49, 0.6, 2.1, 0.025, RAIL, 0.015);
+      piece(side * (half - 0.11), 0.42, y1, 0.14, GLASS, 0.0135);
+      if (k && bus === CITARO) piece(side * 0.63, 0.42, y1, 0.045, WHITE, 0.0145);
+      piece(side * (half - 0.2), 0.6, 2.1, 0.025, RAIL, 0.015);
     }
   }
   return quads(list).translate(0, 0, shift);

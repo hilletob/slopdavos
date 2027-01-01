@@ -132,7 +132,7 @@ export function waitingSpots(front, name, count, fit) {
 
 /** Where the door `k` (js/citaro.js DOORS) of a bus standing at (x, z), heading yaw, is `out` m from its middle line; `half`: from its middle to its front */
 export function doorAt(b, k, out, half = FRONT, to = {}) {
-  const s = Math.sin(b.yaw), c = Math.cos(b.yaw), along = DOORS[k].z + half - FRONT;
+  const s = Math.sin(b.yaw), c = Math.cos(b.yaw), along = (b.doors || DOORS)[k].z + half - FRONT;
   to.x = b.x + s * along - c * out; to.z = b.z + c * along + s * out;
   return to;
 }

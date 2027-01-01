@@ -65,7 +65,7 @@ test('the answers counted in the game are the game\'s data', async () => {
     'jakobshorn-rise': Math.round(jakobshorn), lifts: B.ropeways.length,
     'oldest-house': Math.min(...GWR.y.filter((y) => y > 0)), floors: Math.max(...GWR.f.filter((f) => f > 0)),
     'kongress-area': D.landmarks.Kongresszentrum.area, 'stadium-area': D.landmarks['Eisstadion Davos'].area,
-    'bus-lines': VBD_DATA.lines.length, 'map-names': NAMES.names.length, 'highest-peak': Math.max(...NAMES.names.map((n) => n[3])),
+    'bus-lines': VBD_DATA.lines.filter((l) => l.op === 'VBD').length, 'map-names': NAMES.names.length, 'highest-peak': Math.max(...NAMES.names.map((n) => n[3])),
     flueela: NAMES.names.find((n) => n[0] === 'Flüelapass')[3], 'car-parks': PARKING_DATA.length,
     'lake-distance': Math.round(lakeNear), 'joch-distance': Math.round(Math.hypot(joch[1] - QUIZ.table.x, joch[2] - QUIZ.table.z)),
     // (worked out from the others)

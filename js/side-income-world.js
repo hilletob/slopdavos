@@ -406,7 +406,7 @@ export function buildSideIncome({ scene, controllerManager: cm, missions = null,
       }
     }
     const work = inCar && body?.kind === 'bus', size = player.driving ? gta.takeover.footprint?.() : null;
-    if (work || player.driving) Object.assign(wheels, { x: player.x, z: player.z, y: player.y, yaw: player.heading, speed: player.speed, bus: work, half: work ? busWork.half : size?.halfL ?? 2.3, halfW: work ? 1.3 : size?.halfW ?? 0.95 });
+    if (work || player.driving) Object.assign(wheels, { x: player.x, z: player.z, y: player.y, yaw: player.heading, speed: player.speed, bus: work, doors: work ? body?.bus?.doors : undefined, half: work ? busWork.half : size?.halfL ?? 2.3, halfW: work ? 1.3 : size?.halfW ?? 0.95 });
     people.update(dt, work || player.driving ? wheels : null, player.x, player.z);
     render(player);
   }

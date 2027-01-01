@@ -292,7 +292,7 @@ export function createTakeover({ scene, cm, traffic = null, vbd = null, trafficB
         wheels: [], wheelRadius: 0.5,
         dims: { halfW: BUS.halfW, halfL: fl / 2, top: BUS.top, mass: b.art ? BUS.mass * 1.4 : BUS.mass },
         drive: driveFor('bus', { wheelbase: BUS.wheelbase }),
-        lightSpec: { headlight: [0.95, 0.72], zFront: fl / 2 }, label: `VBD bus ${b.ref}`,
+        lightSpec: { headlight: [0.95, 0.72], zFront: fl / 2 }, label: `${b.post ? 'PostAuto' : 'VBD bus'} ${b.ref}`,
         chaseDistance: BUS.chase[0] + (b.art ? 4 : 0), chaseHeight: BUS.chase[1]
       });
     }

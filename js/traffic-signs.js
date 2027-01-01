@@ -65,13 +65,13 @@ const MARK = { piece: 2.8, width: 0.9, lift: 0.13 }; // the zigzag: pieces of tw
 
 // Pixel boxes (layout px) of the non-sign tiles
 const TILE_PX = {
-  vbdlogo: [192, 56], vbdline: [120, 48], vbdname: [192, 42], vbdcase: [112, 264], zigzag: [192, 60], busmark: [56, 140]
+  vbdlogo: [192, 56], vbdline: [120, 48], vbdname: [192, 42], vbdcase: [112, 264], postlogo: [192, 56], postname: [192, 42], postcase: [112, 264], zigzag: [192, 60], busmark: [56, 140]
 };
 
 // --- The graphics (canvas) ------------------------------------------------------------------------------------------------
 // SSV colours (RAL 3020 traffic red, RAL 5017 traffic blue, RAL 9016 white, RAL 9017 black), the VBD's own blue
 const RED = '#c1121c', BLUE = '#0e518d', WHITE = '#f4f4f0', BLACK = '#141414', GREY = '#8c8c8c';
-const VBD_BLUE = '#1f5fbf', VBD_YELLOW = '#f6c500', MARK_YELLOW = '#f2bd00';
+const VBD_BLUE = '#1f5fbf', VBD_YELLOW = '#f6c500', POST_YELLOW = '#ffcc00', MARK_YELLOW = '#f2bd00';
 // (the Swiss sign lettering is a Frutiger: the system's sans where it isn't installed)
 const FONT = 'Frutiger, "Frutiger LT Std", "Helvetica Neue", Helvetica, Arial, sans-serif';
 
@@ -335,6 +335,15 @@ function drawSign(ctx, kind, x, y, w, h, args) {
       ctx.fillText('D A V O S', cx, y + h * 0.82);
       break;
     }
+    // PostAuto's: its name on yellow, no logo
+    case 'postlogo': {
+      ctx.fillStyle = POST_YELLOW; ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = '#b8bcc0'; ctx.fillRect(x, y, w, h * 0.05);
+      ctx.fillStyle = BLACK;
+      ctx.font = `700 ${Math.round(h * 0.5)}px ${FONT}`;
+      ctx.fillText('PostAuto', cx, y + h * 0.56);
+      break;
+    }
     case 'vbdline': case 'vbdblank': {
       ctx.fillStyle = '#fbfbfb'; ctx.fillRect(x, y, w, h);
       if (kind === 'vbdblank') break;
@@ -348,22 +357,24 @@ function drawSign(ctx, kind, x, y, w, h, args) {
       boxText(ctx, dest, sx + s + h * 0.14, y + h * 0.1, w - (s + h * 0.42), h * 0.8, Math.round(h * 0.36), 600, 'left');
       break;
     }
-    case 'vbdname': {
-      ctx.fillStyle = VBD_BLUE; ctx.fillRect(x, y, w, h);
+    case 'vbdname': case 'postname': {
+      const post = kind === 'postname';
+      ctx.fillStyle = post ? POST_YELLOW : VBD_BLUE; ctx.fillRect(x, y, w, h);
       ctx.fillStyle = '#b8bcc0'; ctx.fillRect(x, y + h * 0.94, w, h * 0.06);
-      ctx.fillStyle = WHITE;
+      ctx.fillStyle = post ? BLACK : WHITE;
       boxText(ctx, text, x + w * 0.05, y + h * 0.08, w * 0.9, h * 0.8, Math.round(h * 0.52), 700);
       break;
     }
-    case 'vbdcase': {
+    case 'vbdcase': case 'postcase': {
+      const post = kind === 'postcase';
       // the timetable case: grey frame, the logo, two timetables, the blue and yellow poster at the bottom
       ctx.fillStyle = '#9da3a8'; ctx.fillRect(x, y, w, h);
       const f = w * 0.06, ix = x + f, iw = w - 2 * f;
-      ctx.fillStyle = '#f6f6f6'; ctx.fillRect(ix, y + f, iw, h * 0.07);
-      ctx.fillStyle = VBD_BLUE; ctx.font = `800 italic ${Math.round(h * 0.045)}px ${FONT}`; ctx.textAlign = 'left';
-      ctx.fillText('VBD', ix + iw * 0.05, y + f + h * 0.036);
+      ctx.fillStyle = post ? POST_YELLOW : '#f6f6f6'; ctx.fillRect(ix, y + f, iw, h * 0.07);
+      ctx.fillStyle = post ? BLACK : VBD_BLUE; ctx.font = `${post ? '700' : '800 italic'} ${Math.round(h * 0.045)}px ${FONT}`; ctx.textAlign = 'left';
+      ctx.fillText(post ? 'PostAuto' : 'VBD', ix + iw * 0.05, y + f + h * 0.036);
       ctx.fillStyle = '#7d8590'; ctx.font = `500 ${Math.round(h * 0.025)}px ${FONT}`; ctx.textAlign = 'right';
-      ctx.fillText('DAVOS', ix + iw * 0.95, y + f + h * 0.036);
+      if (!post) ctx.fillText('DAVOS', ix + iw * 0.95, y + f + h * 0.036);
       const sheet = (sy, sh) => {
         ctx.fillStyle = '#fdfdfb'; ctx.fillRect(ix, sy, iw, sh);
         ctx.fillStyle = '#c94a3d'; ctx.fillRect(ix + iw * 0.06, sy + sh * 0.05, iw * 0.25, sh * 0.06);
@@ -552,11 +563,12 @@ function onCrosswalk(x, z, crosswalks, cells) {
   return false;
 }
 
-/** The atlas keys of a VBD stop: the logo, its six line cells (row-major, blank where none), its name band */
+/** The atlas keys of a stop, the VBD's or PostAuto's (`post`): the logo, its six line cells (row-major, blank where none), its name band, the case */
 function stopKeys(s) {
   const cells = [];
   for (let i = 0; i < STOP.rows * 2; i++) cells.push(s.lines?.[i] ? `vbdline|${s.lines[i][0]}|${s.lines[i][1]}` : 'vbdblank');
-  return { logo: 'vbdlogo', cells, name: `vbdname|${s.label || s.text || ''}` };
+  const own = s.post ? 'post' : 'vbd';
+  return { logo: `${own}logo`, cells, name: `${own}name|${s.label || s.text || ''}`, case: `${own}case` };
 }
 
 /**
@@ -580,13 +592,12 @@ export function buildTrafficSigns(scene, { network = null, night = null } = {}) 
   for (const s of list) {
     if (s.t === 'busstop') {
       const k = stopKeys(s);
-      for (const x of [k.logo, ...k.cells, k.name]) keys.add(x);
+      for (const x of [k.logo, ...k.cells, k.name, k.case]) keys.add(x);
       if (s.mark) { keys.add('zigzag'); keys.add('busmark'); }
       continue;
     }
     s.plates.forEach((p, i) => { keys.add(keyOf(p, s)); const b = backOf(s, i); if (b) keys.add(keyOf(b, s)); });
   }
-  keys.add('vbdcase');
   const { tex, rects, width: atlasW, height: atlasH } = buildAtlas([...keys]);
 
   // Crosswalk lookup (32 m cells, each crosswalk in the cells around it)
@@ -723,7 +734,7 @@ export function buildTrafficSigns(scene, { network = null, night = null } = {}) 
         plate(at(x0 + cellW * (c + 0.5), yTop - logoH - cellH * (r + 0.5), 0, 0, cellW, cellH, 1), front, back);
       }
       plate(at(x0 + w / 2, yTop - h + bandH / 2, 0, 0, w, bandH, 1), rects.get(k.name), rects.get(k.name));
-      plate(at(0, STOP.caseBottom + STOP.caseH / 2, 0.035 + STOP.caseDepth + 0.001, 0, STOP.caseW, STOP.caseH, 1), rects.get('vbdcase'));
+      plate(at(0, STOP.caseBottom + STOP.caseH / 2, 0.035 + STOP.caseDepth + 0.001, 0, STOP.caseW, STOP.caseH, 1), rects.get(k.case));
       mast = { parts: [firstPart, parts.length], plates: [firstPlate, plates.length] }; // (what falls with the mast)
       // A bench behind the mast along the kerb, the bin beside it (local: -x is the traffic's way, -z away from the road)
       if (s.bench) { furniture.push({ kind: 'bench', part: PART.bench, lx: -1.9, lz: -0.9, r: 0.6, tip: 0.3 }); benches++; }

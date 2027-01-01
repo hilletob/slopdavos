@@ -8,14 +8,19 @@ import { RAIL_CAR_CONTACT, playerContact, playerMass } from './vehicle-specs.js'
 import { bellowsPositions, bellowsIndex, bellowsRingCount, trailerYaw, solveTrailerAxle, wrapAngle, MAX_BEND } from './bus-joint.js';
 import { MAX_SPEED, BRAKE, DWELL, brakingSpeed, stepBus, stepHailed, hailPoint, enterRoute, nextStop, gapToBody, gapToStanding, bodyInTheWay } from './bus-stopping.js';
 import { SERVICE, signMaterial, signGeometry, doorGeometry, doorMaterial } from './bus-signs.js';
-import { LENGTH, WHEEL_RADIUS, buildCitaro, createCitaroMaterial, busData } from './citaro.js';
+import { COUNT, GROUPS, RING, wanted, untilDeparture, onward } from './bus-schedule.js';
+import { LENGTH, WHEEL_RADIUS, FLEET_PLATES, buildCitaro, createCitaroMaterial, busData } from './citaro.js';
+import { KINDS, MODELS, buildPostAuto, createPostAutoMaterial, postData } from './postauto.js';
 
-// The buses of the Verkehrsbetrieb Davos (js/vbd-data.js, tools/fetch-vbd.mjs: OSM route relations): lines 301
-// (Glaris – Platz – Dorf – Wolfgang), 303/304 (Platz – Dorf – Stilli), 308 (Platz – Clavadel – Sertig), 312 (Dorf –
-// Dischma – Dürrboden) and 313 (Dorf – Teufi), each bus driving its line's mapped route in the right-hand lane,
+// The buses in the valley (js/vbd-data.js, tools/fetch-vbd.mjs: OSM route relations). The Verkehrsbetrieb Davos: lines 301
+// (Glaris – Platz – Dorf – Wolfgang – Laret), 303/304 (Platz – Dorf – Stilli), 305 (Dorf – Pischabahn, winter), 312 (Dorf –
+// Dischma – Dürrboden, summer), 313 (Dorf – Teufi) and the night bus N34; PostAuto: 183 (Platz – Wiesen – Lenzerheide), 308 (Platz –
+// Clavadel – Sertig), 310 (Glaris – Monstein), 331 (Platz – Flüela – Susch, summer) and 572 (Filisur). They leave the ends of their
+// ways by the timetable (js/bus-schedule.js); a bus with nothing to drive for a while is off the road, and comes back on the
+// line that lacks one. Each bus drives its line's mapped route in the right-hand lane,
 // stopping at the stops, keeping its distance to the bus ahead and braking for the player, the cars and bikes in its lane
-// and the people on the crosswalks; at the end of a route (or the edge of the map) it carries on with the route of its
-// line that starts there. The VBD's Mercedes-Benz Citaro in its yellow and white (js/citaro.js), with LED displays (js/bus-signs.js) at the front,
+// and the people on the crosswalks; at the end of a route it carries on with the route of its
+// line that starts there; at the edge of the map it drives off. A Mercedes-Benz Citaro in the VBD's yellow and white (js/citaro.js) or PostAuto's Setra or Iveco (js/postauto.js), with LED displays (js/bus-signs.js) at the front,
 // behind the front door and across the rear showing the line and the destination. Every bus is a solid body: the player bounces off it, and the traffic (traffic.js) brakes behind it.
 
 const WIDTH = 2.55, HALF_WIDTH = WIDTH / 2, MASS = 1.4e4, LANE = 1.7, BEND = 6;
@@ -33,12 +38,11 @@ const ENTRY_RETRY = 2, ENTRY_PATIENCE = 60;
 // however long (a car ahead never waits for the bus behind it, so there is nothing to break; pushing through a queue
 // only left cars and bikes tangled with the bus's front).
 const CAR_GAP = 7, PED_GAP = 5, LOOK = 60, PROBE = 10, BLOCKED = 6, PUSH = 4, PUSH_SPEED = 2.5;
-// Buses per line (one direction each, alternating)
-const FLEET = { 301: 4, 303: 2, 304: 2, 308: 2, 312: 2, 313: 2 };
-// ... and the spare ones in the depot, for the lines that only run at an event (setLines)
+// Waiting for its minute at the end of its way: for up to STAND s at the stop, longer out of sight; comes and goes only
+// with the player more than UNSEEN m away. A jump of the clock by more than JUMP minutes: all the buses set out anew.
+const STAND = 25, STAND_SEEN = 45, UNSEEN = 130, JUMP = 45;
+// The spare buses in the depot, for the lines that only run at an event (setLines)
 const SPARE = 4;
-// Lines run with the articulated Citaro G (18 m): the busiest, the 301 through the valley
-const ARTICULATED = new Set(['301']);
 const JOINT = 0.9; // the bellows' length: the gap between the two cars' end walls, the turntable in its middle
 // Level of detail by the distance to the camera: the bus with its displays near, its simple shape in the same paint
 // beyond FAR_LOD (back inside FAR_LOD - 20 m); shadows only from the buses within SHADOW_DISTANCE
@@ -154,7 +158,8 @@ function setBellowsBend(g, bend) {
   g.computeBoundingSphere();
 }
 
-export function buildVBD(scene) {
+/** `clock`: js/game-clock.js ({ total, minute, season }); without one every line runs as at noon in winter */
+export function buildVBD(scene, { clock = null } = {}) {
   const group = new THREE.Group();
   group.name = 'VBD';
   group.userData.terrain = 'absolute';
@@ -168,6 +173,7 @@ export function buildVBD(scene) {
   // (the displays and the open doors, placed on the 12 m bus; the articulated one's moved with its two cars)
   const { frontCar, rearCar } = citaro, doorPaint = doorMaterial();
   const solo = { signs: signGeometry(), doors: doorGeometry() };
+  const post = Object.fromEntries(KINDS.map((kind) => [kind, { shape: buildPostAuto(kind), own: { signs: signGeometry({ bus: MODELS[kind] }), doors: doorGeometry({ bus: MODELS[kind] }) }, doors: MODELS[kind].doors }])), postPaint = createPostAutoMaterial();
   const artFront = { signs: signGeometry({ rear: false, shift: frontCar.shift }), doors: doorGeometry({ doors: [0, 1], shift: frontCar.shift }) };
   const artRear = { signs: signGeometry({ front: false, shift: rearCar.shift }), doors: doorGeometry({ doors: [1, 2], shift: rearCar.shift }) };
   const rand = (() => { let s = 20261030; return () => ((s = Math.imul(s ^ (s >>> 15), 2246822519) + 1) >>> 0) / 4294967296; })();
@@ -175,7 +181,6 @@ export function buildVBD(scene) {
   // The route a bus takes on from the end of `r`: the line's route starting nearest there (preferring the longest). The
   // 303 and the 304 run the same ring between Platz and Dorf in the two directions: where the one ends with no route of
   // its own back (the 304 at the Stilli, the 303 at Bahnhof Dorf), the bus goes on as the other.
-  const RING = { 303: '304', 304: '303' };
   function nextRoute(r) {
     const end = r.pts[r.pts.length - 1];
     const nearest = (ref) => routes.filter((q) => q.ref === ref && q !== r)
@@ -184,16 +189,18 @@ export function buildVBD(scene) {
     return nearest(r.ref) || nearest(RING[r.ref]) || routes.find((q) => q.ref === r.ref && q.from === r.to) || r;
   }
 
-  // The fleet: 1 to 10 the 12 m buses, from 12 on the articulated ones, each with its own plate
+  // The fleet: 1 to 8 the VBD's 12 m buses, from 12 on the articulated ones, each with its own plate
   const buses = [], numbers = { solo: 1, art: 12 };
-  let plate = 0;
+  let plate = 0, postPlate = 0;
   /** A bus's meshes: per car its body, its displays (both lod.near), its far shape, its open doors */
   function dress(b) {
-    b.data = busData(plate++, b.art ? numbers.art++ : numbers.solo++);
+    const own = b.post ? post[b.kind] : null, paint = own ? postPaint : material;
+    b.data = own ? postData(postPlate++, b.kind) : busData(plate++, b.art ? numbers.art++ : numbers.solo++);
+    b.doors = own?.doors; // (js/stop-people.js: where people get in)
     b.lod = { far: false, near: [], box: [], shadow: [], doors: [] };
     const sign = signMaterial(b.route);
     const car = (shape, own) => {
-      const obj = new THREE.Group(), body = new THREE.Mesh(shape.geometry, material), far = new THREE.Mesh(shape.far, material);
+      const obj = new THREE.Group(), body = new THREE.Mesh(shape.geometry, paint), far = new THREE.Mesh(shape.far, paint);
       const display = new THREE.Mesh(own.signs, sign), doors = new THREE.Mesh(own.doors, doorPaint);
       body.castShadow = body.receiveShadow = far.receiveShadow = true;
       far.visible = doors.visible = false;
@@ -204,7 +211,7 @@ export function buildVBD(scene) {
       b.lod.near.push(body, display); b.lod.box.push(far); b.lod.shadow.push(body); b.lod.doors.push(doors);
       return { obj, display };
     };
-    const front = car(b.art ? frontCar : citaro, b.art ? artFront : solo);
+    const front = own ? car(own.shape, own.own) : car(b.art ? frontCar : citaro, b.art ? artFront : solo);
     b.mesh = front.obj; b.display = front.display;
     if (!b.art) return;
     b.frontLen = frontCar.len; b.rearLen = rearCar.len; b.len = frontCar.len + JOINT + rearCar.len; b.rearArm = rearCar.arm;
@@ -214,23 +221,15 @@ export function buildVBD(scene) {
     b.joint.castShadow = true;
     group.add(b.joint);
   }
-  for (const [ref, count] of Object.entries(FLEET)) {
-    const own = routes.filter((r) => r.ref === ref).sort((a, b) => b.len - a.len);
-    if (!own.length) continue;
-    // The two longest routes (both directions) share the fleet, spread along them
-    const main = own.slice(0, 2);
-    for (let i = 0; i < count; i++) {
-      const route = main[i % main.length];
-      const k = Math.floor(i / main.length), n = Math.ceil(count / main.length);
-      const art = ARTICULATED.has(ref), b = { route, s: route.len * (0.1 + 0.8 * (k + 0.5) / n), speed: 0, dwell: rand() * 10, served: -1, y: undefined, ref, art, len: LENGTH, frontLen: LENGTH };
-      dress(b);
-      buses.push(b);
-    }
+  for (const [kind, { buses: count }] of Object.entries(GROUPS)) for (let i = 0; i < count; i++) {
+    const b = { route: routes.find((r) => r.ref === GROUPS[kind].lines[0]), kind, post: KINDS.includes(kind), s: LENGTH, speed: 0, dwell: 0, served: -1, y: undefined, ref: '', art: kind === 'art', len: LENGTH, frontLen: LENGTH, off: true };
+    dress(b);
+    buses.push(b);
   }
 
   for (let i = 0; i < SPARE && routes.length; i++) {
-    const b = { route: routes[0], s: LENGTH, speed: 0, dwell: 0, served: -1, y: undefined, ref: '', art: false, len: LENGTH, frontLen: LENGTH, off: true, diverted: true };
-    numbers.solo = i % 2 ? 16 : 11; plate = i; // (the fleet numbers left free; plates of buses it is never seen beside)
+    const b = { route: routes[0], s: LENGTH, speed: 0, dwell: 0, served: -1, y: undefined, ref: '', art: false, len: LENGTH, frontLen: LENGTH, spare: true, off: true, diverted: true };
+    numbers.solo = i % 2 ? 16 : 11; plate = FLEET_PLATES - 1 - i; // (the fleet numbers left free; plates of buses it is never seen beside)
     dress(b); b.mesh.visible = false;
     buses.push(b);
   }
@@ -296,7 +295,7 @@ export function buildVBD(scene) {
     sampled = r;
     for (let i = 0; i < buses.length; i++) {
       const o = buses[i];
-      if (o === b || o.diverted) continue;
+      if (o === b || o.diverted || o.off) continue;
       if (o.held || o.parked) {
         // (the player's, driven or left standing off its line: whatever its route says, it is where it stands)
         for (const car of carsOf(o)) limit = Math.min(limit, brakingSpeed(gapToStanding(sampleRoute, b.s + (b.art && b.rear ? 0 : NOSE), car, BUS_LOOK, HALF_WIDTH + 0.3, b.y) - BUS_GAP));
@@ -345,16 +344,88 @@ export function buildVBD(scene) {
 
   // On with the line's route from here (the display changes with it), its tail where the route starts, once there is
   // room: another bus may be standing there (ENTRY_PATIENCE: two buses could each be waiting for the other's place)
+  const now = () => (clock ? { minute: clock.minute, season: clock.season } : { minute: 720, season: 'winter' });
+  const entryOf = (b) => (b.art ? b.len : LENGTH * 0.8);
+  function taken(b, q) {
+    const entry = entryOf(b), c = pointAt(q, entry / 2, probe);
+    return buses.some((o, i) => o !== b && !o.held && !o.parked && !o.off && bodyInTheWay(c.x, c.z, entry / 2, HALF_WIDTH, bodies[i]));
+  }
+  const seen = (x, z) => !!framePlayer && Math.hypot(framePlayer.x - x, framePlayer.z - z) < UNSEEN;
   function nextLeg(b) {
-    const q = nextRoute(b.route), entry = b.art ? b.len : LENGTH * 0.8, c = pointAt(q, entry / 2, probe);
+    const { minute, season } = now();
+    // (an event's own line, js/event-world.js: there and back without a timetable)
+    const q = b.spare ? { route: nextRoute(b.route), wait: 0 } : clock ? onward(routes, b.route, season, minute) : { route: nextRoute(b.route), wait: 0 };
+    const near = seen(b.cx, b.cz);
+    if (b.route.leaves || !q || q.wait > STAND) {
+      if (b.route.leaves || !near) { retire(b); return; }
+      if (!q) { setService(b, true); b.dwell = ENTRY_RETRY; return; } // (the last run: it leaves once nobody looks)
+    }
     b.entryWait ||= 0;
-    if (b.entryWait < ENTRY_PATIENCE && buses.some((o, i) => o !== b && !o.held && !o.parked && bodyInTheWay(c.x, c.z, entry / 2, HALF_WIDTH, bodies[i]))) {
+    if (b.entryWait < ENTRY_PATIENCE && taken(b, q.route)) {
       b.entryWait += ENTRY_RETRY; b.dwell = ENTRY_RETRY;
       return;
     }
     b.entryWait = 0;
-    enterRoute(b, q, entry);
+    b.service = false;
+    enterRoute(b, q.route, entryOf(b));
+    if (q.wait) b.dwell = Math.min(STAND_SEEN, Math.max(b.dwell || 0, q.wait));
     showSign(b);
+  }
+  // Off the road, until its group has something to drive for it
+  function retire(b) {
+    b.off = true; b.service = false; b.entryWait = 0;
+    divert(b, true);
+    b.cx = b.cz = 1e7;
+  }
+  // A bus in the depot takes the next departure of a line that lacks one
+  function enter(b) {
+    const { minute, season } = now();
+    let best = null;
+    for (const [ref, count] of wanted(routes, b.kind, season, minute)) {
+      if (buses.filter((o) => !o.off && !o.spare && o.route.ref === ref).length >= count) continue;
+      for (const q of mapped) {
+        if (q.ref !== ref) continue;
+        const way = detours.get(q) || q, wait = untilDeparture(q, season, minute);
+        if (wait > STAND || (best && wait >= best.wait)) continue;
+        const p = way.pts[0];
+        if (seen(p.x, p.z) || taken(b, way)) continue;
+        best = { way, wait };
+      }
+    }
+    if (!best) return;
+    Object.assign(b, { route: best.way, off: false, y: undefined, entryWait: 0, blocked: 0, push: 0, cx: undefined, cz: undefined });
+    enterRoute(b, best.way, entryOf(b));
+    b.dwell = best.way.enters ? best.wait : Math.max(2, best.wait);
+    if (best.way.enters) b.speed = 8; // (on its way already)
+    showSign(b); divert(b, false);
+  }
+  // All the buses out on their ways at once (at the start, after a jump of the clock): each line's spread along those of its ways that
+  // are driven at this hour, the longest first, there and back in turn
+  function setOut() {
+    const { minute, season } = now();
+    for (const kind of Object.keys(GROUPS)) {
+      const free = buses.filter((b) => b.kind === kind && !b.held && !b.parked && !b.hailed);
+      for (const b of free) retire(b);
+      for (const [ref, count] of wanted(routes, kind, season, minute)) {
+        const own = mapped.filter((r) => r.ref === ref && untilDeparture(r, season, minute - 30) <= 90).sort((a, b) => b.len - a.len).slice(0, 2);
+        for (let i = 0; i < count && own.length && free.length; i++) {
+          const b = free.shift(), q = own[i % own.length], r = detours.get(q) || q, k = Math.floor(i / own.length), n = Math.ceil(count / own.length);
+          Object.assign(b, { route: r, s: Math.max(b.len, r.len * (0.1 + 0.8 * (k + 0.5) / n)), speed: 0, dwell: rand() * 10, push: 0, off: false, y: undefined });
+          b.served = r.stops.reduce((last, st) => (st.s <= b.s ? st.s : last), -1);
+          showSign(b); divert(b, false);
+        }
+      }
+    }
+  }
+  let clockAt = null, looked = 0;
+  function dispatch(dt) {
+    if (!clock) return;
+    const total = clock.total, jumped = clockAt !== null && Math.abs(total - clockAt) > JUMP;
+    clockAt = total;
+    if (jumped) { setOut(); return; }
+    if ((looked -= dt) > 0) return;
+    looked = 1;
+    for (const b of buses) if (b.off && !b.spare) enter(b);
   }
   /** The displays of a bus: its route's line and destination, or `Dienstfahrt` off its line */
   function showSign(b) {
@@ -415,7 +486,7 @@ export function buildVBD(scene) {
   /** The lines that only run at an event (js/event-world.js): [{ ref, colour, from, to, via, stops, buses }]
    *  (js/road-closures.js lineOver), driven by the spare buses; [] sends them back to the depot */
   function setLines(lines, graph, closures = []) {
-    const spare = buses.filter((b) => 'off' in b);
+    const spare = buses.filter((b) => b.spare);
     for (const b of spare) if (!b.off && !b.held && !b.parked) { b.off = true; b.hailed = false; divert(b, true); }
     routes.length = mapped.length;
     let i = 0, run = 0;
@@ -469,7 +540,9 @@ export function buildVBD(scene) {
   const spin = (b, d) => { b.data.bus.z = (b.data.bus.z + d / WHEEL_RADIUS) % (2 * Math.PI); };
 
   function step(dt, player, barriers = [], traffic = null) {
-    frameDt = dt; framePlayer = player; frameBarriers = barriers; frameTraffic = traffic;
+    framePlayer = player;
+    dispatch(dt);
+    frameDt = dt; frameBarriers = barriers; frameTraffic = traffic;
     for (const b of buses) {
       if (b.held || b.parked || b.off) continue; // (the player's, js/gta.js; in the depot)
       const closed = inClosure(b.cx, b.cz);
@@ -516,7 +589,7 @@ export function buildVBD(scene) {
   const hingeProbe = {}, axleProbe = {};
   function place() {
     buses.forEach((b, i) => {
-      if (b.held || b.parked || b.diverted) return; // (placed by pose(), js/gta.js; diverted: off the street)
+      if (b.held || b.parked || b.diverted || b.off) return; // (placed by pose(), js/gta.js; diverted: off the street)
       let c;
       if (b.art && b.rear) {
         // The front car follows the route between its front and its end wall; the rear car hangs on the hinge, its
@@ -662,6 +735,7 @@ export function buildVBD(scene) {
     place();
     levelOfDetail(camera || player);
   }
+  setOut();
   place();
   for (const body of bodies) { body.prevX = body.x; body.prevZ = body.z; }
 

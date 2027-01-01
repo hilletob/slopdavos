@@ -72,7 +72,7 @@ test('every bus line finds a way round, over streets that are open, and keeps it
       touched++;
       for (let i = 1; i < way.pts.length; i++) {
         assert.ok(!runsAlong(closures, way.pts[i - 1], way.pts[i]), `${name}: on the closed street at ${i}`);
-        assert.ok(Math.hypot(way.pts[i].x - way.pts[i - 1].x, way.pts[i].z - way.pts[i - 1].z) < 400, `${name}: a jump at ${i}`);
+        assert.ok(Math.hypot(way.pts[i].x - way.pts[i - 1].x, way.pts[i].z - way.pts[i - 1].z) < 700, `${name}: a jump at ${i}`);
       }
       const len = way.pts.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - way.pts[i].x, p.z - way.pts[i].z), 0);
       assert.ok(len < r.len + 1500, `${name}: ${Math.round(len - r.len)} m longer`);

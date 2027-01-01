@@ -1297,7 +1297,11 @@ const HOLDS = {
   folded: { chest: true, at: [[-0.12, 1.225, 0.185], [-0.1, 1.175, 0.2]], elbow: [0.75, -0.75, 0.1], wide: 0.05 },
   back: { at: [[0.0, 0.99, -0.16], [0.03, 0.955, -0.175]], elbow: [0.9, 0, -0.45], wide: 0.02 },
   front: { at: [[0.0, 0.945, 0.17], [0.015, 0.965, 0.185]], elbow: [0.95, -0.1, -0.3], wide: 0.02 },
-  umbrella: { chest: true, at: [null, [0.165, 1.19, 0.215]], elbow: [0.35, -1, -0.25], wide: 0.05 } // (in the right hand, js/umbrella.js; the left one free)
+  // (something in the right hand, the left one free: an umbrella, js/umbrella.js; a pair of skis over the shoulder, a snowboard under the arm, js/ski-gear.js)
+  umbrella: { chest: true, carries: true, at: [null, [0.165, 1.19, 0.215]], elbow: [0.35, -1, -0.25], wide: 0.05 },
+  // (the arm over them from outside, the hand on them ahead; the poles in the left one, which swings along: `other`)
+  skis: { chest: true, carries: true, other: true, at: [null, [0.165, 1.478, 0.4]], elbow: [0.9, -0.65, 0.2], wide: 0.03 },
+  board: { chest: true, carries: true, at: [null, [0.265, 0.84, 0.03]], elbow: [0.7, 0, -0.7], wide: 0.1 }
 };
 /** What somebody with `seed` does with their hands (setHabits); `cold` 0 … 1: more and more of them in the pockets */
 function habitsOf(seed, cold = 0) {
@@ -1419,7 +1423,7 @@ class PersonRig {
     this.clipW = this.cycleW = 0;
     this.clipFade = 1;
     this.habits = null; // (setHabits)
-    this.brolly = false; this.handAt = this.handQ = null; // an umbrella up, and where the hand is that holds it
+    this.brolly = false; this.handAt = this.handQ = null; // an umbrella up (true), or 'skis', 'board': carried for good, and where the hand is that holds it
     this.hold = null; this.holdW = 0; this.holdT = 2 + 9 * frac(seed * 41.7); // where the hands are kept, how far they are there, how long yet
     this.twist = this.aside = this.nod = this.swing = 0; // the trunk in the gait: the shoulders against the hips, the hips' and the back's sideways bend, forward (rad); the arms' swing
     this.push = this.fwdWas = 0; // how hard it sets off (+) or brakes (-) along its way (m/s², smoothed)
@@ -2348,6 +2352,8 @@ class PersonRig {
 
   advanceHands(dt) {
     if (!this.habits && !this.holdW && !this.brolly) return;
+    if (typeof this.brolly === 'string') { this.hold = this.held = this.brolly; this.holdW = 1; this.holdT = 2; return; }
+    if (HOLDS[this.hold]?.carries && this.hold !== 'umbrella') { this.hold = null; this.holdW = 0; }
     if (this.brolly || this.hold === 'umbrella') { // (up for as long as it rains, walking or standing)
       const up = this.brolly && !this.diving && !this.leap && !this.down;
       if (up && this.held !== 'umbrella' && this.holdW > 0.01) { this.holdW = Math.max(0, this.holdW - dt / 0.4); return; } // (first out of the pockets)
@@ -2376,8 +2382,13 @@ class PersonRig {
       _clipQ[u].fromArray(a, u * 8); _clipQ[f].fromArray(a, f * 8);
       _qRoot.fromArray(a, o);
       _holdAt.set(side * (x + (this.girth - 1) * h.wide), y, z).multiplyScalar(s).applyQuaternion(_qRoot); _holdAt.x += a[o + 4]; _holdAt.y += a[o + 5]; _holdAt.z += a[o + 6];
-      if (this.held === 'umbrella') { (this.handAt ??= new THREE.Vector3()).copy(_holdAt); (this.handQ ??= new THREE.Quaternion()).copy(_qRoot); }
+      if (h.carries) { (this.handAt ??= new THREE.Vector3()).copy(_holdAt); (this.handQ ??= new THREE.Quaternion()).copy(_qRoot); }
       this.reachArm(i, _holdAt, _holdPole.set(side * ex, ey, ez).applyQuaternion(_qRoot));
+      if (h.other) { // (where the free hand is)
+        const k = LIMB.forearm[1 - i], free = SIDES[1 - i], l = FOREARM + 0.07;
+        (this.otherAt ??= new THREE.Vector3()).copy(j[k]); this.otherAt.x += free * Math.sin(ARM_BIND_ABDUCTION) * l; this.otherAt.y -= Math.cos(ARM_BIND_ABDUCTION) * l;
+        this.otherAt.multiplyScalar(s).applyQuaternion(_q2.fromArray(a, k * 8)); this.otherAt.x += a[k * 8 + 4]; this.otherAt.y += a[k * 8 + 5]; this.otherAt.z += a[k * 8 + 6];
+      }
       if (w > 0.999) continue;
       const S = _clipJ[u].copy(_shoulder);
       _qUpper.copy(_clipQ[u]).slerp(_q2.fromArray(a, u * 8), w); _clipQ[f].slerp(_q2.fromArray(a, f * 8), w);

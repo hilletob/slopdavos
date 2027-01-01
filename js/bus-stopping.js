@@ -28,7 +28,7 @@ export function nextStop(stops, s, served) {
 export function stepBus(b, route, dt, limits = null, rand = Math.random) {
   if (b.dwell > 0) { b.dwell -= dt; return 'dwell'; }
   const stop = nextStop(route.stops, b.s, b.served);
-  let limit = Math.min(MAX_SPEED, brakingSpeed(route.len - b.s));
+  let limit = route.leaves ? MAX_SPEED : Math.min(MAX_SPEED, brakingSpeed(route.len - b.s)); // (leaves: on past the map's edge)
   if (stop) limit = Math.min(limit, brakingSpeed(stop.s - b.s));
   if (limits) limit = limits(b, limit);
   b.speed = b.speed < limit ? Math.min(limit, b.speed + ACCEL * dt) : Math.max(limit, b.speed - BRAKE * 2 * dt);

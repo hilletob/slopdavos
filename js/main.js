@@ -953,7 +953,7 @@ async function initApp() {
   const bergbahnen = skipped('bergbahnen') ? { update: NOOP } : buildBergbahnen(scene); // Parsennbahn, Schatzalpbahn, Jakobshornbahn and the ski lifts
   if (parkTreeSites) console.info('[lifts] trees cleared from their lanes', JSON.stringify(bergbahnen.clearTrees?.(parkTreeSites) || {}));
   if (!skipped('details')) buildAirObstacles(scene); // the power lines, material cables and masts of the BAZL's obstacle register
-  const vbd = skipped('traffic') ? noVehicles() : buildVBD(scene); // the Verkehrsbetrieb Davos buses on their lines
+  const vbd = skipped('traffic') ? noVehicles() : buildVBD(scene, { clock: gameClock }); // the VBD's and PostAuto's buses on their lines, by the timetable
   const levelCrossings = skipped('rhb') ? noVehicles() : buildLevelCrossings(scene, rhb); // booms and flashing lights where roads cross the RhB
   markInit('trams');
   await breathe();

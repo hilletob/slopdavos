@@ -37,8 +37,8 @@ const CLOTHES = {
     child: ['skiJacket sportPants boots beanie']
   },
   winter: {
-    woman: ['downJacket jeans boots pompom', 'fieldJacket jeans boots beanie', 'skiJacket skiPants boots headband', 'downJacket skirt boots beanie', 'skiJacket jeans boots pompom', 'downJacket jeans boots none', 'fieldJacket skirt boots pompom', 'skiJacket skiPants boots beanie'],
-    man: ['downJacket jeans boots beanie', 'fieldJacket jeans boots none', 'skiJacket skiPants boots beanie', 'downJacket jeans hikingShoes pompom', 'fieldJacket suitTrousers boots beanie', 'skiJacket jeans boots headband', 'downJacket suitTrousers boots none', 'skiJacket skiPants boots pompom'],
+    woman: ['downJacket jeans boots pompom', 'fieldJacket jeans boots beanie', 'skiJacket skiPants skiBoots headband', 'downJacket skirt boots beanie', 'skiJacket jeans boots pompom', 'downJacket jeans boots none', 'fieldJacket skirt boots pompom', 'skiJacket skiPants snowboardBoots beanie'],
+    man: ['downJacket jeans boots beanie', 'fieldJacket jeans boots none', 'skiJacket skiPants skiBoots skiHelmet', 'downJacket jeans hikingShoes pompom', 'fieldJacket suitTrousers boots beanie', 'skiJacket jeans boots headband', 'downJacket suitTrousers boots none', 'skiJacket skiPants snowboardBoots pompom'],
     child: ['skiJacket skiPants boots pompom']
   }
 };
@@ -48,7 +48,7 @@ const COLOURS = {
   tee: [0xe7e2d6, 0x20262b], blouse: [0xd8d3c8], shirt: [0x9fb4c9], longsleeve: [0x4a6a72, 0x20262b], sweater: [0xb8ab90, 0x7b2d2a], hoodie: [0x596472],
   softshell: [0x3b8a62, 0x20262b], fieldJacket: [0x59603f, 0xc9c0ad], suitJacket: [0x23262d, 0xeceae4, 0x7a1f2b], skiJacket: [0xc9341f, 0x1d232c], downJacket: [0x24557d]
 };
-const SHOE_COLOURS = { sneakers: [0xd9d6cf, 0xe9e6e0], leatherShoes: [0x4a2f1e, 0x26282c], hikingShoes: [0x7a5636, 0x3c3c3a], boots: [0x4b3423, 0x23201d] };
+const SHOE_COLOURS = { sneakers: [0xd9d6cf, 0xe9e6e0], leatherShoes: [0x4a2f1e, 0x26282c], hikingShoes: [0x7a5636, 0x3c3c3a], boots: [0x4b3423, 0x23201d], skiBoots: [0xe9e9e4, 0x23262c], snowboardBoots: [0x2b2c30, 0xe3dfd4] };
 const HAT_COLOURS = [[0xb23a2e, 0xece7dc], [0x2b3a52, 0xd8d5cd], [0xe0ded8, 0x8a8f99], [0x3f5c46, 0xece7dc]];
 
 /** The outfit (js/character/wardrobe.js) of the i-th of a `body`; `skin`: for bare legs under a skirt */
@@ -66,6 +66,11 @@ export function clothesFor(body, i, climate, skin = 0.6) {
 export const hasUmbrella = (body, i) => (body === 'woman' || body === 'man') && i % 2 === 0;
 /** Is it up? `share` 0 … 1, somebody's own: all of them in the rain, hardly anybody in the snow (one has a hat) */
 export const umbrellaUp = (climate, share) => climate === 'rain' || (climate === 'snow' && share < 0.12);
+
+/** What somebody in ski or snowboard boots carries through the town: on the way to the lifts and back, most of them (`share` 0 … 1, somebody's own) */
+const GEAR = { skiBoots: 'skis', snowboardBoots: 'board' };
+export const gearOf = (outfit) => GEAR[outfit.shoes] || null;
+export const gearAlong = (minute, share) => minute > 450 && minute < 1140 && share < 0.85;
 
 const COATS = [0x24557d, 0x7d2430, 0x2f3338, 0x8c7a5a, 0x3f5c46, 0xb9b2a3, 0x553a63, 0xc06a2a, 0x1f2c44, 0x9c3a2a], TROUSERS = [0x25303f, 0x3b5474, 0x2b2c30, 0x4d463c, 0x1f2530];
 const LIGHT = [0xe7e2d6, 0xd9dfe4, 0x7fa3bd, 0xc9553f, 0xe0b84e, 0x5f8f7a, 0xe3a9a0, 0x35607e, 0x2a2d33, 0xa9b98a], SUMMERY = [0x6a6450, 0x3b5474, 0x8a8168, 0x2f3a4a, 0x9a9484];

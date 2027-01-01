@@ -1,11 +1,11 @@
-// tools/fetch-vbd.mjs — writes js/vbd-data.js: the bus lines of the Verkehrsbetrieb Davos (VBD) from OpenStreetMap's
-// public transport relations (route=bus, operator VBD; PTv2: the ways in driving order, then the stops), clipped to the
+// tools/fetch-vbd.mjs — writes js/vbd-data.js: the bus lines of the Verkehrsbetrieb Davos (VBD) and of PostAuto from OpenStreetMap's
+// public transport relations (route=bus, the lines in LINES; PTv2: the ways in driving order, then the stops), clipped to the
 // world frame (js/davos-frame.js). Each variant (one direction of one line, e.g. 301 Glaris – Wolfgang) becomes a
 // polyline in world coordinates along the mapped roads, with its stops as distances along it. The ways' geometry is
 // taken from js/davos-geodata.js (roads[].pts, the same OSM ways with their bends rounded into arcs, as the asphalt is
 // laid and the traffic's lanes run, tools/build-davos-geodata.mjs), falling back to the way as mapped where the
 // geodata doesn't carry it: so the buses stay in their lane round the bends instead of cutting the corners.
-// usage: node tools/fetch-vbd.mjs   (raw Overpass response cached in tools/data/cache/vbd_routes.json)
+// usage: node tools/fetch-vbd.mjs   (raw Overpass response cached in tools/data/cache/bus_routes.json)
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -15,15 +15,19 @@ import { DAVOS_DATA } from '../js/davos-geodata.js';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const CACHE = path.join(DIR, 'data', 'cache');
-const RAW = path.join(CACHE, 'vbd_routes.json');
+const RAW = path.join(CACHE, 'bus_routes.json');
 const OUT = path.join(DIR, '..', 'js', 'vbd-data.js');
 const log = (...a) => console.log('[vbd]', ...a);
+// The lines and who runs them, as in the timetable of 2027 (js/timetable-data.js; OpenStreetMap still has the 308 and the 310 with the
+// VBD), and PostAuto's colour for its own
+const LINES = { 183: 'PAG', 301: 'VBD', 303: 'VBD', 304: 'VBD', 308: 'PAG', 310: 'PAG', 312: 'VBD', 313: 'VBD', 331: 'PAG', 572: 'PAG' };
+const POST_YELLOW = '#FFCC00';
 fs.mkdirSync(CACHE, { recursive: true });
 
 if (!fs.existsSync(RAW) || process.argv.includes('--refresh')) {
-  const query = path.join(CACHE, 'vbd_routes.overpassql');
+  const query = path.join(CACHE, 'bus_routes.overpassql');
   fs.writeFileSync(query, `[out:json][timeout:180];
-relation["route"="bus"]["operator"~"VBD|Verkehrsbetrieb.*Davos"](46.71521,9.78805,46.83509,9.93464);
+relation["route"="bus"]["ref"~"^(${Object.keys(LINES).join('|')})$"](46.64,9.60,46.90,10.02);
 out geom;
 `);
   execFileSync('bash', [path.join(DIR, 'overpass.sh'), RAW, query], { stdio: 'inherit' });
@@ -95,7 +99,7 @@ const variants = [];
 for (const rel of elements) {
   if (rel.type !== 'relation') continue;
   const t = rel.tags || {};
-  const pts = rdp(clip(chain(rel)), 0.1); // (the arcs' pieces stay: ~7.5° each)
+  const whole = chain(rel), pts = rdp(clip(whole), 0.1); // (the arcs' pieces stay: ~7.5° each)
   if (pts.length < 2) continue;
   const cum = [0];
   for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
@@ -115,7 +119,9 @@ for (const rel of elements) {
   }
   stops.sort((a, b) => a.s - b.s);
   variants.push({
-    id: `r${rel.id}`, ref: t.ref || '', colour: (t.colour || '#356296').toUpperCase().replace('WHITE', '#FFFFFF'),
+    id: `r${rel.id}`, ref: t.ref || '', op: LINES[t.ref], colour: LINES[t.ref] === 'PAG' && !t.colour ? POST_YELLOW : (t.colour || '#356296').toUpperCase().replace('WHITE', '#FFFFFF'),
+    // (it comes from beyond the map's edge, goes on beyond it)
+    ...(near(pts[0], whole[0], 5) ? null : { enters: true }), ...(near(pts.at(-1), whole.at(-1), 5) ? null : { leaves: true }),
     from: t.from || '', to: t.to || '', name: t.name || '', pts: flat(pts), len: r1(len), stops
   });
 }
@@ -125,9 +131,9 @@ variants.sort((a, b) => a.ref.localeCompare(b.ref) || b.len - a.len);
 const missing = variants.some((v) => v.stops.some((s) => !s.name));
 if (missing) {
   const ids = [...new Set(elements.flatMap((r) => (r.members || []).filter((m) => m.type === 'node').map((m) => m.ref)))];
-  const NAMES = path.join(CACHE, 'vbd_stops.json');
+  const NAMES = path.join(CACHE, 'bus_stops.json');
   if (!fs.existsSync(NAMES) || process.argv.includes('--refresh')) {
-    const q = path.join(CACHE, 'vbd_stops.overpassql');
+    const q = path.join(CACHE, 'bus_stops.overpassql');
     fs.writeFileSync(q, `[out:json][timeout:120];\nnode(id:${ids.join(',')});\nout;\n`);
     execFileSync('bash', [path.join(DIR, 'overpass.sh'), NAMES, q], { stdio: 'inherit' });
   }
@@ -148,13 +154,48 @@ if (missing) {
   }
 }
 
+// Two lines OpenStreetMap has no relation of, put together from the others' stretches: the 305 to the Pischabahn (winter) runs as the
+// 331 does from the station at Dorf, the night bus N34 as the 183 from Wiesen to Glaris and as the 301 on to Laret, and back.
+const at = (v, name) => { const s = v?.stops.find((q) => name.test(q.name)); if (!s) throw new Error(`${v?.ref} ${v?.to}: no stop ${name}`); return s.s; };
+function stretch(v, s0, s1) {
+  const pts = [], stops = v.stops.filter((q) => q.s >= s0 - 1 && q.s <= s1 + 1).map((q) => ({ ...q, s: r1(Math.max(0, q.s - s0)) }));
+  let s = 0;
+  const P = []; for (let i = 0; i < v.pts.length; i += 2) P.push([v.pts[i], v.pts[i + 1]]);
+  for (let i = 1; i < P.length; i++) {
+    const L = Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]), on = (d) => [r1(P[i - 1][0] + (P[i][0] - P[i - 1][0]) * (d - s) / L), r1(P[i - 1][1] + (P[i][1] - P[i - 1][1]) * (d - s) / L)];
+    if (s + L > s0 && s < s1) { if (!pts.length) pts.push(on(Math.max(s, s0))); pts.push(on(Math.min(s + L, s1))); }
+    s += L;
+  }
+  return { pts, stops, len: s1 - s0 };
+}
+function compose(id, ref, op, colour, from, to, parts) {
+  const pts = [], stops = []; let len = 0;
+  for (const q of parts) {
+    for (const p of q.pts) if (!pts.length || !near(pts.at(-1), p, 0.3)) pts.push(p);
+    for (const st of q.stops) if (!stops.some((o) => o.name === st.name && Math.abs(o.s - len - st.s) < 60)) stops.push({ ...st, s: r1(st.s + len) });
+    len += q.len;
+  }
+  let real = 0; for (let i = 1; i < pts.length; i++) real += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  variants.push({ id, ref, op, colour, from, to, name: `Bus ${ref}: ${from} => ${to}`, pts: flat(pts), len: r1(real), stops: stops.map((q) => ({ ...q, s: r1(Math.min(q.s, real)) })) });
+}
+const line = (ref, to) => variants.find((v) => v.ref === ref && to.test(v.to));
+{
+  const out = line('331', /Susch/), back = line('331', /Davos/);
+  compose('x305a', '305', 'VBD', '#356296', 'Davos Dorf, Bahnhof', 'Davos Dorf, Pischabahn', [stretch(out, Math.max(0, at(out, /Bahnhof Davos Dorf/) - 14), at(out, /Pischabahn/) + 4)]);
+  compose('x305b', '305', 'VBD', '#356296', 'Davos Dorf, Pischabahn', 'Davos Dorf, Bahnhof', [stretch(back, Math.max(0, at(back, /Pischabahn/) - 14), at(back, /Bahnhof Davos Dorf/) + 4)]);
+  const w = line('183', /Lenzerheide/), d = line('183', /Davos/), n = line('301', /Laret/), s = line('301', /Glaris/), from = variants.filter((v) => v.ref === '301');
+  const south = from.find((v) => /Laret/.test(v.from) && /Glaris/.test(v.to)) || s;
+  compose('xn34a', 'N34', 'VBD', '#1D2F6F', 'Davos Wiesen, Kirche', 'Davos Laret, Landhaus', [stretch(d, Math.max(0, at(d, /Wiesen, Kirche/) - 14), at(d, /Glaris, Ortolfi/)), stretch(n, at(n, /Glaris, Ortolfi/), n.len)]);
+  compose('xn34b', 'N34', 'VBD', '#1D2F6F', 'Davos Laret, Landhaus', 'Davos Wiesen, Kirche', [stretch(south, 0, at(south, /Glaris, Ortolfi/)), stretch(w, at(w, /Glaris, Ortolfi/), at(w, /Wiesen, Kirche/) + 4)]);
+}
+
 const lines = [...new Set(variants.map((v) => v.ref))];
 const data = {
-  source: 'OpenStreetMap contributors (ODbL), route=bus relations of the Verkehrsbetrieb Davos (VBD)',
+  source: 'OpenStreetMap contributors (ODbL), route=bus relations of the Verkehrsbetrieb Davos (VBD) and PostAuto (PAG)',
   fetched: new Date().toISOString().slice(0, 10),
-  lines: lines.map((ref) => { const v = variants.find((w) => w.ref === ref); return { ref, colour: v.colour }; }),
+  lines: lines.map((ref) => { const v = variants.find((w) => w.ref === ref); return { ref, op: v.op, colour: v.colour }; }),
   variants
 };
-fs.writeFileSync(OUT, `// js/vbd-data.js — GENERATED by tools/fetch-vbd.mjs, do not edit by hand.\n// VBD bus lines in the world frame of js/davos-frame.js. © OpenStreetMap contributors (ODbL).\nexport const VBD_DATA = ${JSON.stringify(data)};\n`);
+fs.writeFileSync(OUT, `// js/vbd-data.js — GENERATED by tools/fetch-vbd.mjs, do not edit by hand.\n// The bus lines (op: VBD, or PAG for PostAuto) in the world frame of js/davos-frame.js. © OpenStreetMap contributors (ODbL).\nexport const VBD_DATA = ${JSON.stringify(data)};\n`);
 log(`wrote ${OUT}: ${variants.length} variants of lines ${lines.join(', ')}, ${variants.reduce((a, v) => a + v.stops.length, 0)} stops (${rounded} ways on the rounded centrelines, ${mapped} as mapped)`);
 for (const v of variants) log(`${v.ref} ${v.from} -> ${v.to}: ${(v.len / 1000).toFixed(1)} km, ${v.stops.length} stops`);

@@ -19,7 +19,8 @@ import { mirrorsSurround, vehicleMaterial } from './surround-reflections.js';
 // Along +z, front at +6, rear at -6, the doors at -x, on y = 0. The same material paints the far shape.
 
 export const LENGTH = 12, AXLES = [3.3, -2.614], WHEEL_RADIUS = 0.477;
-const HALF = 1.275, ARCH = 0.585, FRONT_SPLIT = 0.92, REAR_SPLIT = 0.955;
+export const HALF = 1.275, ARCH = 0.585;
+const FRONT_SPLIT = 0.92, REAR_SPLIT = 0.955;
 /** The doors along z (their middles) and their upper edges; each 1.38 m wide */
 export const DOORS = [{ z: 4.76, top: 2.42 }, { z: -0.28, top: 2.7 }, { z: -4.32, top: 2.7 }], DOOR_HALF = 0.69;
 /** Where the displays lie (js/bus-signs.js): m across and up; the side's along z */
@@ -29,7 +30,7 @@ export const DISPLAY = { front: { w: 1.92, y: 2.76 }, rear: { x: -0.09, w: 1.5, 
 export const CUT = { front: -4.7, rear: 1.0 };
 
 // SIDE: with the rear door; SIDE_G: the articulated bus's front car, windows in its place
-const PART = { SIDE: 0, SIDE_G: 1, FRONT: 2, REAR: 3, ROOF: 4, DARK: 5, TYRE: 6, RIM: 7, MIRROR: 8, GLASS: 9, POD: 10, WALL: 11, FRAME: 12 };
+export const PART = { SIDE: 0, SIDE_G: 1, FRONT: 2, REAR: 3, ROOF: 4, DARK: 5, TYRE: 6, RIM: 7, MIRROR: 8, GLASS: 9, POD: 10, WALL: 11, FRAME: 12 };
 
 // ---- The skin -----------------------------------------------------------------------------------------------------------
 const smooth = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -46,7 +47,7 @@ const FRONT_COLS = [0, 0.2, 0.4, 0.56, 0.68, 0.78, 0.86, FRONT_SPLIT, 0.96, 0.98
 const REAR_COLS = [0, 0.3, 0.6, 0.76, 0.86, 0.92, REAR_SPLIT, 0.98, 0.995, 1];
 
 /** Triangles gathered with a normal a corner, wound to face it */
-function gather() {
+export function gather() {
   const position = [], normal = [], part = [];
   const tri = (a, b, c, na, nb, nc, id) => {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
@@ -62,20 +63,32 @@ function gather() {
   return { position, normal, part, tri, quad };
 }
 
-/** The body as { position, normal, part }: `car` 'solo' | 'front' | 'rear' (which roof and doors), `far`: the simple one */
-function skin(car, far) {
-  const out = gather(), r = 0.1, side = car === 'front' ? PART.SIDE_G : PART.SIDE;
-  const top = (z) => 2.86 + (car === 'rear' ? 0 : 0.11 * smooth(4.0, 4.95, z)) + (car === 'front' ? 0 : 0.16 * smooth(-2.9, -3.9, z));
+/** What the skin is laid over: its outline at the ends, its upper edge, its axles, the columns along its side, the units on its roof ([from z, to z,
+ *  half the width, top]), its mirrors (js/postauto.js has others) */
+const CITARO = {
+  halfWidth, frontZ, rearZ, axles: AXLES,
+  top: (z, car) => 2.86 + (car === 'rear' ? 0 : 0.11 * smooth(4.0, 4.95, z)) + (car === 'front' ? 0 : 0.16 * smooth(-2.9, -3.9, z)),
+  along: (far) => (far ? [4.4, -2.9, -3.9] : [4.95, 4.7, 4.45, 4.2, AXLES[0] + ARCH, AXLES[0], AXLES[0] - ARCH, 1.2, -0.4, AXLES[1] + ARCH, AXLES[1], AXLES[1] - ARCH, -3.55, -3.9, -4.8]),
+  rows: [0.29, 0.36, 0.5, 0.8, 1.15, 1.6, 2.0, 2.4, 2.66],
+  pods: (car) => [...(car !== 'rear' ? [[2.75, 4.75, 0.86, 3.1]] : []), [-2.75, -0.75, 0.8, 3.06]], podFoot: 2.84,
+  // (the right one on its long arm out of the front's upper corner, hanging before the front door's edge, the left one short beside the driver's window)
+  mirrors: [
+    { at: [-1.25, 2.43, 6.13], size: [0.27, 0.56, 0.15], turn: 0.12, arm: [[-1.18, 2.62, 5.42], [-1.29, 2.74, 5.72], [-1.3, 2.79, 5.98], [-1.24, 2.72, 6.13]], thick: 0.085 },
+    { at: [1.42, 2.13, 5.56], size: [0.21, 0.48, 0.12], turn: -0.1, arm: [[1.22, 2.43, 5.4], [1.36, 2.42, 5.52], [1.42, 2.36, 5.56]], thick: 0.055 }
+  ]
+};
+/** The body as { position, normal, part }: `car` 'solo' | 'front' | 'rear' (which roof and doors), `far`: the simple one, `shape`: whose */
+export function skin(car, far, shape = CITARO) {
+  const { halfWidth, frontZ, rearZ, axles: AXLES } = shape;
+  const out = gather(), r = 0.1, side = car === 'front' ? PART.SIDE_G : PART.SIDE, top = (z) => shape.top(z, car);
   const crown = (x) => 0.07 * (1 - (x / HALF) ** 2);
   // The plan's columns from the middle of the front along the side to the middle of the rear: z at a height, the share
   // of the width, the face
   const cols = [];
   for (const s of far ? [0, 0.6, FRONT_SPLIT, 1] : FRONT_COLS) cols.push({ s, z: (y) => frontZ(s * halfWidth(y), y), part: s < FRONT_SPLIT ? PART.FRONT : side });
-  const [fa, ra] = AXLES;
-  const along = far ? [4.4, -2.9, -3.9] : [4.95, 4.7, 4.45, 4.2, fa + ARCH, fa, fa - ARCH, 1.2, -0.4, ra + ARCH, ra, ra - ARCH, -3.55, -3.9, -4.8];
-  for (const z of along) cols.push({ s: 1, z: () => z, part: side });
+  for (const z of shape.along(far)) cols.push({ s: 1, z: () => z, part: side });
   for (const s of far ? [1, REAR_SPLIT, 0.6, 0] : [...REAR_COLS].reverse()) cols.push({ s, z: (y) => rearZ(s * halfWidth(y), y), part: s <= REAR_SPLIT ? PART.REAR : side });
-  const rows = far ? [0.29, 1.15, 2.4] : [0.29, 0.36, 0.5, 0.8, 1.15, 1.6, 2.0, 2.4, 2.66], arcs = far ? [90] : [30, 60, 90];
+  const rows = far ? [0.29, 1.15, 2.4] : shape.rows, arcs = far ? [90] : [30, 60, 90];
   // (one half, its other half mirrored)
   const at = (c, y) => { const x = c.s * halfWidth(y), z = c.z(y); return [x, y, z]; };
   const grid = cols.map((c, i) => {
@@ -128,14 +141,13 @@ function skin(car, far) {
   }
   // the roof's units: the air conditioning behind the driver, a second one before the tail
   const pod = (z0, z1, w, y1) => {
-    const y0 = 2.84, e = far ? 0 : 0.07, ring = (i, y) => [[-w + i, y, z0 + i], [w - i, y, z0 + i], [w - i, y, z1 - i], [-w + i, y, z1 - i]];
+    const y0 = shape.podFoot, e = far ? 0 : 0.07, ring = (i, y) => [[-w + i, y, z0 + i], [w - i, y, z0 + i], [w - i, y, z1 - i], [-w + i, y, z1 - i]];
     const levels = far ? [ring(0, y0), ring(0, y1)] : [ring(0, y0), ring(0.03, y1 - e), ring(0.03 + e, y1)], n = [[0, 0, -1], [1, 0, 0], [0, 0, 1], [-1, 0, 0]];
     for (let l = 0; l + 1 < levels.length; l++) for (let k = 0; k < 4; k++) quad(levels[l][k], levels[l][(k + 1) % 4], levels[l + 1][(k + 1) % 4], levels[l + 1][k], l ? n[k].map((v, i) => (i === 1 ? 0.7 : v * 0.7)) : n[k], PART.POD);
     quad(...levels.at(-1), [0, 1, 0], PART.POD);
   };
-  if (car !== 'rear') pod(2.75, 4.75, 0.86, 3.1);
-  pod(-2.75, -0.75, 0.8, 3.06);
-  if (car !== 'rear' && !far) mirrors(out);
+  for (const p of shape.pods(car)) pod(...p);
+  if (car !== 'rear' && !far) mirrors(out, shape.mirrors);
   return out;
 }
 
@@ -168,9 +180,8 @@ function wheelAt({ tri, quad }, zc, sx, far) {
   }
 }
 
-// The two mirrors: the right one on its long arm out of the front's upper corner, hanging before the front door's edge,
-// the left one short beside the driver's window
-function mirrors({ tri, quad }) {
+// The mirrors: { at, size, turn, arm: its points, thick }
+function mirrors({ tri, quad }, list) {
   // a housing: a box with its edges taken off, its glass towards the back
   const housing = (cx, cy, cz, w, h, d, turn) => {
     const c = Math.cos(turn), s = Math.sin(turn), at = (x, y, z) => [cx + x * c + z * s, cy + y, cz - x * s + z * c], dir = (x, y, z) => [x * c + z * s, y, -x * s + z * c];
@@ -199,15 +210,12 @@ function mirrors({ tri, quad }) {
       for (let j = 0; j < 4; j++) quad(at(a, j), at(b, j), at(b, (j + 1) % 4), at(a, (j + 1) % 4), [[u.x, u.y, u.z], [-v.x, -v.y, -v.z], [-u.x, -u.y, -u.z], [v.x, v.y, v.z]][j], PART.MIRROR);
     }
   };
-  housing(-1.25, 2.43, 6.13, 0.27, 0.56, 0.15, 0.12);
-  arm([[-1.18, 2.62, 5.42], [-1.29, 2.74, 5.72], [-1.3, 2.79, 5.98], [-1.24, 2.72, 6.13]], 0.085);
-  housing(1.42, 2.13, 5.56, 0.21, 0.48, 0.12, -0.1);
-  arm([[1.22, 2.43, 5.4], [1.36, 2.42, 5.52], [1.42, 2.36, 5.56]], 0.055);
+  for (const m of list) { housing(...m.at, ...m.size, m.turn); arm(m.arm, m.thick); }
 }
 
 // ---- The cars ----------------------------------------------------------------------------------------------------------
 /** A geometry of the parts, moved `shift` along z; the paint goes by where a vertex was before (`bodyAt`: part, z) */
-function toGeometry({ position, normal, part }, shift = 0) {
+export function toGeometry({ position, normal, part }, shift = 0) {
   const n = part.length, bodyAt = new Float32Array(n * 2), g = new THREE.BufferGeometry();
   for (let i = 0; i < n; i++) { bodyAt[i * 2] = part[i]; bodyAt[i * 2 + 1] = position[i * 3 + 2]; }
   g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));

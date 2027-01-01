@@ -8,6 +8,22 @@ export const CHANGELOG = [
     date: '2027-01-01',
     models: [
       {
+        id: 'ski-in-der-stadt', fresh: 'news', shots: ['ski-in-der-stadt-snowboard'],
+        title: { de: 'Mit Ski und Snowboard unterwegs', en: 'On the way with skis and snowboards' },
+        text: {
+          de: 'Im Winter sind in der Stadt tagsüber Leute auf dem Weg zu den Bahnen und zurück. Sie tragen Skischuhe, die Ski auf der Schulter und die Stöcke in der anderen Hand, oder das Snowboard unter dem Arm.',
+          en: 'In winter, people are on their way through the town to the lifts and back during the day. They wear ski boots and carry their skis on the shoulder with the poles in the other hand, or a snowboard under the arm.'
+        }
+      },
+      {
+        id: 'postauto', fresh: 'news', shots: ['postauto-crossway'],
+        title: { de: 'PostAuto und Busse nach Fahrplan', en: 'PostAuto and buses by the timetable' },
+        text: {
+          de: 'PostAuto fährt jetzt durch die Landschaft Davos: mit dem Setra ins Sertig und im Sommer über den Flüelapass, mit dem Iveco Crossway nach Wiesen und Lenzerheide, nach Monstein und von Filisur nach Tiefencastel. Beide Busse sind nach Fotos gebaut. Auch die Linien der VBD sind vollständig, mit Bussen ins Dischma, zur Pischabahn und in der Nacht. Alle fahren an den Endstationen zu den Zeiten des Fahrplans ab. Für die Sommerlinien über den Flüela und zum Dürrboden sind die Zeiten geschätzt.',
+          en: 'PostAuto now runs through the Davos valley: the Setra to the Sertig and, in summer, over the Flüela pass, the Iveco Crossway to Wiesen and Lenzerheide, to Monstein, and from Filisur to Tiefencastel. Both buses are built after photographs. The VBD lines are complete as well, with buses to the Dischma, to the Pischabahn and at night. All of them leave their termini at the times of the timetable. For the summer lines over the Flüela and to the Dürrboden the times are estimated.'
+        }
+      },
+      {
         id: 'laret', fresh: 'news',
         title: { de: 'Laret', en: 'Laret' },
         text: {

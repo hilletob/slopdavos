@@ -561,7 +561,7 @@ export const busPassedText = (count) => msg(count === 1 ? 'Stop left out' : '{n}
 /** A stop's name as the panel and the driver's screen have room for it: without the town, and without the quarter when
  *  it is long ('Davos Platz, Tobelmühlestrasse' -> 'Tobelmühlestrasse') */
 export function stopName(name) {
-  const short = String(name).replace(/^Davos (?=\S)/, ''), [place, stop] = short.split(/,\s*/);
+  const short = String(name).replace(/^Davos (?=\S)/, '').replace(/\/Abzw\..*$/, ''), [place, stop] = short.split(/,\s*/);
   return stop && (short.length > 20 || place === 'Dischma') ? stop : short;
 }
 /** What a stop served brought in ({ total, onTime, terminus, bonus, skipped }), short enough for the panel */

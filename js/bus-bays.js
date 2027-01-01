@@ -12,9 +12,9 @@ import { GROUND_MARKINGS } from './ground-markings-data.js';
 // stop's post, zigzag and bench move out into it (js/traffic-signs.js).
 // streetBaySegments(): the same for the parking bays beside the streets, whose places tools/markings-kerbs.mjs worked out.
 export const BUS_BAY_MARKS = [
-  [-2220.21, 3251.92, -2231.54, 3260.15], [-2206.92, 3249.99, -2195.41, 3242.01], // Landwasserstrasse, Frauenkirch
-  [-1386.68, 1424.75, -1394.3, 1436.5], [-1395.99, 1453.27, -1389.95, 1440.64], // Landwasserstrasse, Spinabad
-  [-1153.56, 892.71, -1161.45, 904.28], // Promenade, Islen
+  [-2220.25, 3251.95, -2231.58, 3260.18], [-2206.9, 3249.98, -2195.39, 3242], // Landwasserstrasse, Frauenkirch
+  [-1386.72, 1424.81, -1394.34, 1436.56], [-1395.98, 1453.25, -1389.94, 1440.62], // Landwasserstrasse, Spinabad
+  [-1153.21, 892.86, -1161.62, 904.05], // Promenade, Islen
   [-150.38, -217.73, -159.9, -207.47], [-157.4, -202.52, -147.87, -212.78], // Talstrasse, Coop Pronto
   [232.48, -471.86, 220.44, -464.71], [221.2, -459.47, 233.24, -466.61], // Talstrasse
   [873.11, -1595.23, 864.48, -1584.21], [867.93, -1578.89, 876.57, -1589.91], // Bahnhofstrasse, Davos Dorf
@@ -23,10 +23,10 @@ export const BUS_BAY_MARKS = [
   // (confirmed by someone who knows them)
   [-650.31, 262.67, -654.14, 276.14], // Promenade
   [-345.83, 3.97, -337.25, -7.09], // Talstrasse
-  [5.74, -629.91, 19.73, -630.45], // Promenade
-  [232.1, -644.15, 218.11, -643.68], [216.25, -638.22, 230.24, -638.68], // Promenade, Eisstadion
-  [493.34, -850, 489.78, -836.46], [494.48, -833.1, 498.04, -846.64], // Promenade
-  [573.39, -1200.92, 570.96, -1187.13], // Promenade
+  [5.71, -629.91, 19.7, -630.45], // Promenade
+  [232.1, -644.15, 218.11, -643.68], [216.23, -638.22, 230.22, -638.68], // Promenade, Eisstadion
+  [493.34, -850, 489.78, -836.46], [494.47, -833.07, 498.04, -846.61], // Promenade
+  [573.38, -1200.9, 570.95, -1187.11], // Promenade
   [1106.34, -1787.79, 1119.56, -1792.42] // Flüelastrasse
 ];
 export const BUS_BAY_DEPTH = 3;

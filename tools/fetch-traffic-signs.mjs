@@ -14,7 +14,7 @@
 //       the Talstrasse);
 //     - "Kein Vortritt" (3.02) on the minor roads (tertiary and below) joining a primary or secondary road, unless OSM
 //       maps a stop, give-way or signal within 35 m of the junction;
-//     - the VBD stops (js/vbd-data.js): the VBD's stop plate (the lines stopping there with their destinations, the
+//     - the bus stops, the VBD's and PostAuto's (js/vbd-data.js): the VBD's stop plate (the lines stopping there with their destinations, the
 //       stop's name on a blue band) on a mast with a bow, one per stop and direction, a bench where there is room
 //       and the yellow zigzag kerb marking;
 //     - "Verbot für Motorwagen und Motorräder" (2.13, 2.14) at the ends of the closed part of the Hofstrasse;
@@ -331,7 +331,8 @@ for (const n of nodes) {
 // there in this direction, the stop's name on a blue band), the timetable case below it; a bench and a bin where the
 // sidewalk has room (once per stop), the yellow zigzag line along the kerb with "BUS" (the SSV's marking of a bus stop).
 // One post per stop and direction, beside the bus's lane.
-const lineNo = (ref) => String(Number(ref) > 300 ? Number(ref) - 300 : ref); // (route 301 is the VBD's line 1)
+const lineNo = (ref, op) => String(op !== 'PAG' && Number(ref) > 300 ? Number(ref) - 300 : ref); // (route 301 is the VBD's line 1; PostAuto writes its numbers out)
+const byLine = (a, b) => (Number(a) || 999) - (Number(b) || 999); // (the night bus last)
 /** The destination as the VBD's plates write it: "Davos Platz, Bahnhof" -> "Bahnhof Platz", "Davos Glaris, Ortolfi" -> "Glaris Ortolfi" */
 function destination(name) {
   const n = name.replace(/\s*\(Bus\)\s*$/, '').trim();
@@ -360,7 +361,7 @@ for (const v of VBD_DATA.variants) {
     const x = pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, z = pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t;
     const tx = (pts[i][0] - pts[i - 1][0]) / seg, tz = (pts[i][1] - pts[i - 1][1]) / seg;
     const last = k === v.stops.length - 1; // (the terminus: nobody boards towards it)
-    calls.push({ name: st.name, x, z, tx, tz, line: lineNo(v.ref), to: last ? null : destination(v.to) });
+    calls.push({ name: st.name, x, z, tx, tz, line: lineNo(v.ref, v.op), op: v.op, to: last ? null : destination(v.to) });
   });
 }
 const sameStop = (a, b) => a.name === b.name && Math.hypot(a.x - b.x, a.z - b.z) < 40 && a.tx * b.tx + a.tz * b.tz > 0.3;
@@ -375,7 +376,7 @@ for (const c of calls) {
   const here = calls.filter((o) => sameStop(o, c));
   const seen = new Set(), lines = [];
   const self = new Set([destination(c.name), c.name.replace(/^Bahnhof Davos (\w+)$/, 'Bahnhof $1')]); // (not towards itself)
-  for (const o of here.filter((o) => o.to && !self.has(o.to)).sort((a, b) => Number(a.line) - Number(b.line) || a.to.localeCompare(b.to))) {
+  for (const o of here.filter((o) => o.to && !self.has(o.to)).sort((a, b) => byLine(a.line, b.line) || a.to.localeCompare(b.to))) {
     const k = `${o.line}|${o.to}`;
     if (!seen.has(k)) { seen.add(k); lines.push([o.line, o.to]); }
   }
@@ -388,7 +389,10 @@ for (const c of calls) {
   if (!sign) continue;
   stopSigns++;
   sign.label = stopLabel(c.name);
-  sign.lines = lines.slice(0, 6);
+  // (six fields: every line once, then the further destinations)
+  const first = lines.filter((l, i) => lines.findIndex((o) => o[0] === l[0]) === i), more = lines.filter((l) => !first.includes(l));
+  sign.lines = [...first, ...more].slice(0, 6).sort((a, b) => lines.indexOf(a) - lines.indexOf(b));
+  if (here.every((o) => o.op === 'PAG')) sign.post = true; // (PostAuto's own stop)
   // The kerb marking: from 12 m behind the post to 2 m past it, in the lane at the post's side (on a road)
   if (near && !near.road.bridge) {
     const rx = -tz, rz = tx, off = half - 0.55;

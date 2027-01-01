@@ -96,7 +96,7 @@ test('the VBD stop plates list the lines stopping there with their destinations,
   for (const s of stops) {
     assert.ok(s.label && !/^Davos (Platz|Dorf),/.test(s.label), `${s.text}: short name ${s.label}`);
     assert.ok(Array.isArray(s.lines) && s.lines.length >= 1 && s.lines.length <= 6, `${s.text}: lines`);
-    for (const [line, dest] of s.lines) assert.ok(/^\d{1,2}$/.test(line) && dest, `${s.text}: ${line} ${dest}`);
+    for (const [line, dest] of s.lines) assert.ok(/^(\d{1,3}|N34)$/.test(line) && dest, `${s.text}: ${line} ${dest}`);
     if (s.mark) assert.equal(s.mark.length, 4);
   }
   // Parsennbahn (Davos Dorf): line 1 both ways, towards Glaris and towards Laret / Wolfgang

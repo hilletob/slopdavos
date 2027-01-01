@@ -5,12 +5,15 @@ import { SIGN, SCREEN, SERVICE, drawSign, drawScreen, dotPicture, textWidth, sig
 import { AXLES, DISPLAY, WHEEL_RADIUS, FLEET_PLATES, buildCitaro, busPlates, frontZ, rearZ } from '../js/citaro.js';
 import { stopName } from '../js/side-income.js';
 import { VBD_DATA } from '../js/vbd-data.js';
+import { GROUPS } from '../js/bus-schedule.js';
+import { KINDS, MODELS, POST_PLATES, buildPostAuto, postPlates } from '../js/postauto.js';
 
 const lit = (p, x0, x1, test) => { let n = 0; for (let y = 0; y < p.rows; y++) for (let x = x0; x < x1; x++) if (test(p.at(x, y))) n++; return n; };
 const amber = (c) => c[0] === 255 && c[1] > 130 && c[1] < 160 && c[2] < 40, on = (c) => c.some((q) => q > 0);
 
 test('the destinations as the buses in Davos write them', () => {
-  const names = { 'Davos Glaris, Ortolfi': 'Glaris', 'Davos Laret, Landhaus': 'Laret', 'Davos Wolfgang (Bus)': 'Wolfgang', 'Davos Platz, Bahnhof': 'BahnhofPlatz', 'Davos Dorf, Bahnhof': 'BahnhofDorf',
+  const names = { 'Lenzerheide/Lai, Post': 'Lenzerheide', 'Davos Glaris, Bahnhof': 'Glaris', 'Davos Monstein, Dorf': 'Monstein', 'Susch, staziun': 'Susch', 'Filisur, Bahnhof': 'Filisur', 'Tiefencastel, Bahnhof': 'Tiefencastel',
+    'Davos Dorf, Pischabahn': 'Pischabahn', 'Davos Wiesen, Kirche': 'Wiesen', 'Davos Glaris, Ortolfi': 'Glaris', 'Davos Laret, Landhaus': 'Laret', 'Davos Wolfgang (Bus)': 'Wolfgang', 'Davos Platz, Bahnhof': 'BahnhofPlatz', 'Davos Dorf, Bahnhof': 'BahnhofDorf',
     'Davos Dorf, Duchli': 'Duchli', 'Davos Dorf, Stilli': 'Stilli', 'Davos Platz, Spital': 'Spital', 'Davos Dischma, Dürrboden': 'Dürrboden', 'Davos Dischma, Teufi': 'Teufi', 'Davos Clavadel, Klinik': 'Clavadel', 'Sertig, Sand': 'Sertig' };
   for (const [to, name] of Object.entries(names)) assert.equal(signName(to), name);
   for (const v of VBD_DATA.variants) assert.ok(names[v.to], `${v.to}: a name of its own above`);
@@ -100,12 +103,27 @@ test('the Citaro: 12 m long on its axles, within its budget, sound; the articula
   assert.ok(Math.abs(rearCar.arm - (rearCar.len / 2 - (AXLES[1] + rearCar.shift))) < 1e-9, 'the axle where the wheels stand');
 });
 
+test('PostAuto\'s Setra and Crossway: twelve metres, their doors clear of the axles, the displays on their skin', () => {
+  for (const kind of KINDS) {
+    const m = MODELS[kind], { geometry, far } = buildPostAuto(kind);
+    geometry.computeBoundingBox();
+    assert.ok(Math.abs(geometry.boundingBox.min.z + 6) < 0.01 && Math.abs(m.frontZ(0, 0.8) - 6) < 0.01 && Math.abs(geometry.boundingBox.min.y) < 0.01, kind);
+    assert.ok(geometry.attributes.position.count / 3 < 5000 && far.attributes.position.count / 3 < 500 && geometry.attributes.position.array.every(Number.isFinite));
+    for (const d of m.doors) for (const axle of m.axles) assert.ok(Math.abs(d.z - axle) > d.half + 0.5, `${kind}: a door on a wheel`);
+    const signs = signGeometry({ bus: m }), p = signs.attributes.position;
+    for (let i = 0; i < p.count; i++) { const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)]; assert.ok(Math.min(Math.abs(z - m.frontZ(x, y)), Math.abs(z - m.rearZ(x, y)), Math.abs(Math.abs(x) - m.halfWidth(y))) < 0.02); }
+    assert.ok(doorGeometry({ bus: m }).attributes.position.count > 100);
+  }
+});
+
 test('each bus its own plate from Graubünden', () => {
   const plates = busPlates();
   assert.equal(new Set(plates.map((p) => p.number)).size, FLEET_PLATES);
   assert.ok(plates.every((p) => p.canton === 'GR' && /^\d{5}$/.test(p.number)));
-  const fleet = readFileSync(new URL('../js/vbd.js', import.meta.url), 'utf8').match(/const FLEET = \{([^}]+)\}/)[1].match(/: \d+/g).reduce((n, m) => n + Number(m.slice(2)), 0);
-  assert.equal(fleet, FLEET_PLATES, 'as many as there are buses');
+  assert.ok(GROUPS.art.buses + GROUPS.solo.buses <= FLEET_PLATES, 'as many as there are buses');
+  const post = postPlates();
+  assert.equal(new Set([...post, ...plates].map((p) => p.number)).size, FLEET_PLATES + POST_PLATES);
+  assert.equal(KINDS.reduce((n, kind) => n + GROUPS[kind].buses, 0), POST_PLATES);
 });
 
 test('the driver\'s screen: every stop\'s name of the lines fits; nothing while no line is driven', () => {

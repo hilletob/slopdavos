@@ -39,8 +39,8 @@ test('a bus taken where its lane clips a house is set beside it, towards the roa
 test('at the end of every route the bus goes on with one that starts there: the 303 and the 304 as each other', async () => {
   const { VBD_DATA } = await import('../js/vbd-data.js');
   const routes = VBD_DATA.variants.map((v) => ({ ...v, pts: Array.from({ length: v.pts.length / 2 }, (_, i) => ({ x: v.pts[2 * i], z: v.pts[2 * i + 1] })) }));
-  const a = source.indexOf('  const RING = '), b = source.indexOf('\n  }\n', a) + 4;
-  const nextRoute = new Function('routes', `${source.slice(a, b)}\nreturn nextRoute;`)(routes);
+  const a = source.indexOf('  function nextRoute(r) {'), b = source.indexOf('\n  }\n', a) + 4;
+  const nextRoute = new Function('routes', 'RING', `${source.slice(a, b)}\nreturn nextRoute;`)(routes, { 303: '304', 304: '303' });
   for (const r of routes) {
     const q = nextRoute(r), end = r.pts[r.pts.length - 1];
     assert.notEqual(q, r, r.name);

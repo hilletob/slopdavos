@@ -101,7 +101,7 @@ export const QUIZ_QUESTIONS = [
   { id: 'floors', kind: 'world', topic: 'count', text: 'How many floors has the tallest house in Davos?', unit: 'floors', answer: 11, tol: 0.3 },
   { id: 'kongress-area', kind: 'world', topic: 'size', text: 'How many square metres of ground does the Kongresszentrum cover?', unit: 'm²', answer: 6475, tol: 0.4 },
   { id: 'stadium-area', kind: 'world', topic: 'size', text: 'How many square metres of ground does the Eisstadion cover?', unit: 'm²', answer: 5683, tol: 0.4 },
-  { id: 'bus-lines', kind: 'world', topic: 'count', text: 'How many bus lines does the Verkehrsbetrieb Davos run?', unit: 'lines', answer: 6, tol: 0.35 },
+  { id: 'bus-lines', kind: 'world', topic: 'count', text: 'How many bus lines does the Verkehrsbetrieb Davos run?', unit: 'lines', answer: 7, tol: 0.35 },
   { id: 'map-names', kind: 'world', topic: 'count', text: 'Peaks, huts, streams, meadows: how many names are written on the map around Davos?', unit: 'names', answer: 1426, tol: 0.5 },
   { id: 'highest-peak', kind: 'world', topic: 'height', text: 'How high is the highest peak on the map of this game, the Piz Vadret?', unit: 'm above sea level', answer: 3228, half: 250 },
   { id: 'flueela', kind: 'world', topic: 'height', text: 'How high is the Flüelapass?', unit: 'm above sea level', answer: 2383, half: 250 },
