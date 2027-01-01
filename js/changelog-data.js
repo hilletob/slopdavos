@@ -8,6 +8,14 @@ export const CHANGELOG = [
     date: '2027-01-01',
     models: [
       {
+        id: 'laret', fresh: 'news',
+        title: { de: 'Laret', en: 'Laret' },
+        text: {
+          de: 'Laret liegt jetzt ganz auf der Karte: das Dorf mit 172 weiteren Häusern, der Schwarzsee, die Prättigauerstrasse in ihrer vermessenen Breite und die Station Davos Laret, an der die Züge nach Davos und Filisur halten.',
+          en: 'The whole of Laret is now on the map: the village with 172 more houses, the Schwarzsee, the Prättigauerstrasse at its surveyed width, and the station Davos Laret, where the trains to Davos and Filisur stop.'
+        }
+      },
+      {
         id: 'parsennbahn-innen', fresh: 'news', shots: ['parsennbahn-innen-halle', 'parsennbahn-innen-schifer'],
         title: { de: 'Parsennbahn: Stationen von innen', en: 'Parsennbahn: the stations from the inside' },
         text: {

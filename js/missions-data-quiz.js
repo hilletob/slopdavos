@@ -82,14 +82,14 @@ const gauss = (random) => {
 //  - year: shown without a thousands separator.
 export const QUIZ_QUESTIONS = [
   // --- counted and measured in the game -----------------------------------------------------------------------------
-  { id: 'buildings', kind: 'world', topic: 'count', text: 'How many buildings stand in this valley, every barn and garage counted?', unit: 'buildings', answer: 6250, tol: 0.4 },
-  { id: 'trees', kind: 'world', topic: 'count', text: 'How many single trees stand on the map of this valley, the forests not counted?', unit: 'trees', answer: 56310, tol: 0.5 },
+  { id: 'buildings', kind: 'world', topic: 'count', text: 'How many buildings stand in this valley, every barn and garage counted?', unit: 'buildings', answer: 6422, tol: 0.4 },
+  { id: 'trees', kind: 'world', topic: 'count', text: 'How many single trees stand on the map of this valley, the forests not counted?', unit: 'trees', answer: 57137, tol: 0.5 },
   { id: 'restaurants', kind: 'world', topic: 'count', text: 'How many restaurants does Davos have?', unit: 'restaurants', answer: 86, tol: 0.3 },
   { id: 'hotels', kind: 'world', topic: 'count', text: 'How many hotels does Davos have?', unit: 'hotels', answer: 55, tol: 0.3 },
-  { id: 'bars', kind: 'world', topic: 'count', text: 'How many bars does Davos have, the pubs and this umbrella not counted?', unit: 'bars', answer: 11, tol: 0.35 },
+  { id: 'bars', kind: 'world', topic: 'count', text: 'How many bars does Davos have, the pubs and this umbrella not counted?', unit: 'bars', answer: 12, tol: 0.35 },
   { id: 'fountains', kind: 'world', topic: 'count', text: 'How many fountains splash in Davos?', unit: 'fountains', answer: 16, tol: 0.35 },
-  { id: 'piste-km', kind: 'world', topic: 'distance', text: 'All the ski runs around Davos laid end to end: how many kilometres?', unit: 'km', answer: 118 },
-  { id: 'piste-count', kind: 'world', topic: 'count', text: 'How many ski runs are marked around Davos?', unit: 'runs', answer: 196, tol: 0.35 },
+  { id: 'piste-km', kind: 'world', topic: 'distance', text: 'All the ski runs around Davos laid end to end: how many kilometres?', unit: 'km', answer: 122 },
+  { id: 'piste-count', kind: 'world', topic: 'count', text: 'How many ski runs are marked around Davos?', unit: 'runs', answer: 202, tol: 0.35 },
   { id: 'loipen-km', kind: 'world', topic: 'distance', text: 'How many kilometres of cross-country tracks are groomed in the valley?', unit: 'km', answer: 53 },
   { id: 'schatzalp-length', kind: 'world', topic: 'distance', text: 'How many metres of track has the Schatzalpbahn, from Davos Platz to the top?', unit: 'm', answer: 714 },
   { id: 'schatzalp-rise', kind: 'world', topic: 'height', text: 'How many metres does the Schatzalpbahn climb?', unit: 'm', answer: 292 },
@@ -102,10 +102,10 @@ export const QUIZ_QUESTIONS = [
   { id: 'kongress-area', kind: 'world', topic: 'size', text: 'How many square metres of ground does the Kongresszentrum cover?', unit: 'm²', answer: 6475, tol: 0.4 },
   { id: 'stadium-area', kind: 'world', topic: 'size', text: 'How many square metres of ground does the Eisstadion cover?', unit: 'm²', answer: 5683, tol: 0.4 },
   { id: 'bus-lines', kind: 'world', topic: 'count', text: 'How many bus lines does the Verkehrsbetrieb Davos run?', unit: 'lines', answer: 6, tol: 0.35 },
-  { id: 'map-names', kind: 'world', topic: 'count', text: 'Peaks, huts, streams, meadows: how many names are written on the map around Davos?', unit: 'names', answer: 1408, tol: 0.5 },
+  { id: 'map-names', kind: 'world', topic: 'count', text: 'Peaks, huts, streams, meadows: how many names are written on the map around Davos?', unit: 'names', answer: 1426, tol: 0.5 },
   { id: 'highest-peak', kind: 'world', topic: 'height', text: 'How high is the highest peak on the map of this game, the Piz Vadret?', unit: 'm above sea level', answer: 3228, half: 250 },
   { id: 'flueela', kind: 'world', topic: 'height', text: 'How high is the Flüelapass?', unit: 'm above sea level', answer: 2383, half: 250 },
-  { id: 'car-parks', kind: 'world', topic: 'count', text: 'How many car parks are there in the valley, from the big ones down to the yard behind the hotel?', unit: 'car parks', answer: 150, tol: 0.4 },
+  { id: 'car-parks', kind: 'world', topic: 'count', text: 'How many car parks are there in the valley, from the big ones down to the yard behind the hotel?', unit: 'car parks', answer: 152, tol: 0.4 },
   { id: 'lake-distance', kind: 'world', topic: 'distance', text: 'As the crow flies from this table to the shore of the Davosersee: how many metres?', unit: 'm', answer: 3221 },
   { id: 'joch-distance', kind: 'world', topic: 'distance', text: 'As the crow flies from this table up to the Weissfluhjoch: how many metres?', unit: 'm', answer: 4879 },
   // --- the real Davos ---------------------------------------------------------------------------------------------

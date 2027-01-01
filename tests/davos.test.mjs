@@ -171,13 +171,13 @@ test('the swissBUILDINGS3D tiles are stored in the repository, complete', () => 
   }
 });
 
-test('the RhB line runs Wolfgang – Dorf – Platz – Monstein – Wiesen – Filisur, with passing loops', async () => {
+test('the RhB line runs Laret – Wolfgang – Dorf – Platz – Monstein – Wiesen – Filisur, with passing loops', async () => {
   const { buildLine, routePoint } = await import('../js/rhb-route.js');
   const line = buildLine(DAVOS_DATA.railways, DAVOS_DATA.stations);
   assert.ok(line, 'a route between the two ends of the line');
   assert.ok(line.south.len > 20000 && Math.abs(line.south.len - line.north.len) < 50, `${line.south.len.toFixed(0)} m`);
-  assert.deepEqual(line.stations.map((s) => s.name), ['Davos Wolfgang', 'Davos Dorf', 'Davos Kongress/Eisstadion', 'Davos Platz', 'Davos Frauenkirch', 'Davos Glaris', 'Davos Monstein', 'Davos Wiesen', 'Filisur']);
-  assert.deepEqual(line.stations.filter((s) => s.loop).map((s) => s.name), ['Davos Wolfgang', 'Davos Dorf', 'Davos Platz', 'Davos Frauenkirch', 'Davos Glaris', 'Davos Monstein', 'Davos Wiesen']);
+  assert.deepEqual(line.stations.map((s) => s.name), ['Davos Laret', 'Davos Wolfgang', 'Davos Dorf', 'Davos Kongress/Eisstadion', 'Davos Platz', 'Davos Frauenkirch', 'Davos Glaris', 'Davos Monstein', 'Davos Wiesen', 'Filisur']);
+  assert.deepEqual(line.stations.filter((s) => s.loop).map((s) => s.name), ['Davos Laret', 'Davos Wolfgang', 'Davos Dorf', 'Davos Platz', 'Davos Frauenkirch', 'Davos Glaris', 'Davos Monstein', 'Davos Wiesen']);
   // Northbound, the stations come in the reverse order; on the loops the two directions stand on parallel tracks
   for (let i = 1; i < line.stations.length; i++) assert.ok(line.stations[i].north < line.stations[i - 1].north);
   for (const s of line.stations.filter((st) => st.loop)) {
