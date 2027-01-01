@@ -285,7 +285,8 @@ export function overheadLinePlan() {
   // The feeder lines from cross arm to cross arm
   const done = new Set(), order = new Map(masts.map((m, i) => [m, i])), posts = masts.filter((m) => m.feeder);
   for (const c of chains) {
-    const own = holds.filter((q) => on.get(c).includes(q) || spans.some((s) => s.chain === c && (s.a === q || s.b === q))).sort((a, b) => a.s - b.s).map((q) => q.beam.masts.find((m) => m.feeder)).filter((m, i, l) => m && l.indexOf(m) === i);
+    const here = new Set(on.get(c)); for (const s of spans) if (s.chain === c) here.add(s.a).add(s.b);
+    const own = holds.filter((q) => here.has(q)).sort((a, b) => a.s - b.s).map((q) => q.beam.masts.find((m) => m.feeder)).filter((m, i, l) => m && l.indexOf(m) === i);
     for (let i = 1; i < own.length; i++) {
       const a = own[i - 1], b = own[i], L = Math.hypot(b.x - a.x, b.z - a.z), id = [order.get(a), order.get(b)].sort().join();
       if (L > 75 || done.has(id)) continue;
