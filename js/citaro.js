@@ -3,7 +3,7 @@ import { float, vec2, vec3, color, attribute, texture, time, userData, abs, atan
 import { cityUniforms } from './tsl-materials.js';
 import { QUALITY } from './quality.js';
 import { paintPlate, onPlateArms } from './plates.js';
-import { ROW, behindGlass, driverSeen } from './driver-glass.js';
+import { CAB_GLASS, ROW, behindGlass, driverSeen } from './driver-glass.js';
 import { clipTriangles, roundedRectProfile } from './bus-joint.js';
 import { mirrorsSurround, vehicleMaterial } from './surround-reflections.js';
 
@@ -479,9 +479,9 @@ export function createCitaroMaterial() {
   col = mix(col, black, max(band, max(pane, rearPane)));
   col = mix(col, glass, paneFace.mul(below(2.42)).mul(0.8));
   // (the driver, behind the windscreen and the window beside them; an articulated bus's rear car does not reach as far)
-  const driver = driverSeen({ at: vec3(x, y, z), eye: [0.72, 1.98, 4.38], row: ROW.chauffeur, board: 0.62 });
-  col = behindGlass(col, driver, paneFace.mul(below(2.42)).mul(left).mul(step(3.2, z)).mul(step(0.5, lampState.w)));
-  col = mix(col, behindGlass(mix(color(0x10171b), color(0x1c262c), smoothstep(1.2, 2.4, y)), driver, step(0.5, lampState.w)), screen);
+  const driver = driverSeen({ at: vec3(x, y, z), eye: [0.72, 1.98, 4.38], row: ROW.chauffeur, board: 0.42 });
+  col = behindGlass(col, driver, paneFace.mul(below(2.42)).mul(left).mul(step(3.2, z)).mul(step(0.5, lampState.w)), CAB_GLASS);
+  col = mix(col, behindGlass(mix(color(0x10171b), color(0x1c262c), smoothstep(1.2, 2.4, y)), driver, step(0.5, lampState.w), CAB_GLASS), screen);
   col = mix(col, jointCol, max(max(jointLine, tilt).mul(band), max(louvres.mul(band), rearJoint)));
   col = mix(col, color(0x0b0d0f), max(sideDisplay.mul(band), wipers));
   // the doors

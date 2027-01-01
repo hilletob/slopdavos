@@ -18,7 +18,7 @@ import { chosenFigure } from './player-figure.js';
 import { CHUTE, buildSnowBlower } from './snow-blower-model.js';
 import { paintPlate, onPlateArms } from './plates.js';
 import { msg } from './messages.js';
-import { PLAYER, ROW, drivenBy, glaze } from './driver-glass.js';
+import { CAB_GLASS, PLAYER, ROW, drivenBy, glaze } from './driver-glass.js';
 
 // js/missions-work.js
 // (hud-kit)
@@ -634,7 +634,7 @@ export function buildTipperModel(opts = {}) {
     for (const name of ['wheel_front_left', 'wheel_front_right', 'wheel_back_axis1_left', 'wheel_back_axis1_right', 'wheel_back_axis2_left', 'wheel_back_axis2_right']) {
       wheels.push({ mesh: parts[name], r: TIPPER.wheelR * S, front: name.startsWith('wheel_front') });
     }
-    if (parts[TIPPER_SHELL[1]]) glaze(parts[TIPPER_SHELL[1]], g, { eye: TIPPER_COCKPIT.seat, row: ROW.arbeit, board: 0.62 }); // (whoever drives it, behind its panes)
+    if (parts[TIPPER_SHELL[1]]) glaze(parts[TIPPER_SHELL[1]], g, { eye: TIPPER_COCKPIT.seat, row: ROW.arbeit, board: 0.36, through: CAB_GLASS }); // (whoever drives it, behind its panes)
     model.tilt(-bed.rotation.x);
     return parts;
   });
