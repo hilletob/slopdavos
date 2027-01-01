@@ -332,7 +332,7 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
     const snapOf = (k) => {
       let lo = Infinity;
       for (let j = 0; j <= n; j++) if (bayOf(sK[j]) === k || Math.abs(sK[j] - (mid + (k + 0.5) * w)) < 1e-6 || Math.abs(sK[j] - (mid + (k - 0.5) * w)) < 1e-6) lo = Math.min(lo, top[j]);
-      let y = storeyFrom(house, Math.min(-100, house.base)); // (Filisur lies 600 m under the Davosersee)
+      let y = storeyFrom(house, SPLAYED ? Math.min(-100, house.base) : -100); // (Filisur lies 600 m under the Davosersee)
       while (y + st + W.hi + 0.2 <= lo) y += st;
       return y;
     };
