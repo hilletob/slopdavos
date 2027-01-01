@@ -59,7 +59,17 @@ export function createLoadingScreen({ previous = null, gpuLog = null, skip = '' 
     // This start leaves systems out
     if (skip) note('margin-top:8px;font-size:12px;opacity:.8', `skip: ${skip}`);
   }
+  // (style and paint, then back to the building: it takes the thread for seconds on end, and nothing set before it shows
+  // without a frame of its own; in a tab in the background no frame comes)
+  const painted = () => new Promise((resolve) => { requestAnimationFrame(() => setTimeout(resolve)); setTimeout(resolve, 80); });
   return {
+    /** What is being built from here on ('ground', 'streets', 'houses', 'rails', 'trees'): its line, and it fades in on the
+     *  small map (css/style.css). Resolves once that is on its way to the screen */
+    built(part, text) {
+      say(text);
+      overlay?.classList.add(`has-${part}`);
+      return overlay ? painted() : null;
+    },
     /** The line under the bar (for the shader warm-up, js/shader-warmup.js) */
     status,
     say,

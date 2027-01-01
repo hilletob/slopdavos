@@ -553,7 +553,7 @@ async function initApp() {
   let weatherNow = weather.at(gameClock.total);
   markInit('lighting');
 
-  loading.say('Opening the streets…');
+  await loading.built('ground', msg('Laying out the valley…', 'Das Tal wird angelegt …'));
   const landmarkData = QUALITY.name === 'mobile' ? loadLandmarkData().catch((error) => {
     console.warn('[landmarks] using original models', error);
     return null;
@@ -581,6 +581,7 @@ async function initApp() {
     loading.say('Moving the town…');
     await new Promise((resolve) => setTimeout(resolve, breath));
   }
+  await loading.built('streets', 'Opening the streets…');
   const cityGrid = await buildCityGrid(scene); // (async: the mobile profile pauses within, js/city-grid.js)
   const lakeView = skipped('lake') ? null : buildLakeView(scene, scene.getObjectByName('Davosersee')); // (its level through the year: js/davos-lake.js)
   // (the mobile profile: the ground layers' vertices shared and their normals in bytes at once, js/gpu-memory.js:
@@ -686,6 +687,7 @@ async function initApp() {
   const baked = await landmarkData;
   const landmarks = baked ? createLandmarkStream(scene, baked, compact) : null;
   const model = (key, build) => skipped(key) ? { colliders: [] } : landmarks ? landmarks.add(key, build) : build(scene);
+  await loading.built('houses', msg('Building the houses…', 'Die Häuser werden gebaut …'));
   const firstBuilding = scene.children.length;
   const detailHouses = skipped('detailhouses') ? { colliders: [] } : buildDetailHouses(scene); // houses rebuilt from photographs (js/detail-houses.js)
   const landmarkBuildings = skipped('landmarks') ? { colliders: [] } : buildLandmarkBuildings(scene); // Eisstadion, Kongresszentrum, eau-là-là, Natureisbahn (js/landmark-buildings.js)
@@ -946,6 +948,7 @@ async function initApp() {
   markInit('surroundings');
   await breathe();
   const noVehicles = () => ({ bodies: [], group: null, update: NOOP, collidePlayer: NOOP });
+  await loading.built('rails', msg('Laying the tracks…', 'Die Gleise werden verlegt …'));
   const trams = skipped('traffic') ? noVehicles() : buildTrams(scene);
   if (world && !skipped('traffic')) world.addBuilder(trackBuilder()); // (the track bed cell by cell round the player, js/world-stream.js)
   const rhb = skipped('rhb') ? noVehicles() : buildRhB(scene);
@@ -1019,6 +1022,7 @@ async function initApp() {
   await surveyWalls.prime(WORLD.x, WORLD.z);
 
   await breathe();
+  await loading.built('trees', msg('Planting the trees…', 'Die Bäume werden gepflanzt …'));
   const streetDetails = skipped('details')
     ? { footprints: [], signalIntersections: [], trees: [], knockablePosts: [], audioSignals: [], signalClock: { value: 0 }, update: null }
     : buildStreetDetails(scene);
