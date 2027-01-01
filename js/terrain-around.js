@@ -4,7 +4,7 @@
 // over or under the land one sees.
 // The file's numbers are read where they lie (int16), nothing is unpacked: 1.3 MB, which the surroundings are built from too.
 // The mapped area (`hole`, the terrain grid) is a rectangle or, with `fields` (js/terrain-grid.js), some of its squares of 512 m.
-import { cellOn, cellAt } from './terrain-grid.js';
+import { cellAt } from './terrain-grid.js';
 const EARTH_RADIUS = 6371000, REFRACTION = 0.13;
 
 /** How far the Earth's curvature (less refraction) lowers the relief at (x, z), `inner` m and less from the middle not at all */
@@ -41,13 +41,8 @@ export function ringCuts(ring, hole, tile = 96) {
   };
   return { xs: cuts(ring.cols - 1, i0, i1), zs: cuts(ring.rows - 1, j0, j1) };
 }
-/** Whether (x, z) lies in the area `hole` or on its edge / in it and not on its edge */
+/** Whether (x, z) lies in the area `hole` or on its edge */
 export const onHole = (hole, x, z) => (hole.fields ? cellAt(hole, x, z) >= 0 : x >= hole.minX - 0.01 && x <= hole.maxX + 0.01 && z >= hole.minZ - 0.01 && z <= hole.maxZ + 0.01);
-export const insideHole = (hole, x, z) => {
-  if (!hole.fields) return x > hole.minX + 0.01 && x < hole.maxX - 0.01 && z > hole.minZ + 0.01 && z < hole.maxZ - 0.01;
-  const i = Math.round((x - hole.minX) / hole.cell), j = Math.round((z - hole.minZ) / hole.cell);
-  return cellOn(hole, i, j) && cellOn(hole, i - 1, j) && cellOn(hole, i, j - 1) && cellOn(hole, i - 1, j - 1);
-};
 
 function rings(buffer) {
   const out = [];
