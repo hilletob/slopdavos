@@ -1282,7 +1282,7 @@ const _wrist = new THREE.Vector3();
 // quaternions x 32767, then the hips' centre in mm, int16}): the bones' parents to chain the joints from the pelvis,
 // the crossfade from one clip to the next (s)
 const CLIP_PARENT = [-1, 0, 1, 1, 3, 1, 5, 0, 7, 8, 9, 0, 11, 12, 13];
-const CLIP_FADE = 0.6;
+const CLIP_FADE = 0.9;
 const CLIP_STRIDE = BONE_COUNT * 4 + 3;
 const _clipQ = Array.from({ length: BONE_COUNT }, () => new THREE.Quaternion());
 const _clipQB = Array.from({ length: BONE_COUNT }, () => new THREE.Quaternion());
@@ -2431,8 +2431,9 @@ class PersonRig {
     sampleClip(this.clipA, _clipQ, _clipH);
     if (this.clipB && this.clipFade < 1) {
       sampleClip(this.clipB, _clipQB, _clipHB);
-      for (let b = 0; b < BONE_COUNT; b++) _clipQ[b].copy(_clipQB[b]).slerp(_clipQ[b], this.clipFade);
-      _clipH.lerpVectors(_clipHB, _clipH, this.clipFade);
+      const old = 1 - smooth(0, 1, this.clipFade);
+      for (let b = 0; b < BONE_COUNT; b++) _clipQ[b].slerp(_clipQB[b], old);
+      _clipH.lerp(_clipHB, old);
     }
     qY(_qa, this.yaw);
     // the procedural pelvis joint, the clip's

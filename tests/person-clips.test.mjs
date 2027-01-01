@@ -55,3 +55,25 @@ test('the clip fades out as the walk starts, and a person without clips never sh
   for (let i = 0; i < 60; i++) plain.update(1 / 60, 0, 0, 0, ground);
   assert.equal(plain.clipW, 0);
 });
+
+test('standing people pass from one recorded clip into the next, nothing snaps', async () => {
+  const { readFileSync } = await import('node:fs'), { loadPersonClips } = await import('../js/person-clips.js'), fetched = globalThis.fetch;
+  const file = readFileSync(new URL('../assets/models/person-clips.bin', import.meta.url)), bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.length);
+  globalThis.fetch = async () => ({ ok: true, arrayBuffer: async () => bytes });
+  const lib = await loadPersonClips(); globalThis.fetch = fetched;
+  for (const female of [false, true]) for (const seed of [0.13, 0.41, 0.77]) {
+    const rig = new PersonRig({ seed, female }); rig.setClips(lib.street(female));
+    let was = null, changes = 0, clip = null;
+    for (let i = 0; i < 30 * 200; i++) {
+      rig.update(1 / 30, 0, 0, 0, () => 0);
+      const now = Array.from(rig.pose.slice(0, 120)); if (rig.clipA && rig.clipA.clip !== clip) { clip = rig.clipA.clip; changes++; }
+      if (was) for (let b = 0; b < 15; b++) {
+        let d = 0; for (let k = 0; k < 4; k++) d += now[b * 8 + k] * was[b * 8 + k];
+        const turn = 2 * Math.acos(Math.min(1, Math.abs(d))) * 180 / Math.PI;
+        assert.ok(turn < 19, `${clip?.name} at ${(i / 30).toFixed(1)} s: bone ${b} turns ${turn.toFixed(0)}° in one picture`);
+      }
+      was = now;
+    }
+    assert.ok(changes > 8, `${changes} clips`);
+  }
+});
