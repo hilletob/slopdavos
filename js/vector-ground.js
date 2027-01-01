@@ -11,6 +11,7 @@ import { QUALITY, worldRegion } from './quality.js';
 import { GROUND_KINDS, groundKindNodes } from './ground-kinds.js';
 import { strokePolyline, linePoints, ringDistance, ringBounds, chunkCoverage, tiledPolygon } from './ground-geometry.js';
 import { GROUND_SPORTS } from './ground-sports-data.js';
+import { LARET_GROUND } from './laret-station-data.js';
 import { SEEGALERIE_GROUND } from './seegalerie-lot.js';
 import { GROUND_MARKINGS } from './ground-markings-data.js';
 import { decodeMarkingsCell } from './ground-markings-area.js';
@@ -31,7 +32,7 @@ import { inCleared } from './cleared-sites.js';
 // groundCoverage(): the share of a rectangle the surfaces cover, for the orthophoto loader (js/swissimage.js), which
 // can leave out the photo of a chunk the vector ground covers whole (not yet: QUALITY.orthoSkipCoverage).
 
-export const GROUND_LAYERS = [GROUND_SPORTS, SEEGALERIE_GROUND]; // (the campers' gravel pitches below the Seegalerie laid by hand, js/seegalerie-lot.js)
+export const GROUND_LAYERS = [GROUND_SPORTS, SEEGALERIE_GROUND, LARET_GROUND]; // (the campers' gravel pitches below the Seegalerie laid by hand, js/seegalerie-lot.js)
 // (built whole, or per cell of js/world-stream.js; the markings: streamGroundMarkings)
 const PAVED_LIFT = { yard: 0.06, pavement: 0.07, island: 0.125 }; // (a pavement over the yards, an island over the street)
 const SURFACE_LIFT = 0.06, LINE_LIFT = 0.085, ROAD_PAINT_LIFT = 0.13, SURFACE_EDGE = 4;

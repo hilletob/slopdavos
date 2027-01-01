@@ -8,6 +8,38 @@ export const CHANGELOG = [
     date: '2027-01-01',
     models: [
       {
+        id: 'bahnhof-laret', shots: ['bahnhof-laret-perron'],
+        title: { de: 'Bahnhof Davos Laret nach dem Umbau', en: 'Davos Laret station after its rebuilding' },
+        text: {
+          de: 'Die Rhätische Bahn baut den Bahnhof Davos Laret bis Ende 2027 neu. Im Spiel steht er schon fertig da: zwei Aussenperrons mit Holzdächern auf schwarzen Stahlrahmen, eine Unterführung mit Treppen und Rampen, eine hohe Bruchsteinmauer am Hang, ein Wendeplatz für den Bus und der Bahnübergang am neuen Ort. Die Umrisse stammen aus dem Projektplan der amtlichen Vermessung, das Aussehen der Dächer und der Mauer aus Fotos der Baustelle. Das Aussehen des Diensthauses und die Tiefe der Unterführung sind angenommen.',
+          en: 'The Rhaetian Railway is rebuilding Davos Laret station until the end of 2027. In the game it is already finished: two outer platforms with timber roofs on black steel frames, a subway with stairs and ramps, a high wall of rubble stone against the slope, a turning place for the bus, and the level crossing at its new place. The outlines come from the project plan in the cadastral survey, the look of the roofs and the wall from photographs of the building site. The look of the service house and the depth of the subway are assumed.'
+        }
+      },
+      {
+        id: 'rhb-line', fresh: true, shots: ['rhb-line-glaris', 'rhb-line-zuegen'],
+        title: { de: 'RhB-Lokführer: Davos Laret – Filisur', en: 'RhB driver: Davos Laret – Filisur' },
+        text: {
+          de: 'Die ganze Linie am Stück: 28 km von Laret durch Davos, durch die Zügenschlucht und über den Wiesener Viadukt nach Filisur. Acht Halte nach Fahrplan, in Davos Glaris wartet der Gegenzug. In den Kurven gelten tiefere Geschwindigkeiten, mit T läuft die Zeit auf der Strecke schneller.',
+          en: 'The whole line in one go: 28 km from Laret through Davos, through the Zügen gorge and over the Wiesen viaduct to Filisur. Eight stops by the timetable, with the oncoming train waiting at Davos Glaris. Lower speeds apply in the bends, and T makes time run faster between the stations.'
+        }
+      },
+      {
+        id: 'strassen-ohne-stufen', fresh: 'text',
+        title: { de: 'Strassen und Gleise ohne Stufen', en: 'Streets and tracks without steps' },
+        text: {
+          de: 'In Filisur und an der Hofstrasse sprangen einige Strassen um zwei bis drei Meter; sie steigen jetzt gleichmässig. Die Brücke des Grischunawegs ist eben, und unter den Brücken ragt kein Gras mehr durch die Fahrbahn. Die Bahnlinie nach Monstein fällt gleichmässig, wie in der Vermessung. Die Kronen der Stütz- und Gartenmauern laufen ruhig durch, und Mauern aus Bruchstein haben auch unterhalb von Davos unregelmässige Steine.',
+          en: 'In Filisur and on the Hofstrasse some streets jumped by two to three metres; they now climb evenly. The bridge of the Grischunaweg is level, and no grass comes up through the decks of the bridges any more. The railway towards Monstein falls evenly, as in the survey. The tops of the retaining and garden walls run on smoothly, and walls of rubble stone have irregular stones below Davos too.'
+        }
+      },
+      {
+        id: 'tunnelportale', shots: ['tunnelportale-filisur'],
+        title: { de: 'Tunnelportale aus Bruchstein', en: 'Tunnel portals of rubble stone' },
+        text: {
+          de: 'Die alten Tunnels zwischen Wiesen und Filisur haben gemauerte Portale mit Gewölbesteinen und Abdeckplatte. Zwei Tunnels beginnen jetzt an der Felswand statt ein paar Meter davor, und das Gleis oberhalb von Filisur steigt gleichmässig. Die Masten der Fahrleitung stehen auch auf diesem Abschnitt dort, wo die Vermessung sie zeigt.',
+          en: 'The old tunnels between Wiesen and Filisur have masonry portals with arch stones and a coping. Two tunnels now begin at the rock face instead of a few metres before it, and the track above Filisur climbs evenly. The masts of the overhead line stand where the survey shows them on this stretch too.'
+        }
+      },
+      {
         id: 'ski-in-der-stadt', fresh: 'news', shots: ['ski-in-der-stadt-snowboard'],
         title: { de: 'Mit Ski und Snowboard unterwegs', en: 'On the way with skis and snowboards' },
         text: {

@@ -1251,16 +1251,18 @@ function refineChunk(i0, j0, nc, nr, positions, normals, index, levels) {
   }
   const extra = [], ids = new Map(), tris = [];
   const n0 = nc * nr;
-  const vertex = (c, r, a, b, o) => {
+  const vertex = (c, r, a, b, o, own = fine.res[o + b * V + a]) => {
     // (a corner is the chunk's node, unless the fine level moves it: then every cell round it is fine, and shares it)
-    if (a % R === 0 && b % R === 0 && !fine.res[o + b * V + a]) return (r + b / R) * nc + c + a / R;
-    const key = (r * R + b) * (nc * R + 1) + c * R + a;
-    let id = ids.get(key);
+    if (a % R === 0 && b % R === 0 && !fine.res[o + b * V + a] && Math.abs(own) < 0.05) return (r + b / R) * nc + c + a / R;
+    // (shared by the cells that have it at one height: where a wall runs through the vertex itself, the cell before the wall has it
+    // at the wall's foot and the one behind at its top; of one height for both, a cone of earth stood before the wall)
+    const key = (r * R + b) * (nc * R + 1) + c * R + a, y = base(c, r, a, b) + own, there = ids.get(key) || [];
+    let id = there.find((i) => Math.abs(extra[(i - n0) * 6 + 1] - y) < 0.05);
     if (id !== undefined) return id;
     id = n0 + extra.length / 6;
-    ids.set(key, id);
+    ids.set(key, [...there, id]);
     const x = minX + (i0 + c + a / R) * cell, z = minZ + (j0 + r + b / R) * cell;
-    extra.push(x, base(c, r, a, b) + fine.res[o + b * V + a], z, ...normalAt(x, z, x, z));
+    extra.push(x, y, z, ...normalAt(x, z, x, z));
     return id;
   };
   // (the drawn corners, carving included, interpolated as the cell's triangles; the residual goes on top)
@@ -1284,7 +1286,8 @@ function refineChunk(i0, j0, nc, nr, positions, normals, index, levels) {
     const corner = (a, b) => {
       const x = minX + (i0 + c + a / R) * cell, z = minZ + (j0 + r + b / R) * cell, h0 = base(c, r, a, b), h = [];
       for (let g = 0; g < regions; g++) h.push(h0 + res[cut.at + g * VV + b * V + a]);
-      return { x, z, h, region: cutRegion(cut, x, z), id: () => vertex(c, r, a, b, o) };
+      const region = cutRegion(cut, x, z);
+      return { x, z, h, region, id: () => vertex(c, r, a, b, o, res[cut.at + region * VV + b * V + a]) };
     };
     const onChord = new Map();
     for (let b = 0; b < R; b++) for (let a = 0; a < R; a++) {

@@ -18,7 +18,7 @@ const off = (x, z) => (level(x, z) ? 0 : Math.min(...LEVEL.map((r) => toLine(r, 
 
 // Behind the high wall: what was dug out filled in again up to its top, an even line which the slope 4.5 m behind it says; on behind
 // that the slope as it is
-const BEHIND = 4.5, WALL = [-8, 78], SIGMA = 6, face = (u) => -0.45 - Math.max(0, 1.35 - u) * 0.469; // (the corner on the grid's line x = 3096)
+const BEHIND = 4.5, WALL = [-8, 78], SIGMA = 6, face = (u) => -0.45 - Math.max(0, 1 - u) * 0.488;
 const middle = (ring, n) => ring.slice(0, n).map(([x, z]) => { let best = null; for (let i = 0; i < ring.length; i++) { const a = ring[i], b = ring[(i + 1) % ring.length]; if (Math.hypot(a[0] - x, a[1] - z) < 0.2 || Math.hypot(b[0] - x, b[1] - z) < 0.2) continue; const L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1e-9, t = Math.max(0, Math.min(1, ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / L2)), q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], d = Math.hypot(q[0] - x, q[1] - z); if (!best || d < best.d) best = { d, q }; } return [(x + best.q[0]) / 2, (z + best.q[1]) / 2]; });
 export { middle, level, off };
 
@@ -29,7 +29,7 @@ export function laret(was) {
   const natural = (x, z) => {
     let [u, w] = along(x, z);
     // (a point before the wall seen from behind it: the ground at the wall)
-    if (u > 1.35 && u < 79 && w > -0.6 && w < 12) [x, z] = at(u, w = -0.6);
+    if (u > 1 && u < 79 && w > -0.6 && w < 12) [x, z] = at(u, w = -0.6);
     // (behind the turning place's wall, 3.3 m high, the slope dug off at 40 degrees)
     const back = behindTurn(x, z, 8), y = Math.min(was(x, z), back ? GROUND + 3.3 + back * 0.84 : Infinity), behind = face(u) - w;
     if (!(u > -9 && u < 80 && w < 1 && behind < BEHIND + 5)) return y;
@@ -42,7 +42,7 @@ export function laret(was) {
     // (`from`: the side of a wall the ground is asked on)
     plan: (x, z, from) => (level(from.x, from.z) || (along(from.x, from.z)[1] > -0.4 && off(from.x, from.z) < 2.5 && !behindTurn(from.x, from.z)) ? bed(x) : natural(x, z)),
     walls: [
-      { id: 'hill', kind: 'rubble', top: 'right', pts: [at(-7.5, -4.6), at(1.35, -0.45), at(40, -0.45), at(77.5, -0.1), at(86.8, -3.1)].flat() },
+      { id: 'hill', kind: 'rubble', top: 'right', pts: [...HEAD, at(40, -0.45), at(77.5, -0.1), at(86.8, -3.1)].flat() },
       { id: 'turning', kind: 'concrete', top: 'left', pts: TURN.flat() },
       { id: 'valley', kind: 'concrete', top: 'left', pts: [...LINE.slice(0, -1), ...VALLEY].flat() },
       { id: 'branch', kind: 'concrete', top: 'left', pts: BRANCH.flat() }
@@ -60,6 +60,7 @@ function behindTurn(x, z, reach) {
   }
   return best < (reach || 3) && side > 0 && best + 1e-9;
 }
+const HEAD = [at(-7.5, -4.6), at(1, -0.45)];
 const VALLEY = [[3050.4, -5853.9], [3058.2, -5865.6], [3066.9, -5876.6], [3074, -5884.6], [3081, -5892.1], [3088.9, -5900]];
 // (from the valley platform back to the street; its own line: a cell of the grid holds a corner as two walls only)
 const BRANCH = [[3089.9, -5900], [3108.5, -5885.8]];
