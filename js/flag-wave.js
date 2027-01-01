@@ -7,7 +7,7 @@
 // on, so that a flag's two faces stay together), y how far it sinks (m² from the pole). 0, 0: it is held there.
 
 import * as THREE from 'three/webgpu';
-import { abs, attribute, cos, float, min, normalLocal, positionLocal, positionWorld, renderGroup, sin, texture, uniform, uv, vec3 } from 'three/tsl';
+import { abs, attribute, cos, float, materialReference, min, normalLocal, positionLocal, positionWorld, renderGroup, sin, uniform, vec3 } from 'three/tsl';
 
 // (the phase is summed up here: were it time × speed, every change of the wind would make all flags jump)
 const phase = uniform(0).setGroup(renderGroup), wind = uniform(0.25).setGroup(renderGroup);
@@ -35,14 +35,20 @@ export function flagOffset(fly = attribute('aFly', 'vec2')) {
 /** The folds' light and shade (× the colour): a cloth in the sun is not one flat patch */
 export const flagShade = (fly = attribute('aFly', 'vec2')) => cos(running(abs(fly.x))).mul(min(abs(fly.x), 1)).mul(wind.mul(0.3).add(0.07)).add(1);
 
+const nodes = new Map(); // (out of an atlas or not: one graph each, the atlas read from the material being drawn; js/landmark-buildings.js SIMPLE_SKINS)
+function flagNodes(atlas) {
+  if (!nodes.has(atlas)) {
+    const t = atlas && materialReference('atlas', 'texture');
+    nodes.set(atlas, { colorNode: t ? t.rgb.mul(flagShade()) : vec3(1).mul(flagShade()), positionNode: positionLocal.add(flagOffset()), ...(t && { opacityNode: t.a }) });
+  }
+  return nodes.get(atlas);
+}
 /** The material of flags out of an atlas `map`; without one by the vertex colours */
 export function flagMaterial(map = null, { roughness = 0.8, side = THREE.FrontSide } = {}) {
   const m = new THREE.MeshStandardNodeMaterial({ roughness, metalness: 0, side });
-  const t = map && texture(map, uv());
-  m.vertexColors = !t;
-  m.colorNode = t ? t.rgb.mul(flagShade()) : vec3(1).mul(flagShade());
-  if (t) { m.opacityNode = t.a; m.alphaTest = 0.5; }
-  m.positionNode = positionLocal.add(flagOffset());
+  m.vertexColors = !map;
+  if (map) { m.atlas = map; m.alphaTest = 0.5; }
+  Object.assign(m, flagNodes(!!map));
   return m;
 }
 
