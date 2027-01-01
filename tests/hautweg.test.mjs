@@ -6,7 +6,7 @@ import {
   BURIED, HOUSES, VIEWS, groundOutlines, insideQuarter, outlineRings, onWall, outwardRing, partTop, pointInRing, ringArea2, roofEdges, roofY, solid, storeyOf, wallFrame, wallOut
 } from '../js/hautweg-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
-import { groundHeight } from '../js/terrain.js';
+import { TERRAIN, groundHeight } from '../js/terrain.js';
 
 const osmRing = (id) => {
   const b = DAVOS_DATA.buildings.find((q) => q.id === id);
@@ -225,7 +225,10 @@ test('the floors add up: the storeys between the ground and the eaves, the balco
     // (the ground floor's foot on the lowest ground along its walls)
     const R = outwardRing(h.outline);
     const g = Math.min(...R.flatMap((a, i) => { const F = wallFrame(a, R[(i + 1) % R.length]); return [0, 0.25, 0.5, 0.75, 1].map((f) => groundHeight(...onWall(F, F.len * f, 0.3))); }));
-    assert.ok(Math.abs(h.floor - g) < 1.5, `${h.name}: its floor ${h.floor} off the ground ${g.toFixed(2)}`);
+    // (a house past the map's edge stands on the relief at 50 m, which a summit or a terrace is metres off from)
+    const off = R.some(([x, z]) => x < TERRAIN.minX || z < TERRAIN.minZ);
+    if (off) assert.ok(h.base < g, `${h.name}: its walls end over the ground`);
+    assert.ok(Math.abs(h.floor - g) < (off ? 5.5 : 1.5), `${h.name}: its floor ${h.floor} off the ground ${g.toFixed(2)}`);
     for (const Bl of h.balconies || []) for (const y of Bl.floors) {
       const k = (y - h.floor) / st;
       assert.ok(Math.abs(k - Math.round(k)) < 0.01 && k > 0.99, `${h.name}: a balcony at ${y} off the storeys`);

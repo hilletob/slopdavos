@@ -1,5 +1,6 @@
 import { lakeFloor } from './davos-lake.js';
 import * as THREE from 'three/webgpu';
+import { heightAround } from './terrain-around.js';
 import { parseTerrain, gridHeight, gridHeightOn, gridNormal, subdivideTriangles, cutToGrid, splitAtCuts, cutOf, cutRegion, fillCuts, gridLevels, pickLevel, cutTriangles, fineSlot, fineIn, clearFine, lowerGround, plainHeight, plainHeightOn, sparseArray } from './terrain-grid.js';
 import { cutAtGrid } from './ground-geometry.js';
 import { DAVOS_DATA } from './davos-geodata.js';
@@ -23,7 +24,7 @@ import { ringBounds, ringDistance } from './ground-geometry.js';
 //    (roads, paths, lawns, rivers: subdivided and lifted vertex by vertex), placeOnTerrain() for everything else
 //    (street furniture, trees, facades, …).
 
-const TERRAIN_URL = new URL('../data/davos-terrain.bin', import.meta.url);
+const TERRAIN_URL = new URL('../data/davos-terrain.bin', import.meta.url), AROUND_URL = new URL('../data/davos-surroundings.bin', import.meta.url);
 
 // Heights of the drawn surfaces above the terrain. The engine's flat world has the roadway at 0 and raised sidewalks
 // (0.22 m, city-config.js TOWN_BOUNDS.sidewalkHeight); here the terrain itself is the sidewalk, and the roads are
@@ -103,7 +104,13 @@ async function loadBinary(url) {
 }
 
 // (parsed in a function of its own: the downloaded file, awaited in this module's top level, would stay alive with it)
-const loadTerrain = async () => parseTerrain(await loadBinary(TERRAIN_URL));
+const loadTerrain = async () => {
+  const [ground, around] = await Promise.all([loadBinary(TERRAIN_URL), loadBinary(AROUND_URL)]), grid = parseTerrain(ground);
+  grid.around = heightAround(grid, around, (x, z) => gridHeight(grid, x, z));
+  grid.aroundCell = 50; // m: the cells of its inner ring
+  grid.aroundFile = around; // (js/surroundings.js builds the relief from it)
+  return grid;
+};
 export const TERRAIN = await loadTerrain();
 
 // The rivers and the lake (DAVOS_DATA.water rings, flat [x, z, …])

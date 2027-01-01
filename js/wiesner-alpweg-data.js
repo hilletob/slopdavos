@@ -2424,6 +2424,18 @@ export const HOUSES = [
   }
 ];
 lowerHouses('wiesner-alpweg', HOUSES, STOREY); // (to their measured heights: js/house-heights.js)
+// (the alp's western huts stand past the map's edge, where the ground was once read as level with the edge: their floors lay
+// up to five metres under the slope. On the survey's ground now, by the place of their first corner; the roofs are as measured)
+const ON_THE_SLOPE = [[-9518, 9463, 374.6], [-9514, 9451, 374.5], [-9509, 9429, 374], [-9521, 9433, 377], [-9517, 9410, 373.5], [-9523, 9399, 374.5], [-9516, 9417, 375.5]];
+for (const h of HOUSES) {
+  const at = ON_THE_SLOPE.find(([x, z]) => Math.hypot(h.outline[0][0] - x, h.outline[0][1] - z) < 1);
+  if (!at) continue;
+  const eaves = Math.min(...h.roofs.flatMap((r) => (r.tris || []).flatMap((t) => [t[1], t[4], t[7]]))), up = at[2] - h.floor;
+  h.storey = Math.max(2.6, Math.min(h.storey, eaves - at[2]));
+  h.floor = at[2]; h.base += up; h.winUpTo = h.floor + h.storey;
+  if (h.timber) h.timber.from += up;
+}
+
 
 /**
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their

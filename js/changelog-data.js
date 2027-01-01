@@ -8,6 +8,14 @@ export const CHANGELOG = [
     date: '2027-01-01',
     models: [
       {
+        id: 'kartenrand', shots: ['kartenrand-wiesner-alp'],
+        title: { de: 'Landschaft am Kartenrand', en: 'The land at the edge of the map' },
+        text: {
+          de: 'Ausserhalb der vermessenen Karte lagen Bahn, Strassen und Wälder auf der Höhe des Kartenrands statt auf dem Hang. Sie steckten im Berg oder schwebten, die Bahn im Mittel um fünfzig Meter. Jetzt liegen sie auf der gezeichneten Landschaft. Die westlichen Hütten der Wiesner Alp stehen am Hang statt darin, und der Gipfel der Weissfluh ist auch auf der Nordseite im Sommer schneefrei.',
+          en: 'Outside the surveyed map the railway, roads and woods lay at the height of the edge of the map instead of on the hillside. They were buried in the mountain or floated, the railway by fifty metres on average. Now they lie on the land as drawn. The western huts of the Wiesner Alp stand on the slope instead of in it, and the summit of the Weissfluh is free of snow in summer on its north side too.'
+        }
+      },
+      {
         id: 'gleisbett', shots: ['gleisbett-portal'],
         title: { de: 'Gleisbett der Rhätischen Bahn', en: 'Track bed of the Rhaetian Railway' },
         text: {

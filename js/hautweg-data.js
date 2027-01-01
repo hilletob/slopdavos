@@ -1862,7 +1862,7 @@ export const HOUSES = [
     // and a door are guessed.
     id: 'w326999832', name: 'the building on the Weissfluhgipfel',
     exclude: [{ x: -2788.3, z: -4308, r: 3 }, { x: -2798.4, z: -4321, r: 3 }],
-    floor: 1270.71, storey: 2.65, base: 1269.66, colour: C.stoneGrey, shutters: SHUTTERS.dark, bay: 1.6, plinth: 0.35,
+    floor: 1270.71, storey: 2.65, base: 1265.6, colour: C.stoneGrey, shutters: SHUTTERS.dark, bay: 1.6, plinth: 0.35,
     winUpTo: 1273.36,
     parts: [
       { ring: [[-2797.19, -4309], [-2799.63, -4303.52], [-2785.85, -4297.5], [-2782.95, -4304.13], [-2779.54, -4302.64], [-2776.95, -4307.4], [-2789.1, -4313.03], [-2787.49, -4316.71], [-2791.44, -4318.43], [-2793.51, -4313.69], [-2792.93, -4313.43], [-2795.19, -4308.27]], roof: 0 },

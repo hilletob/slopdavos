@@ -226,6 +226,8 @@ export const plainHeight = (grid, x, z) => plainHeightOn(grid, x, z, x, z);
 export function plainHeightOn(grid, x, z, sx, sz) {
   const { cols, rows, cell, minX, minZ, heights } = grid;
   let u = (x - minX) / cell, v = (z - minZ) / cell;
+  // (off the grid: the relief drawn round it, js/terrain-around.js; a grid without one goes on level from its edge)
+  if (grid.around && (u < 0 || v < 0 || u > cols - 1 || v > rows - 1)) return grid.around(x, z);
   u = u < 0 ? 0 : u > cols - 1 ? cols - 1 : u;
   v = v < 0 ? 0 : v > rows - 1 ? rows - 1 : v;
   let i = Math.floor(u), j = Math.floor(v);
@@ -249,6 +251,11 @@ export function plainHeightOn(grid, x, z, sx, sz) {
 export function gridNormal(grid, x, z, out = { x: 0, y: 1, z: 0 }) {
   const { cols, rows, cell, minX, minZ, heights } = grid;
   let u = (x - minX) / cell, v = (z - minZ) / cell;
+  if (grid.around && (u < 0 || v < 0 || u > cols - 1 || v > rows - 1)) {
+    const e = 0.25, nx = (grid.around(x - e, z) - grid.around(x + e, z)) / (2 * e), nz = (grid.around(x, z - e) - grid.around(x, z + e)) / (2 * e), l = Math.hypot(nx, 1, nz);
+    out.x = nx / l; out.y = 1 / l; out.z = nz / l;
+    return out;
+  }
   u = u < 0 ? 0 : u > cols - 1 ? cols - 1 : u;
   v = v < 0 ? 0 : v > rows - 1 ? rows - 1 : v;
   let i = Math.floor(u), j = Math.floor(v);
@@ -471,8 +478,23 @@ export function cutToGrid(grid, positions) {
     }
     counts[0] = 3;
     const i0 = Math.floor((x0 - minX) / cell), i1 = Math.floor((x1 - minX) / cell), j0 = Math.floor((z0 - minZ) / cell), j1 = Math.floor((z1 - minZ) / cell);
-    if (i0 < 0 || j0 < 0 || i1 > cols - 2 || j1 > rows - 2) { emit(0, tri); continue; } // (off the map)
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    if (i0 < 0 || j0 < 0 || i1 > cols - 2 || j1 > rows - 2) { // (off the map)
+      const C = grid.aroundCell;
+      if (!C) { emit(0, tri); continue; }
+      // (along the triangles of the relief drawn round it, js/surroundings.js; what lies on the grid as everywhere, below)
+      const I = (cols - 1) * cell / C, J = (rows - 1) * cell / C;
+      for (let j = Math.floor((z0 - minZ) / C); j <= Math.floor((z1 - minZ) / C); j++) for (let i = Math.floor((x0 - minX) / C); i <= Math.floor((x1 - minX) / C); i++) {
+        if (i >= 0 && j >= 0 && i < I && j < J) continue;
+        // (a few millimetres off the grid's edge: on it a corner would take the ground of the grid, which runs up and down
+        // between two of the relief's nodes, and pull a piece of the relief's 50 m down with it)
+        const xa = minX + i * C, za = minZ + j * C, e = 0.004, midX = i >= 0 && i < I, midZ = j >= 0 && j < J;
+        const xl = xa + (i === I && midZ ? e : 0), xh = xa + C - (i === -1 && midZ ? e : 0), zl = za + (j === J && midX ? e : 0), zh = za + C - (j === -1 && midX ? e : 0);
+        if (!clip(0, 1, 0, -xl) || !clip(1, -1, 0, xh) || !clip(2, 0, 1, -zl) || !clip(3, 0, -1, zh)) continue;
+        if (clip(4, 1, -1, za - xa)) emit(5, tri);
+        if (clip(4, -1, 1, xa - za)) emit(5, tri);
+      }
+    }
+    for (let j = Math.max(0, j0); j <= Math.min(rows - 2, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(cols - 2, i1); i++) {
       const R = isFine(j * cols + i) ? fine.R : 1, step = cell / R, ox = minX + i * cell, oz = minZ + j * cell;
       for (let b = 0; b < R; b++) for (let a = 0; a < R; a++) {
         const xa = ox + a * step, za = oz + b * step;
@@ -572,12 +594,14 @@ export function splitAtCuts(grid, positions, weights, sources) {
 // `quantile` < 1: the error is the height difference that this share of the nodes stays within instead (a lone spike
 // of a rough relief left out). `secondary(a, b, c)`: full-detail triangles to set aside in a list of their own (the
 // lakes), only for step 1.
+// `fine(i0, i1, j0, j1)`: whether a coarse level draws these cells in full all the same (something lies on them); the
+// coarse cells beside them are fanned to their nodes as along the border.
 // Returns { index (Uint16Array when the nodes allow it), levels: [{ step, start, count, error }], secondary: [] }.
 // (the index list grows in a scratch buffer kept between calls: the terrain's ~570 chunks at the start built theirs in
 // plain arrays, ~270 MB of garbage)
 let levelScratch = new Uint32Array(1 << 16);
 // `view`: the index as a view of that scratch buffer (no copy; valid until the next call: for a caller that only reads it)
-export function gridLevels(nx, nz, ys, steps = [1, 2, 4, 8], { secondary = null, quantile = 1, view = false } = {}) {
+export function gridLevels(nx, nz, ys, steps = [1, 2, 4, 8], { secondary = null, quantile = 1, view = false, fine = null } = {}) {
   const W = nx + 1, at = (i, j) => j * W + i;
   const levels = [], aside = [];
   let out = levelScratch, n = 0;
@@ -598,6 +622,21 @@ export function gridLevels(nx, nz, ys, steps = [1, 2, 4, 8], { secondary = null,
     const xs = lines(nx, step), zs = lines(nz, step);
     let error = 0;
     const errors = quantile < 1 && step > 1 && ys ? new Float32Array(W * (nz + 1)) : null;
+    const C = xs.length - 1, R = zs.length - 1, full = fine && step > 1 ? new Uint8Array(C * R) : null;
+    const isFull = (ci, cj) => full !== null && ci >= 0 && cj >= 0 && ci < C && cj < R && full[cj * C + ci] === 1;
+    // (the sides of a cell on which every node stays: the block's border, and a neighbour in full)
+    const sides = (ci, cj) => [ci === 0 || isFull(ci - 1, cj), ci === C - 1 || isFull(ci + 1, cj), cj === 0 || isFull(ci, cj - 1), cj === R - 1 || isFull(ci, cj + 1)];
+    if (full) {
+      for (let cj = 0; cj < R; cj++) for (let ci = 0; ci < C; ci++) if (fine(xs[ci], xs[ci + 1], zs[cj], zs[cj + 1])) full[cj * C + ci] = 1;
+      // (and a cell between two of them, with no corner left to fan from)
+      for (let more = true; more;) {
+        more = false;
+        for (let cj = 0; cj < R; cj++) for (let ci = 0; ci < C; ci++) {
+          const [l, r, b, t] = sides(ci, cj);
+          if (!isFull(ci, cj) && ((l && r) || (b && t))) { full[cj * C + ci] = 1; more = true; }
+        }
+      }
+    }
     for (let cj = 0; cj + 1 < zs.length; cj++) for (let ci = 0; ci + 1 < xs.length; ci++) {
       const x0 = xs[ci], x1 = xs[ci + 1], z0 = zs[cj], z1 = zs[cj + 1];
       if (step > 1 && ys) {
@@ -611,7 +650,8 @@ export function gridLevels(nx, nz, ys, steps = [1, 2, 4, 8], { secondary = null,
           if (errors) errors[at(i, j)] = e;
         }
       }
-      const left = x0 === 0, right = x1 === nx, bottom = z0 === 0, top = z1 === nz;
+      if (isFull(ci, cj)) { fineCell(x0, x1, z0, z1, step); continue; }
+      const [left, right, bottom, top] = sides(ci, cj);
       if (x1 - x0 === 1 && z1 - z0 === 1 || !(left || right || bottom || top)) {
         const a = at(x0, z0), b = at(x1, z0), c = at(x0, z1), d = at(x1, z1);
         push(a, d, b, step); push(a, c, d, step);

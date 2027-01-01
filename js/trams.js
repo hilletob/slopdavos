@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { float, fract, mix, mx_noise_float, normalGeometry, positionGeometry, positionWorld, smoothstep, step, uv, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DAVOS_DATA } from './davos-geodata.js';
-import { drapeOverlay, surfaceHeight, railSurfaceHeight, ROAD_TOP, OVERPASSES, TERRAIN } from './terrain.js';
+import { drapeOverlay, surfaceHeight, railSurfaceHeight, ROAD_TOP, OVERPASSES } from './terrain.js';
 import { chunkedMeshes } from './scene-culling.js';
 import { QUALITY, worldRegion } from './quality.js';
 import { vehicleContact, resolveVehicleContact, sweptVehicleContact } from './vehicle-physics.js';
@@ -113,16 +113,11 @@ const SLAB_STEP = 1; // m: a plain track's pieces near a slab, classed one by on
 const DECK_STEP = 2; // m: a track's pieces on a deck, each laid at the rails' own height
 const LIFT = 0.05; // m (drapeOverlay's)
 
-// Whether the whole of a piece lies over the terrain's own grid, a cell in from its edge (beyond it, on the Arosa line's
-// last stretch, the ground is the surroundings': js/terrain-grid.js cutToGrid leaves what lies there uncut)
-const onGrid = (x, z) => x > TERRAIN.minX + TERRAIN.cell && x < TERRAIN.maxX - TERRAIN.cell && z > TERRAIN.minZ + TERRAIN.cell && z < TERRAIN.maxZ - TERRAIN.cell;
-const OFF_EDGE = 2; // m: a track's triangles out there
-
 function strips(list, offsets, width, y, region) {
   const geometries = [];
   for (const r of list) {
     // uv: u across the strip (0 left edge, 1 right edge), v the distance along the way in metres (sleepers)
-    const sets = {}; // 'deck', 'grid' (on the terrain's grid), 'off' (beyond it)
+    const sets = {}; // 'deck', 'ground'
     let along = 0;
     const pieces = [];
     for (let i = 2; i < r.pts.length; i += 2) {
@@ -140,7 +135,7 @@ function strips(list, offsets, width, y, region) {
       }
     }
     for (const [ax, az, bx, bz, deck] of pieces) {
-      const set = (sets[deck ? 'deck' : onGrid(ax, az) && onGrid(bx, bz) ? 'grid' : 'off'] ||= { positions: [], uvs: [] }), positions = set.positions, uvs = set.uvs;
+      const set = (sets[deck ? 'deck' : 'ground'] ||= { positions: [], uvs: [] }), positions = set.positions, uvs = set.uvs;
       const L = Math.hypot(bx - ax, bz - az);
       if (L < 0.05) continue;
       // (the mobile profile, js/quality.js worldRadius: the track bed cell by cell round the player, js/world-stream.js)
@@ -168,7 +163,7 @@ function strips(list, offsets, width, y, region) {
       // (on a deck: laid already, above; on the ground cut along the terrain's own triangles, or the ground came up
       // through the ballast and the rails wherever it bends between two of their corners)
       if (lies === 'deck') { geometries.push(g); continue; }
-      geometries.push(drapeOverlay(g, lies === 'grid' ? { surface: 'rail', fit: true, slack: QUALITY.fitSlack } : { surface: 'rail', maxEdge: OFF_EDGE }));
+      geometries.push(drapeOverlay(g, { surface: 'rail', fit: true, slack: QUALITY.fitSlack }));
       g.dispose();
     }
   }

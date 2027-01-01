@@ -2,8 +2,10 @@ import * as THREE from 'three/webgpu';
 import { attribute, float, mix, mx_noise_float, normalWorld, positionWorld, smoothstep, vec3 } from 'three/tsl';
 import { parseTerrain, gridHeight, gridLevels, pickLevel } from './terrain-grid.js';
 import { TERRAIN, groundHeight, drawLevel } from './terrain.js';
+import { curvatureDrop, levelRadius } from './terrain-around.js';
 import { createWaterMaterial } from './tsl-materials.js';
 import { FRAME } from './davos-frame.js';
+import { DAVOS_DATA } from './davos-geodata.js';
 import { winter, freezeWater } from './season.js';
 import { QUALITY } from './quality.js';
 
@@ -14,9 +16,7 @@ import { QUALITY } from './quality.js';
 // surface so that the seam never shows the sky. Beyond the city the Earth's curvature (less refraction) lowers the
 // horizon: ~250 m at 60 km.
 
-const URL_SURROUNDINGS = new URL('../data/davos-surroundings.bin', import.meta.url);
-const EARTH_RADIUS = 6371000, REFRACTION = 0.13;
-const CITY_RADIUS = TERRAIN.maxX; // the curvature is left out within the city (< 0.3 m)
+const CITY_RADIUS = levelRadius(TERRAIN); // the curvature is left out within the city
 // Levels of detail: the coarsest level whose error stays within LOD_TOLERANCE px, the error being what 99% of a tile's
 // nodes stay within (the Alps at 50 and 275 m are rough: their worst spike alone would keep every tile in full)
 const LOD_TOLERANCE = 1.5, LOD_QUANTILE = 0.99;
@@ -32,11 +32,6 @@ function parseRings(buffer) {
   }
   return rings;
 }
-
-const curvatureDrop = (x, z, inner) => {
-  const d = Math.max(0, Math.hypot(x, z) - inner);
-  return (d * d * (1 - REFRACTION)) / (2 * EARTH_RADIUS);
-};
 
 /**
  * One ring in tiles: cells inside `hole` ({ minX, maxX, minZ, maxZ }, the area drawn in more detail, on the ring's
@@ -86,7 +81,7 @@ function lakeDrawer(levels, box, land) {
   };
 }
 
-async function ringMeshes(grid, hole, innerHeight, materials, skirt, { tile = 96, steps = [1, 2, 4, 8], waitForFrame } = {}) {
+async function ringMeshes(grid, hole, innerHeight, materials, skirt, { tile = 96, steps = [1, 2, 4, 8], inUse = null, waitForFrame } = {}) {
   const { cols, rows, cell, minX, minZ, heights } = grid;
   // The distant horizon on mobile needs just one mesh resolution. Keep all
   // boundary nodes where tiles meet or touch the detailed terrain.
@@ -155,7 +150,7 @@ async function ringMeshes(grid, hole, innerHeight, materials, skirt, { tile = 96
     let { g, nc, nr, local, lake } = block(i0, i1, j0, j1);
     // Land and lake triangles (all three corners level) share the vertices; in full detail the lakes take the city's
     // water material so that the Davosersee runs on seamlessly, further off the ground's own lake shading draws them.
-    let { index, levels, secondary } = gridLevels(nc - 1, nr - 1, local, steps, { quantile: LOD_QUANTILE, secondary: (a, b, c) => lake[a] && lake[b] && lake[c] });
+    let { index, levels, secondary } = gridLevels(nc - 1, nr - 1, local, steps, { quantile: LOD_QUANTILE, secondary: (a, b, c) => lake[a] && lake[b] && lake[c], fine: inUse && ((a, b, c, d) => inUse(i0 + a, i0 + b, j0 + c, j0 + d)) });
     if (!QUALITY.surroundingsFull) { ({ g, index, levels } = coarseLevels(g, index, levels)); secondary = []; } // (the lakes: the land's shading)
     g.setIndex(new THREE.BufferAttribute(index, 1));
     g.setDrawRange(levels[0].start, levels[0].count);
@@ -215,7 +210,8 @@ function createMaterial() {
   const lowland = mix(meadow, forest, smoothstep(0.45, 0.6, patches.add(slope.mul(1.4))));
   const rock = mix(vec3(0.13, 0.12, 0.11), vec3(0.2, 0.19, 0.17), fine);
   // Winter (season.js): the snowline drops to the valley floors; woods (the dark patches below ~2100 m) keep a dusting only
-  const lineLow = mix(float(2650), float(700), winter), lineHigh = mix(float(3000), float(1100), winter);
+  // (in summer only the glaciers' height is white: the peaks round Davos are bare, as the aerial picture beside them has them)
+  const lineLow = mix(float(3050), float(700), winter), lineHigh = mix(float(3350), float(1100), winter);
   const snowline = smoothstep(lineLow, lineHigh, altitude.add(fine.mul(250))).mul(smoothstep(mix(float(0.55), float(0.75), winter), 0.3, slope));
   const wooded = smoothstep(0.45, 0.6, patches.add(slope.mul(1.4))).mul(smoothstep(2200, 1900, altitude)).mul(winter).mul(0.6);
   const ground = mix(mix(lowland, rock, smoothstep(2150, 2550, altitude.add(fine.mul(200)))), vec3(0.85, 0.88, 0.92), snowline.mul(float(1).sub(wooded)));
@@ -225,17 +221,42 @@ function createMaterial() {
   return m;
 }
 
+/**
+ * Where the coarse relief of a phone is drawn in full all the same: along the mapped area's edge (its woods run on some
+ * hundred metres) and under the railways, roads and houses beyond it. They lie on the relief's 50 m triangles
+ * (js/terrain-around.js), and at every fourth node only half of them were under the ground.
+ */
+function usedCells(grid, hole) {
+  const { cols, rows, cell, minX, minZ } = grid, C = cols - 1, R = rows - 1, on = new Uint8Array(C * R), EDGE = 8;
+  const i0 = Math.round((hole.minX - minX) / cell), i1 = Math.round((hole.maxX - minX) / cell), j0 = Math.round((hole.minZ - minZ) / cell), j1 = Math.round((hole.maxZ - minZ) / cell);
+  for (let j = Math.max(0, j0 - EDGE); j < Math.min(R, j1 + EDGE); j++) for (let i = Math.max(0, i0 - EDGE); i < Math.min(C, i1 + EDGE); i++) on[j * C + i] = 1;
+  const mark = (x, z) => {
+    const i = Math.floor((x - minX) / cell), j = Math.floor((z - minZ) / cell);
+    if (i >= 0 && j >= 0 && i < C && j < R) on[j * C + i] = 1;
+  };
+  const beyond = (x, z) => x < hole.minX || x > hole.maxX || z < hole.minZ || z > hole.maxZ;
+  for (const { pts } of [...DAVOS_DATA.railways, ...DAVOS_DATA.roads]) for (let k = 2; k < pts.length; k += 2) {
+    const ax = pts[k - 2], az = pts[k - 1], bx = pts[k], bz = pts[k + 1];
+    if (!beyond(ax, az) && !beyond(bx, bz)) continue;
+    const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 10) || 1;
+    for (let s = 0; s <= n; s++) mark(ax + (bx - ax) * s / n, az + (bz - az) * s / n);
+  }
+  for (const { ring } of DAVOS_DATA.buildings) for (let k = 0; k < ring.length; k += 2) mark(ring[k], ring[k + 1]);
+  return (a, b, c, d) => {
+    for (let j = c; j < d; j++) for (let i = a; i < b; i++) if (on[j * C + i]) return true;
+    return false;
+  };
+}
+
 export async function buildSurroundings(scene, waitForFrame) {
-  const res = await fetch(URL_SURROUNDINGS);
-  if (!res.ok) throw new Error(`${URL_SURROUNDINGS}: ${res.status}`);
-  const [mid, far] = parseRings(await res.arrayBuffer());
+  const [mid, far] = parseRings(TERRAIN.aroundFile); // (loaded with the terrain, js/terrain.js)
   const materials = { land: createMaterial(), lake: freezeWater(createWaterMaterial(), { all: true }) };
   const group = new THREE.Group();
   group.name = 'surroundings';
   group.userData.terrain = 'absolute';
   const frame = { minX: TERRAIN.minX, maxX: TERRAIN.maxX, minZ: TERRAIN.minZ, maxZ: TERRAIN.maxZ };
   const midBox = { minX: mid.minX, maxX: mid.maxX, minZ: mid.minZ, maxZ: mid.maxZ };
-  group.add(...await ringMeshes(mid, frame, groundHeight, materials, 15, { waitForFrame }));
+  group.add(...await ringMeshes(mid, frame, groundHeight, materials, 15, { inUse: QUALITY.surroundingsFull ? null : usedCells(mid, frame), waitForFrame }));
   if (waitForFrame) await waitForFrame();
   group.add(...await ringMeshes(far, midBox, (x, z) => gridHeight(mid, x, z), materials, 40, { steps: [1, 2, 4, 8, 16], waitForFrame }));
   // (one shader per material: the precompile pass builds it once, main.js)
