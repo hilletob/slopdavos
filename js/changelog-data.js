@@ -8,6 +8,14 @@ export const CHANGELOG = [
     date: '2027-01-02',
     models: [
       {
+        id: 'boden-uebergaenge',
+        title: { de: 'Boden ohne Kanten', en: 'Ground without edges' },
+        text: {
+          de: 'Wo die Bodenkarte der Orte an das Luftbild grenzt, lief eine gerade Kante durch die Hänge, zum Beispiel beim Wiesener Viadukt. Beide gehen jetzt ineinander über, und helle Flecken in den Wiesen sind gedämpft.',
+          en: 'Where the ground map of the villages meets the aerial picture, a straight edge ran across the slopes, for instance beside the Wiesen viaduct. The two now run into each other, and pale patches in the meadows are toned down.'
+        }
+      },
+      {
         id: 'doerfer-haeuser', shots: ['doerfer-haeuser-schmitten', 'doerfer-haeuser-laret'],
         title: { de: 'Filisur, Schmitten und Laret: richtige Häuser', en: 'Filisur, Schmitten and Laret: real houses' },
         text: {

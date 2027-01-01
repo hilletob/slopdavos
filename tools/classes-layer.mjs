@@ -11,6 +11,7 @@
 // it falls on. Towards tiles without a picture the ground turns to the photo's own colour over the last FADE metres.
 // Which tiles: every one of the 0.25 m floor with a house, the 0.5 m ones with minBuildings, and what lies between them
 // (tools/data/ground-overrides.json `classes`).
+// Afterwards: node tools/cover-edges.mjs (the pictures' edges towards the plain aerial picture).
 // usage: node tools/trace-ground.mjs --layer classes [--only 704-576,768-640] [--review <folder>]
 import fs from 'node:fs';
 import os from 'node:os';

@@ -281,7 +281,7 @@ const groundMaterial = (around = false) => {
     // the ground cover, where the chunk shows it (its orthoMap is then the natural ground's colour): one more texture read
     const covered = uniform(0).onObjectUpdate(({ object }, self) => { self.value = object.userData.classMap ? 1 : 0; });
     const cover = texture(CLASS_NONE, mapUV).onObjectUpdate(({ object }) => object.userData.classMap || CLASS_NONE);
-    const { colour, under } = groundCover({ hard: cover.r, detail: cover.g, natural: node.rgb, p: positionWorld.xz, px: length(fwidth(positionWorld.xz)), simple: QUALITY.simpleMaterials });
+    const { colour, under } = groundCover({ hard: cover.r, detail: cover.g, natural: base, p: positionWorld.xz, px: length(fwidth(positionWorld.xz)), simple: QUALITY.simpleMaterials });
     base = mix(base, mix(colour, under, winter), covered);
   }
   const face = rockFace(base).toVar();
