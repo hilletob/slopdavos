@@ -82,7 +82,8 @@ export function mountainGround(base) {
   const A = ALPINE_TONE, lum = dot(base, vec3(0.2126, 0.7152, 0.0722)), steep = smoothstep(0.95, 0.84, normalWorldGeometry.y);
   // (below the heights the steep slopes only: railway cuttings, gorges, clearings in a wood, pale and blurred beside its dark floor)
   const high = max(smoothstep(A.from, A.to, positionWorld.y), steep.mul(0.85)).mul(float(1).sub(winter));
-  const toned = base.mul(mix(float(1), float(A.dark), smoothstep(A.lo, A.hi, lum).mul(high)));
+  const toned = base.mul(mix(float(1), float(A.dark), smoothstep(A.lo, A.hi, lum).mul(max(high, float(1).sub(winter).mul(0.85)))));
+  // (what lies bright in the photograph, gravel yards and mown slopes, stood white in the valleys too: toned there as well, without the stones)
   const stones = screeTexture(SIMPLE() ? 256 : 512);
   if (SIMPLE()) { // (the phone: the picture at half the size, read once)
     const close = smoothstep(90, 15, positionWorld.sub(cameraPosition).length()), turf = smoothstep(0.98, 1.1, base.g.div(base.r.max(0.002)));

@@ -148,7 +148,8 @@ export function overheadLinePlan() {
   const chains = trackChains(), onMap = (p) => inMap(p.x, p.z);
   const gallery = DAVOS_DATA.railways.find((r) => r.id === SEEHORN_GALLERY)?.pts, portals = gallery ? [gallery.slice(0, 2), gallery.slice(-2)] : [];
   const masts = [], beams = [], holds = [], spans = [], wires = [], feeders = [];
-  const addMast = (x, z, y, top, feeder, ux, uz) => { const m = { x, z, rail: y, base: levelAt(x, z, y), top, feeder, ux, uz }; masts.push(m); return m; };
+  // (beside a viaduct's track, over the valley: on its pier's head, just under the deck)
+  const addMast = (x, z, y, top, feeder, ux, uz) => { const l = levelAt(x, z, y), m = { x, z, rail: y, base: y - l > 3 ? y - 0.75 : l, top, feeder, ux, uz }; masts.push(m); return m; };
   const trackAside = (x, z, own) => { // m to the nearest other track
     let d = Infinity;
     for (const c of chains) if (c !== own) for (let i = 1; i < c.pts.length; i++) {
