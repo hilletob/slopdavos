@@ -795,6 +795,8 @@ function solve(l1, l2) {
   _end.copy(_root).addScaledVector(_d, dist);
 }
 
+const rampTo = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
 /** A body to be posed: a rig, POSES struck with it, its arms */
 export class Poser {
   constructor({ seed = 0.3, scale = 1, female = false } = {}) {
@@ -837,7 +839,7 @@ export class Poser {
       rig.writeBone(foot, _qa, _end);
       _v.copy(j[toe]).sub(j[foot]).multiplyScalar(s).applyQuaternion(_qa).add(_end);
       // (up on the toes of a knee on the ground, they lie flat)
-      const bend = pose.feetR[i][0] > 0.6 && pose.feetR[i][0] < 1.3 ? -pose.feetR[i][0] : 0;
+      const tip = pose.feetR[i][0], bend = -Math.min(tip, 0.9) * rampTo(0.25, 0.8, tip) * (1 - rampTo(1.05, 1.55, tip));
       rig.writeBone(toe, bend ? _qa.multiply(turn(_q, [bend, 0, 0])) : _qa, _v);
     }
     if (blend) this.blend(k);

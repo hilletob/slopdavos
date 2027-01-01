@@ -202,13 +202,18 @@ export function resolve(S, out = blank()) {
   S.g.forEach((h, i) => { out.hands[i].length = 0; out.hands[i].push([h, 1]); });
   return out;
 }
+const _mq = new THREE.Quaternion(), _mf = [new THREE.Quaternion(), new THREE.Quaternion()];
 /** a towards b by k (into a) */
 export function mix(a, b, k) {
   if (k <= 0) return a;
+  // (who turns round on his feet: the feet go the same way round as the hips, half a turn has two)
+  const up = (q) => 1 - 2 * (q.x * q.x + q.z * q.z), onFeet = up(a.q) > 0.7 && up(b.q) > 0.7;
+  if (onFeet) for (let i = 0; i < 2; i++) { a.feet[i].q.premultiply(_mq.copy(a.q).invert()); _mf[i].copy(b.q).invert().multiply(b.feet[i].q); }
   a.p.lerp(b.p, k); a.q.slerp(b.q, k);
   for (let i = 0; i < 3; i++) { a.s[i] = lerp(a.s[i], b.s[i], k); a.h[i] = lerp(a.h[i], b.h[i], k); }
   for (let i = 0; i < 2; i++) {
-    a.feet[i].p.lerp(b.feet[i].p, k); a.feet[i].q.slerp(b.feet[i].q, k);
+    a.feet[i].p.lerp(b.feet[i].p, k);
+    if (onFeet) a.feet[i].q.slerp(_mf[i], k).premultiply(a.q); else a.feet[i].q.slerp(b.feet[i].q, k);
     const list = a.hands[i];
     for (const h of list) h[1] *= 1 - k;
     for (const [spec, w] of b.hands[i]) { const same = list.find((h) => h[0] === spec); if (same) same[1] += w * k; else list.push([spec, w * k]); }
@@ -290,6 +295,24 @@ const IDENTITY = new THREE.Quaternion(), _yaw = new THREE.Quaternion(), UP = new
 export function bonePoint(rig, [bone, x, y, z], out) {
   const a = rig.pose, o = bone * 8;
   return out.set(x, y, z).applyQuaternion(_q.set(a[o], a[o + 1], a[o + 2], a[o + 3])).multiplyScalar(rig.s).add(_o.set(a[o + 4], a[o + 5], a[o + 6]));
+}
+const ARMS = [[B.UPPER_ARM_L, B.FOREARM_L], [B.UPPER_ARM_R, B.FOREARM_R]], FASTEST = 11, _qc = new THREE.Quaternion(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _root = new THREE.Vector3(), _mid = new THREE.Vector3(), _cj = new THREE.Vector3();
+/** No arm turns faster than FASTEST (rad/s) against the body: an elbow would else flip over where the arm points the way it bends */
+function calmArms(who, dt) {
+  const { rig } = who, a = rig.pose, j = rig.bind, s = rig.s, c = B.CHEST * 8, was = who.armsWere ??= [0, 1, 2, 3].map(() => new THREE.Quaternion()), on = who.armsKnown && dt > 0 && dt < 0.12;
+  _qc.set(a[c], a[c + 1], a[c + 2], a[c + 3]);
+  _cj.copy(j[B.CHEST]).applyQuaternion(_qc).multiplyScalar(s).add(_v.set(a[c + 4], a[c + 5], a[c + 6]));
+  ARMS.forEach(([upper, fore], i) => {
+    const turned = (b) => _qb.set(a[b * 8], a[b * 8 + 1], a[b * 8 + 2], a[b * 8 + 3]), keep = (q, k) => { const d = q.angleTo(was[k]), most = FASTEST * dt; if (on && d > most) q.copy(_q.copy(was[k]).slerp(q, most / d)); was[k].copy(q); return on && d > most; };
+    const U = _qa.copy(_qc).invert().multiply(turned(upper)).clone(), F = _qa.copy(turned(upper)).invert().multiply(turned(fore)).clone();
+    const slow = keep(U, i * 2), slower = keep(F, i * 2 + 1);
+    if (!slow && !slower) return;
+    U.premultiply(_qc); F.premultiply(U);
+    _root.copy(j[upper]).sub(j[B.CHEST]).multiplyScalar(s).applyQuaternion(_qc).add(_cj);
+    rig.writeBone(upper, U, _root);
+    rig.writeBone(fore, F, _mid.copy(j[fore]).sub(j[upper]).multiplyScalar(s).applyQuaternion(U).add(_root));
+  });
+  who.armsKnown = true;
 }
 /** Two figures in one hold. at: { x, y, z, yaw }: the pair's middle on the ground and which way its +z looks */
 export class PairPoser {
@@ -448,7 +471,11 @@ export class PairMotion {
     }
     return this;
   }
-  strike(A, C) { this.poser.strike(A, C, this.at, this.turn); }
+  strike(A, C) {
+    this.poser.strike(A, C, this.at, this.turn);
+    const dt = this.clock - (this.struck ?? -1); this.struck = this.clock;
+    for (const who of [A, C]) calmArms(who, dt);
+  }
   /** Where figure 0 or 1 stands now, and looks: { x, z, yaw } */
   spot(w, out = {}) {
     const S = this.now[w], a = this.at.yaw + this.turn, s = Math.sin(a), c = Math.cos(a);

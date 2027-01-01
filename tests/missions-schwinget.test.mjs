@@ -92,3 +92,17 @@ test('the sawdust is level, and one stands on it only while the feast is on', ()
   });
   part.dispose();
 });
+
+test('two who wrestle: no elbow flips over, no leg twists the wrong way round', async () => {
+  const THREE = await import('three/webgpu'), { ringPair } = await import('../js/schwinger-figures.js'), { Poser } = await import('../js/mission-people.js');
+  const UP = [-1, 0, 1, 1, 3, 1, 5, 0, 7, 8, 9, 0, 11, 12, 13]; let seed = 1; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let p = 0; p < 3; p++) {
+    const two = [new Poser({}), new Poser({})], ring = ringPair({ x: 0, y: 0, z: 0, yaw: p }, rand); let was = null;
+    for (let i = 0; i < 60 * 80; i++) {
+      ring.update(1 / 60); ring.motion.strike(...two);
+      const now = two.flatMap((f) => { const q = UP.map((_, b) => new THREE.Quaternion().fromArray(f.rig.pose, b * 8)); return q.map((v, b) => (UP[b] < 0 ? v.clone() : q[UP[b]].clone().invert().multiply(v))); });
+      if (was) now.forEach((q, n) => { const d = q.angleTo(was[n]) * 180 / Math.PI; assert.ok(d < 26, `${ring.motion.clip.id} at ${(i / 60).toFixed(1)} s: bone ${n % 15} turns ${d.toFixed(0)}° in one picture`); });
+      was = now;
+    }
+  }
+});
