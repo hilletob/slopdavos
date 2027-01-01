@@ -106,6 +106,8 @@ npm run data
 | `data:walls` | `tools/build-survey-walls.mjs` | garden walls and outdoor stairs of `data:av` (`data/survey-walls.bin`); run again after the terrain changed |
 | `data:survey-widths` | `tools/measure-survey-widths.mjs` | the streets' widths and pavements of `data:av`, for `data:geo` |
 | `data:grounds` | `tools/survey-grounds.mjs` | yards, street mouths, pavements and islands of `data:av` into `data/ground-markings`; run again after `trace-ground.mjs --layer markings` |
+| `data:village-houses` | `tools/build-village-houses.mjs` | the houses of Filisur, Schmitten and Laret (`js/<village>-data.js`) from swissBUILDINGS3D, the surface model and the federal register; corrections by hand in `tools/data/village-houses-by-hand.json`; run again after the terrain changed there |
+| `data:village-grounds` | `tools/village-grounds.mjs` | the paved plots and street mouths of these villages from `data:av` into `data/ground-markings`; after `data:village-houses` |
 | `data:poles` | `tools/fetch-poles.py` + `tools/find-poles.mjs` | masts beside the lit streets out of swisstopo's laser points (swissSURFACE3D), before `data:lamps` |
 | `data:lamps` | `tools/fetch-lamps.mjs` + `tools/build-lamp-sites.mjs` | street lamps seen by Mapillary (CC BY-SA 4.0) and OpenStreetMap or measured (`data:poles`); without evidence only one or two missing in a row whose spacing is known |
 | `data:decks` | `tools/fetch-bridge-decks.mjs` | swisstopo swissSURFACE3D Raster (HTTP range reads around the bridges) |

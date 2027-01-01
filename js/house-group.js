@@ -298,7 +298,7 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
     drawWall(B, hi, house, part, F, { sK, top, bot, closed: part.closed || isBare(house, F.a, onWall(F, F.len, 0)) });
   }
   // A wall the survey has (a village's `faces`): its top and foot by its own line, sampled at the line's corners and every 0.25 m
-  function face(B, hi, house, { a, b, line, closed }) {
+  function face(B, hi, house, { a, b, line, closed, wood }) {
     const F = wallFrame(a, b), sK = [], top = [], bot = [], n = Math.max(1, Math.ceil(F.len / 0.25)), at = line.map((p) => p[0]);
     for (let k = 0; k <= n; k++) { const s = (F.len * k) / n; if (!at.some((q) => Math.abs(q - s) < 0.02)) at.push(s); }
     at.sort((p, q) => p - q);
@@ -312,7 +312,8 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
       // (where a neighbour begins the foot jumps up: a corner of the line takes the side it stands on)
       bot.push(f === 0 ? y(p[2], p[2]) : f === 1 ? y(q[2], q[2]) : y(p[2], q[2]));
     }
-    drawWall(B, hi, house, {}, F, { sK, top, bot, closed });
+    // (a closed balcony or a bay that hangs over the ground is of timber, whatever the house is built of)
+    drawWall(B, hi, house, wood ? { timber: 'all', colour: house.timber?.colour } : {}, F, { sK, top, bot, closed });
   }
   function drawWall(B, hi, house, part, F, { sK, top, bot, closed }) {
     const scale = house.bay || 1, st = storeyOf(house), W = winOf(house), n = sK.length - 1;
@@ -632,12 +633,18 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
       for (const y of run) {
         pbox(B, F, Bl.s0, Bl.s1, 0, d, y - 0.2, y, K.slab, 'ftu');
         railing(B, F, Bl.s0, Bl.s1, d, y, K);
-        if (run.length > 1) continue;
+        if (run.length > 1 && !SPLAYED) continue;
         railing(B, wallFrame(onWall(F, Bl.s0, 0), onWall(F, Bl.s0, d)), 0.05, d - 0.05, 0, y, K, false);
         railing(B, wallFrame(onWall(F, Bl.s1, d), onWall(F, Bl.s1, 0)), 0.05, d - 0.05, 0, y, K, false);
       }
       if (run.length < 2) continue;
       const y0 = run[0] - 0.2, y1 = run[run.length - 1] + 1.1, colour = house.colour;
+      // (the villages' balconies hang on posts of timber, not between the rendered cheeks of the town's blocks)
+      if (SPLAYED) {
+        const n = Math.max(1, Math.round((Bl.s1 - Bl.s0) / 3.6));
+        for (let k = 0; k <= n; k++) { const s = Bl.s0 + 0.06 + ((Bl.s1 - Bl.s0 - 0.12) * k) / n; pbox(B, F, s - 0.06, s + 0.06, d - 0.13, d - 0.01, y0, y1, K.slab, 'fket'); }
+        continue;
+      }
       pbox(B, F, Bl.s0 - 0.16, Bl.s0, 0, d + 0.02, y0, y1, colour, 'fet');
       pbox(B, F, Bl.s1, Bl.s1 + 0.16, 0, d + 0.02, y0, y1, colour, 'fet');
     }
@@ -934,7 +941,7 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
       for (const Cl of house.clocks || []) clockFace(B, Cl);
       for (const Cr of house.crosses || []) towerCross(B, Cr);
       for (const Gz of house.glazing || []) glazing(B, house, Gz);
-      if (M.decal) for (const Lt of house.letters || []) {
+      if (M.decal || (atlas?.lazy && (atlas.onPhone || !QUALITY.simpleMaterials))) for (const Lt of house.letters || []) {
         const F = wallOut(house, Lt.on[0], Lt.on[1]);
         B.decal(F, Lt.s - Lt.w / 2, Lt.s + Lt.w / 2, Lt.o ?? 0.04, Lt.y0, Lt.y1, Lt.key);
       }

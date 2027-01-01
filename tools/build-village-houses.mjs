@@ -499,7 +499,12 @@ for (const slug of chosen) {
       } else for (const p of f.line) line.push([...p]);
       const taken = free && line.some((p) => p[2] !== null), tall = Math.max(...line.map((p) => p[1] - (p[2] ?? o.lo)));
       if (tall < 0.05) continue;
-      packedFaces.push({ F, line, free, taken, closed: !!L.blind || F.len < 1.3 });
+      // (what hangs over the ground all along with nothing of its own house below: a closed balcony, a bay)
+      const wood = /living|farm/.test(use) && F.len < 16 && f.line.every((p) => {
+        const s = Math.min(F.len - 0.05, Math.max(0.05, p[0])), [x, z] = onWall(F, s, 0.15), own = heightIn(o.roofTris, x, z);
+        return p[2] > groundHeight(x, z) + 1.5 && (inOther(o, x, z) ?? -Infinity) === -Infinity && (inOther(o, ...onWall(F, s, -0.15)) ?? -Infinity) === -Infinity && (own === null || own > p[2] + 0.3);
+      });
+      packedFaces.push({ F, line, free, taken, wood, closed: !!L.blind || F.len < 1.3 });
     }
     // a door, garage and barn doors: in the wall that looks at the road, over level ground
     const doors = [], balconies = [], doorAt = (f, s) => { const g = groundHeight(...onWall(f.F, s, 0.6)); return { g, head: Math.min(...f.line.map((p) => p[1])) - g }; };
@@ -545,12 +550,13 @@ for (const slug of chosen) {
       const c = (await roofColour(o.u, tris)) || [0.11, 0.1, 0.095], sum = c[0] + c[1] + c[2], flat = tris.every((t) => normal(t).n[1] > 0.995);
       const kind = flat ? 2 : use === 'glass' ? 3 : c[0] / sum > 0.4 ? 0 : sum / 3 > 0.24 ? 1 : 0;
       // (the picture's sun is not the game's: taken down, a little more of its colour)
-      const g = sum / 3, tone = L.roof ? C[L.roof] || L.roof : c.map((v) => Math.max(0.02, Math.min(0.6, (g + (v - g) * 1.15) * 0.62)));
+      // (clay more so: through the haze it comes out pale)
+      const g = sum / 3, clay = kind === 0 && c[0] / sum > 0.42, tone = L.roof && !flat ? C[L.roof] || L.roof : c.map((v) => Math.max(0.02, Math.min(0.6, (g + (v - g) * (clay ? 1.7 : 1.15)) * (clay ? 0.55 : 0.62))));
       const reach = o.reaches > 0.12 ? 0 : flat ? 0.12 : use === 'glass' || use === 'wall' || use === 'tank' ? 0.03 : use === 'roof' ? 0.1 : use === 'shed' ? 0.25 : use === 'garage' ? 0.3 : L.eaves ?? (o.register?.y < 1946 && V.style === 'albula' ? 0.4 : V.style === 'laret' ? 0.75 : 0.6);
       const clear = ([x, y, z], [ox2, oz2]) => { const qx = x + ox2 * 0.35, qz = z + oz2 * 0.35; return !((inOther(o, qx, qz) ?? -1e9) > y - 1) && !((heightIn(o.roofTris, qx, qz) ?? -1e9) > y - 0.6); };
       const pts = [], index = new Map(), idx = [];
       for (const t of overhang(tris, reach, clear)) for (const p of t) { const q = p.map((v) => Math.round(v * 100)).join(); if (!index.has(q)) { index.set(q, pts.length); pts.push(p); } idx.push(index.get(q)); }
-      roofs.push([colourIndex(tone.map((v) => Math.round(v * 50) / 50)), L.roofKind ?? kind, pts, idx]);
+      roofs.push([colourIndex(tone.map((v) => Math.round(v * 50) / 50)), flat ? kind : L.roofKind ?? kind, pts, idx]);
     }
     if (!roofs.length) { o.out = 'no roof'; continue; }
     // a roof on posts: at its outline's corners, a hand's breadth in
@@ -599,7 +605,7 @@ for (const slug of chosen) {
       o.osm ? o.part || o.osm.id : 0, [ox, oz], [X(o.x), Z(o.z)], I(floor), I(storey), I(base), colourIndex(L.colour), SHUTTERS[L.shutters], Math.round((L.bay || 1) * 100), timber,
       L.single ? I(floor + storey) : 0, flat(o.ring), o.osm && !o.part ? owners.get(o.osm.id).rest.filter((q) => useOf(q) !== 'roof').map((q) => [o.osm.id, flat(q.ring)]) : [],
       roofs.map(([c, k, p, t]) => [c, k, p.flatMap(([x, y, z]) => [X(x), I(y), Z(z)]), t]),
-      packedFaces.map((f) => { const [bx, bz] = onWall(f.F, f.F.len); return [X(f.F.a[0]), Z(f.F.a[1]), X(bx), Z(bz), f.closed ? 1 : 0, ...line(f)]; }),
+      packedFaces.map((f) => { const [bx, bz] = onWall(f.F, f.F.len); return [X(f.F.a[0]), Z(f.F.a[1]), X(bx), Z(bz), (f.closed ? 1 : 0) + (f.wood ? 2 : 0), ...line(f)]; }),
       doors.map(([f, s, w, c, k]) => [f, I(s), I(w), colourIndex(c), k]), balconies.map(([f, s0, s1, d, rail, floors]) => [f, I(s0), I(s1), I(d), rail, floors.map(I)]),
       chimneys.flatMap((c) => [X(c.x), I(c.y), Z(c.z)]), posts.flatMap((p) => [X(p.x), I(p.y), Z(p.z)]), extras
     ]);
