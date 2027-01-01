@@ -34,6 +34,12 @@ const LAID = SUBWAYS.map((site) => {
 });
 const over = (c, x, z) => c.convex.some((r) => inQuad(r, x, z));
 const cellAt = (cells, x, z) => cells.find((c) => !c.roofed && over(c, x, z)) || cells.find((c) => c.roofed && over(c, x, z));
+/** Whether grass grows at (x, z) in an open cell: on its banks, and on the way itself where that is a meadow (`way`); not at a wall's foot */
+function grassy({ a, b }, x, z, way) {
+  const dx = b.x - a.x, dz = b.z - a.z, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / L2)), v = ((z - a.z) * dx - (x - a.x) * dz) / Math.sqrt(L2);
+  const half = a.half + (b.half - a.half) * t, side = v < 0 ? 'L' : 'R', bank = a[side].w && b[side].w;
+  return Math.abs(v) > half ? !!bank : way && (bank || half - Math.abs(v) > 0.2);
+}
 for (const { site, cells, minX, maxX, minZ, maxZ } of LAID) {
   const quads = cells.filter((c) => c.cut).flatMap((c) => c.convex);
   addStorey({
@@ -41,6 +47,7 @@ for (const { site, cells, minX, maxX, minZ, maxZ } of LAID) {
     // (what terrain-grid.js cutTriangles takes: the quad itself, and a line with its half width for the box round it)
     cuts: cells.filter((c) => c.cut).flatMap((c) => c.convex.map((ring) => ({ ax: c.a.x, az: c.a.z, bx: c.b.x, bz: c.b.z, half: Math.max(c.a.half, c.b.half) + Math.max(c.a.L.w, c.b.L.w, c.a.R.w, c.b.R.w) + 0.5, ring }))),
     floor: (x, z) => { const c = cellAt(cells, x, z); return c ? floorIn(c, x, z) : NaN; },
+    meadow: (x, z) => { const c = cellAt(cells, x, z); return c && !c.roofed && grassy(c, x, z, site.floor === 'grass') ? floorIn(c, x, z) : NaN; },
     deck: (x, z) => {
       const c = cellAt(cells, x, z);
       if (!c || !c.roofed) return NaN;
@@ -50,7 +57,7 @@ for (const { site, cells, minX, maxX, minZ, maxZ } of LAID) {
   });
 }
 
-const FLOOR = { path: [0.27, 0.225, 0.165], asphalt: [0.1, 0.1, 0.102], concrete: [0.25, 0.245, 0.23], step: [0.36, 0.355, 0.34], grass: [0.1, 0.13, 0.05] };
+const FLOOR = { path: [0.27, 0.225, 0.165], asphalt: [0.1, 0.1, 0.102], concrete: [0.25, 0.245, 0.23], step: [0.36, 0.355, 0.34], grass: [0.15, 0.13, 0.085] }; // (grass: the earth under the roof; outside it is the meadow's own ground)
 const STEEL = [0.2, 0.215, 0.22], CEILING = [0.36, 0.355, 0.335], ROCK = [0.13, 0.125, 0.12];
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), e1 = V(), e2 = V(), nn = V(), UP = V(0, 1, 0), DOWN = V(0, -1, 0);
@@ -91,6 +98,8 @@ export function siteFaces({ site, legs, cells }) {
   const wall = new Faces(), plain = new Faces(), light = new Faces(), bank = new Faces(), floor = new Faces(), wallLit = new Faces(), plainLit = new Faces(), colliders = [];
   const kind = KIND[site.kind] ?? KIND.concrete, tone = FLOOR[site.floor] || FLOOR.concrete;
   const edge = (p, sgn, o, y) => V(p.x + p.nx * sgn * (p.half + o), y, p.z + p.nz * sgn * (p.half + o));
+  // (a bank's upper edge lies in the ground it meets, not a hand over it)
+  const crest = (p, S) => (S.w ? Math.min(p.y + S.w / BANK, Math.max(p.y, S.g) + 0.015) : p.y);
   const outward = (p, sgn) => V(p.nx * sgn, 0, p.nz * sgn);
   for (const { leg, stations, cells: own, roof } of legs) {
     const rails = (leg.railing ?? site.railing) !== false;
@@ -124,7 +133,7 @@ export function siteFaces({ site, legs, cells }) {
     const flush = (sgn) => { const r = runs[sgn]; if (r) colliders.push(upright(r.a, r.b, THICK, r.y0, r.y1)); runs[sgn] = null; };
     for (const { a, b, roofed, lid } of own) {
       // (under a roof with lamps the faces shine a little at night; under the sky snow lies on the floor, and where a Loipe goes through)
-      const lit = roofed && leg.lamps !== false, ground0 = lit ? plainLit : roofed && !site.trail ? plain : floor, side0 = lit ? wallLit : wall;
+      const lit = roofed && leg.lamps !== false, ground0 = lit ? plainLit : roofed && !site.trail ? plain : !roofed && site.floor === 'grass' ? bank : floor, side0 = lit ? wallLit : wall;
       const lift = 0.025, drop = Math.abs(a.y - b.y), L = Math.hypot(b.x - a.x, b.z - a.z);
       if (leg.steps && drop / L > 0.3) {
         const n = Math.max(1, Math.round(drop / 0.17)), up = b.y > a.y;
@@ -152,11 +161,13 @@ export function siteFaces({ site, legs, cells }) {
           }
           continue;
         }
-        if (!roofed && A.w && B.w) {
+        // (a bank that runs out to nothing stays one: no corner of a wall where the ramp meets the meadow)
+        const runsOut = (S, O, p) => S.w && !O.w && O.g - p.y < 0.45;
+        if (!roofed && ((A.w && B.w) || runsOut(A, B, b) || runsOut(B, A, a))) {
           flush(sgn);
           // (its upper edge runs on a hand under the ground, no slit between the two)
-          bank.quad(edge(a, sgn, A.w, a.y + A.w / BANK), edge(b, sgn, B.w, b.y + B.w / BANK), edge(b, sgn, B.w + 0.4, b.y + B.w / BANK - 0.12), edge(a, sgn, A.w + 0.4, a.y + A.w / BANK - 0.12), UP);
-          bank.quad(edge(a, sgn, 0, a.y), edge(b, sgn, 0, b.y), edge(b, sgn, B.w, b.y + B.w / BANK), edge(a, sgn, A.w, a.y + A.w / BANK), UP);
+          bank.quad(edge(a, sgn, A.w, crest(a, A)), edge(b, sgn, B.w, crest(b, B)), edge(b, sgn, B.w + 0.4, crest(b, B) - 0.12), edge(a, sgn, A.w + 0.4, crest(a, A) - 0.12), UP);
+          bank.quad(edge(a, sgn, 0, a.y + lift), edge(b, sgn, 0, b.y + lift), edge(b, sgn, B.w, crest(b, B)), edge(a, sgn, A.w, crest(a, A)), UP);
           continue;
         }
         const top = (p, S) => (roofed ? p.y + leg.clear : Math.max(p.y, S.g + CROWN));
@@ -172,7 +183,7 @@ export function siteFaces({ site, legs, cells }) {
         }
         // (a wall's end towards a bank: the bank's cross section)
         for (const [p, S, O] of [[a, A, B], [b, B, A]]) if (!roofed && S.w && !O.w) {
-          const q = [edge(p, sgn, 0, p.y), edge(p, sgn, S.w, p.y + S.w / BANK), edge(p, sgn, 0, p.y + S.w / BANK), edge(p, sgn, 0, p.y + S.w / BANK)], d = V(b.x - a.x, 0, b.z - a.z);
+          const q = [edge(p, sgn, 0, p.y), edge(p, sgn, S.w, crest(p, S)), edge(p, sgn, 0, crest(p, S)), edge(p, sgn, 0, crest(p, S))], d = V(b.x - a.x, 0, b.z - a.z);
           const us = [0, S.w, 0, 0];
           wall.quad(...q, d, { kind, us }); wall.quad(...q, d.clone().negate(), { kind, us });
         }
@@ -203,11 +214,22 @@ export function siteFaces({ site, legs, cells }) {
       if (rails) railing(at(l, top).add(m), at(r, top).add(m));
       colliders.push(upright([l.x + m.x, l.z + m.z], [r.x + m.x, r.z + m.z], HEAD, y + 0.02, top + (!rails ? 0 : RAIL)));
     }
+    // where a ramp between banks comes out of the ground its end is closed up to the ground round it (a corner stood open to the sky there)
+    for (const [p, q] of [[stations[0], stations[1]], [stations.at(-1), stations.at(-2)]]) {
+      if (p.roofed || leg.steps || !(p.L.w || p.R.w)) continue;
+      const into = V(q.x - p.x, 0, q.z - p.z), lo = p.half + p.L.w + 0.4, hi = p.half + p.R.w + 0.4, n = Math.ceil((lo + hi) / 0.3);
+      const at = (k) => {
+        const o = -lo + (k * (lo + hi)) / n, x = p.x + p.nx * o, z = p.z + p.nz * o, side = p[o < 0 ? 'L' : 'R'], w = side.w, up = crest(p, side) - p.y, out = Math.max(0, Math.abs(o) - p.half);
+        const top = p.y + 0.025 + (out > w ? up - 0.12 * ((out - w) / 0.4) : up * (out / (w || 1)));
+        return [V(x, top - 0.4, z), V(x, Math.max(top - 0.3, ground(x, z) + 0.01), z), V(x, top, z)];
+      };
+      for (let k = 0; k < n; k++) { const [a, b, e] = at(k), [c, d, f] = at(k + 1); bank.quad(a, c, d, b, into); bank.quad(a, c, f, e, into.clone().negate()); }
+    }
     // the floor's open ends run on under the ground, no slit where the ground lies a hand lower at one side
     for (const [p, q, end] of [[stations[0], stations[1], 0], [stations.at(-1), stations.at(-2), 1]]) {
       if (p.roofed || leg.steps || (leg.closed || []).includes(end)) continue;
       const d = V(p.x - q.x, 0, p.z - q.z).normalize().multiplyScalar(0.7), l = edge(p, -1, 0, p.y + 0.025), r = edge(p, 1, 0, p.y + 0.025);
-      floor.quad(l, r, r.clone().add(d).setY(p.y - 0.3), l.clone().add(d).setY(p.y - 0.3), UP, { colour: tone });
+      (site.floor === 'grass' ? bank : floor).quad(l, r, r.clone().add(d).setY(p.y - 0.3), l.clone().add(d).setY(p.y - 0.3), UP, { colour: tone });
     }
     // a wall across an end that leads nowhere (`closed`)
     for (const end of leg.closed || []) {

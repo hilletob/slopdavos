@@ -16,7 +16,7 @@ import { LIVE, QUALITY } from './quality.js';
 import { winter, ALPINE_TONE } from './season.js';
 import { flagWind } from './flag-wave.js';
 import { DAVOS_DATA } from './davos-geodata.js';
-import { groundHeight, groundNormal, onMappedWater, streamAt, surfaceHeight } from './terrain.js';
+import { groundHeight, groundNormal, inOpening, meadowFloor, onMappedWater, openingsIn, streamAt, surfaceHeight } from './terrain.js';
 import { standLift, yardsReady } from './drawn-ground.js';
 import { railClearance } from './rail-clearance.js';
 import { GROUND_SPORTS } from './ground-sports-data.js';
@@ -94,11 +94,25 @@ const hardAt = (t, x, z) => {
 // --- Where nothing may grow ---------------------------------------------------------------------------------------------------------
 const boxed = (list) => list.map((s) => ({ s, box: ringBounds(s.ring) }));
 let laid = null, onRails = null;
+const ROUND = [[0, 0], [0.45, 0], [-0.45, 0], [0, 0.45], [0, -0.45]];
+/** Whether the ground is cut open at (x, z) or an arm's length from it (js/subways.js): there blades stood in the air, over the way and on its walls */
+export const cutOpen = (x, z) => openingsIn(x - 0.5, x + 0.5, z - 0.5, z + 0.5).length > 0 && ROUND.some(([a, b]) => inOpening(x + a, z + b));
+/** The height grass grows at, in a cutting to a way below on its banks (js/subways.js), and the ground's normal there */
+export const growHeight = (x, z) => { const m = meadowFloor(x, z); return m === m ? m : groundHeight(x, z); };
+function growNormal(x, z, n) {
+  const y = meadowFloor(x, z);
+  if (y !== y) return groundNormal(x, z, n);
+  const d = 0.15, at = (a, b) => { const m = meadowFloor(x + a, z + b); return m === m ? m : y; }, nx = (at(-d, 0) - at(d, 0)) / (2 * d), nz = (at(0, -d) - at(0, d)) / (2 * d), L = Math.hypot(nx, 1, nz);
+  n.x = nx / L; n.y = 1 / L; n.z = nz / L;
+  return n;
+}
 /** Something laid on the ground at (x, z): a street, a yard, a path, the rails, a pitch, a green, a house, water */
 function covered(x, z, y, inHouse) {
   onRails ??= railClearance(DAVOS_DATA.railways || []);
   laid ??= boxed([...GROUND_SPORTS.sites.flatMap((s) => s.surfaces), ...GOLF.areas.filter((a) => a.kind !== 'rough')]);
-  if (surfaceHeight(x, z) - y > 0.03 || standLift(x, z, y, false) > 0 || onRails(x, z, 0.6) || inHouse(x, z)) return true;
+  const m = meadowFloor(x, z);
+  if (m === m) return false;
+  if (surfaceHeight(x, z) - y > 0.03 || standLift(x, z, y, false) > 0 || onRails(x, z, 0.6) || inHouse(x, z) || cutOpen(x, z)) return true;
   if (x > 384 && x < 428 && z > -186 && z < -161) return true; // (the minigolf at the Waldhuus)
   if (onMappedWater(DAVOS_DATA.water, x, z)) return true;
   const s = streamAt(x, z);
@@ -218,7 +232,7 @@ function buildLayer(scene, layer, tread, inHouse) {
   const cells = new Map(), free = Array.from({ length: slots }, (_, s) => s); // key → { i, j, slot, n }
   let ci = NaN, cj = NaN, queue = [], tile = null;
   const ask = {
-    photo: (x, z) => photoAt(tile, x, z), covered: (x, z, y) => covered(x, z, y, inHouse), height: groundHeight, normal: groundNormal,
+    photo: (x, z) => photoAt(tile, x, z), covered: (x, z, y) => covered(x, z, y, inHouse), height: growHeight, normal: growNormal,
     // (hard ground within 14 m: a lawn that is mown)
     open: (x, z) => { let near = 0; for (let a = 0; a < 8; a++) for (const r of [6, 14]) if (hardAt(tile, x + Math.cos(a * 0.785) * r, z + Math.sin(a * 0.785) * r) > 0.5) near++; return tile.cover ? Math.max(0, 1 - near / 3) : 0.75; }
   };

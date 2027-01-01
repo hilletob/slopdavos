@@ -43,3 +43,15 @@ test('nothing grows where something is laid, on a cliff, or before the house hig
   for (let k = 0; k < NEAR.tufts; k++) assert.ok(a.look[k * 4 + 3] < 0.12);
 });
 test('a slower machine draws less of it', () => assert.ok(LEVELS[0].grass === 0 && LEVELS[1].grass < 0.5 && LEVELS[2].grass > 0.5 && LEVELS[3].grass === 1));
+test('where the ground is cut open for a way below it grass grows on the banks, at their height, and nowhere in the air', async () => {
+  const { laidSubways } = await import('../js/subways.js'), { cutOpen, growHeight } = await import('../js/grass.js'), { groundHeight, inOpening, meadowFloor } = await import('../js/terrain.js');
+  let free = 0, banks = 0;
+  for (const { site, minX, maxX, minZ, maxZ } of laidSubways()) for (let x = minX; x < maxX; x += 0.5) for (let z = minZ; z < maxZ; z += 0.5) {
+    if (!inOpening(x, z)) continue;
+    const m = meadowFloor(x, z);
+    if (m === m) { banks++; assert.ok(growHeight(x, z) === m && m < groundHeight(x, z) + 1.2, `${site.id}: ${x}, ${z}`); } else { free++; assert.ok(cutOpen(x, z)); }
+  }
+  assert.ok(free > 1000 && banks > 500, `${free} ${banks}`);
+  // (the Clavadelerstrasse's: the meadow goes down to the bridge)
+  assert.ok(meadowFloor(-1095, 1884.8) < groundHeight(-1095, 1884.8) - 1.5);
+});
