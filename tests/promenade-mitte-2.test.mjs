@@ -8,14 +8,8 @@ import {
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { groundHeight } from '../js/terrain.js';
 import { SHOPS_DATA } from '../js/shops-data.js';
+import { osmRing } from './helpers/house-geometry.mjs';
 
-const osmRing = (id) => {
-  const b = DAVOS_DATA.buildings.find((q) => q.id === id);
-  if (!b) return null;
-  const r = [];
-  for (let i = 0; i < b.ring.length; i += 2) r.push([b.ring[i], b.ring[i + 1]]);
-  return r;
-};
 const centroid = (ring) => ring.reduce((a, [x, z]) => [a[0] + x / ring.length, a[1] + z / ring.length], [0, 0]);
 // the distance from a point to a ring's walls
 const toWalls = (ring, x, z) => {

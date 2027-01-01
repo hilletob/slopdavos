@@ -6,14 +6,8 @@ import {
 } from '../js/lengmattastrasse-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { groundHeight } from '../js/terrain.js';
+import { distanceToLines, inAnyPart, osmRing } from './helpers/house-geometry.mjs';
 
-const osmRing = (id) => {
-  const b = DAVOS_DATA.buildings.find((q) => q.id === id);
-  if (!b) return null;
-  const r = [];
-  for (let i = 0; i < b.ring.length; i += 2) r.push([b.ring[i], b.ring[i + 1]]);
-  return r;
-};
 // (the brief's fifty-eight buildings, fb-a … fb-yf, by their OpenStreetMap ids, but fb-a: the house at Staflerstrasse 3a
 // (w128856528) stands in the batch of its neighbour w1530833917 (11/1731/976 batch 3), which the quarter west of here rebuilds)
 const BRIEF_IDS = ['w128029444', 'w128029406', 'w128856392', 'w128029424', 'w128029501', 'w128029429', 'w128856522', 'w132451936', 'w128856387', 'w128856390', 'w1530752007', 'w128856483', 'w965237036', 'w128029547', 'w128029532', 'w128029475', 'w128856525', 'w128029480', 'w128029433', 'w1530833911', 'w128856388', 'w128856381', 'w965237035', 'w1447719217', 'w128856538', 'w128856519', 'w128856462', 'w128029546', 'w128029439', 'w128029470', 'w128856454', 'w128029510', 'w128029487', 'w128856437', 'w1530755036', 'w128029548', 'w1530755035', 'w128029490', 'w128029472', 'w128029519', 'w128029484', 'w128029425', 'w1530755040', 'w128029529', 'w128029483', 'w128029432', 'w128029492', 'w128029534', 'w128856501', 'w128856375', 'w128856500', 'w128029504', 'w1530755032', 'w128029524', 'w1530755034', 'w327143870', 'w128029537'];
@@ -145,7 +139,7 @@ test('the outlines: of some size, simple, the walls facing out, every solid part
   // them by more than the player's half width; 5 cm out of every wall (in a recess or a crevice too): outside the other
   // houses' outlines (a house's own fills the few square metres the survey leaves open between its volumes)
   // (a point in a part of any house: a wing standing against its neighbour)
-  const other = (h, x, z) => HOUSES.some((g) => g.parts.some((p) => !p.deck && pointInRing(p.ring, x, z)));
+  const inPart = inAnyPart(HOUSES, pointInRing), other = (h, x, z) => inPart(x, z);
   for (const h of HOUSES) for (const F of outerWalls(h)) {
     let free = F.len >= 2;
     for (let s = 0.25; s < F.len - 0.2; s += 0.5) {
@@ -257,15 +251,7 @@ test('the streets, the lanes, the neighbours: nothing of the street on them', ()
 
 test('the railways\' tracks in the open stay clear: every outline and every part 2.2 m and more from its middle', () => {
   const tracks = DAVOS_DATA.railways.filter((r) => !r.tunnel);
-  const toTrack = (x, z) => {
-    let d = Infinity;
-    for (const r of tracks) for (let i = 0; i + 3 < r.pts.length; i += 2) {
-      const [ax, az, bx, bz] = r.pts.slice(i, i + 4), dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-9;
-      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2));
-      d = Math.min(d, Math.hypot(ax + dx * t - x, az + dz * t - z));
-    }
-    return d;
-  };
+  const toTrack = distanceToLines(tracks);
   for (const h of HOUSES) for (const ring of [...outlineRings(h), ...h.parts.map((p) => p.ring)]) {
     for (let i = 0; i < ring.length; i++) {
       const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length], L = Math.hypot(bx - ax, bz - az);

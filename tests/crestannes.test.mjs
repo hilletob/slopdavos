@@ -6,14 +6,8 @@ import {
 } from '../js/crestannes-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { groundHeight } from '../js/terrain.js';
+import { distanceToLines, inAnyPart, osmRing } from './helpers/house-geometry.mjs';
 
-const osmRing = (id) => {
-  const b = DAVOS_DATA.buildings.find((q) => q.id === id);
-  if (!b) return null;
-  const r = [];
-  for (let i = 0; i < b.ring.length; i += 2) r.push([b.ring[i], b.ring[i + 1]]);
-  return r;
-};
 const IDS = ['w127946896', 'w127946989', 'w1528454932', 'w127947077', 'w127946973', 'w117138685', 'w127946911',
   'w127946998', 'w127946960', 'w1530504572', 'w127946974', 'w127947028', 'w127947051', 'w127946929', 'w127946914',
   'w127946954', 'w127947088', 'w127946923', 'w127946941', 'w127946936', 'w127946961', 'w127946928', 'w127946971',
@@ -140,7 +134,7 @@ test('the outlines: of some size, simple, the walls facing out, every solid part
   // them by more than the player's half width; 5 cm out of every wall (in a recess or a crevice too): outside the other
   // houses' outlines (a house's own fills the few square metres the survey leaves open between its volumes)
   // (a point in a part of any house: the Alpenhof's wing stands against its tower)
-  const other = (h, x, z) => HOUSES.some((g) => g.parts.some((p) => !p.deck && pointInRing(p.ring, x, z)));
+  const inPart = inAnyPart(HOUSES, pointInRing), other = (h, x, z) => inPart(x, z);
   for (const h of HOUSES) for (const F of outerWalls(h)) {
     let free = F.len >= 2;
     for (let s = 0.25; s < F.len - 0.2; s += 0.5) {
@@ -250,15 +244,7 @@ test('the streets, the lanes, the neighbours: nothing of the street on them', ()
 
 test('the railways\' tracks in the open stay clear: every outline and every part 2.2 m and more from its middle', () => {
   const tracks = DAVOS_DATA.railways.filter((r) => !r.tunnel);
-  const toTrack = (x, z) => {
-    let d = Infinity;
-    for (const r of tracks) for (let i = 0; i + 3 < r.pts.length; i += 2) {
-      const [ax, az, bx, bz] = r.pts.slice(i, i + 4), dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-9;
-      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2));
-      d = Math.min(d, Math.hypot(ax + dx * t - x, az + dz * t - z));
-    }
-    return d;
-  };
+  const toTrack = distanceToLines(tracks);
   for (const h of HOUSES) for (const ring of [...outlineRings(h), ...h.parts.map((p) => p.ring)]) {
     for (let i = 0; i < ring.length; i++) {
       const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length], L = Math.hypot(bx - ax, bz - az);

@@ -8,14 +8,8 @@ import {
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { SHOPS_DATA } from '../js/shops-data.js';
 import { groundHeight } from '../js/terrain.js';
+import { osmRing } from './helpers/house-geometry.mjs';
 
-const osmRing = (id) => {
-  const b = DAVOS_DATA.buildings.find((q) => q.id === id);
-  if (!b) return null;
-  const r = [];
-  for (let i = 0; i < b.ring.length; i += 2) r.push([b.ring[i], b.ring[i + 1]]);
-  return r;
-};
 const IDS = ['w118240371', 'w116881237', 'w118240624', 'w126895319', 'w118240628'];
 const near = ([x, z]) => x > 470 && x < 600 && z > -1110 && z < -840;
 // (the distance from a point to a ring's edges)

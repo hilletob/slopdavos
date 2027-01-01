@@ -5,15 +5,8 @@ import {
   TALSTRASSE_CHALET as D, groundOutlines, houseWall, insideHouse, namedWall, onWall, outwardRing, pointInRing, ringArea2, roofRing, roofY, toLocal,
   wallFrame, wingWall
 } from '../js/talstrasse-chalet-data.js';
-import { DAVOS_DATA } from '../js/davos-geodata.js';
+import { osmRing } from './helpers/house-geometry.mjs';
 
-const osmRing = (id) => {
-  const b = DAVOS_DATA.buildings.find((q) => q.id === id);
-  if (!b) return null;
-  const r = [];
-  for (let i = 0; i < b.ring.length; i += 2) r.push([b.ring[i], b.ring[i + 1]]);
-  return r;
-};
 
 test('the chalet\'s outlines: of some size, the walls facing out, the wing against the house', () => {
   for (const ring of groundOutlines()) {

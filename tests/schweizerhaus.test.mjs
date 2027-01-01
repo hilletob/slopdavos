@@ -5,14 +5,8 @@ import {
   SCHWEIZERHAUS as D, arcadePosts, bays, crossOutline, crossRoofY, groundOutline, insideHouse, loggiaPosts, mainRoofY, northGable, onWall, outwardRing,
   pointInRing, ringArea2, roofYAt, toLocal, toWorld, wallFrame, westFront
 } from '../js/schweizerhaus-data.js';
-import { DAVOS_DATA } from '../js/davos-geodata.js';
+import { osmRing } from './helpers/house-geometry.mjs';
 
-const osmRing = (id) => {
-  const b = DAVOS_DATA.buildings.find((q) => q.id === id);
-  const r = [];
-  for (let i = 0; i < b.ring.length; i += 2) r.push([b.ring[i], b.ring[i + 1]]);
-  return r;
-};
 
 test('the outlines: of some size, the walls facing out, on the survey\'s corners, near OSM\'s footprint', () => {
   for (const ring of [...D.parts.map((p) => p.ring), groundOutline()]) {

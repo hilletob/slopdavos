@@ -6,17 +6,11 @@ import {
   upperWalls, wallFrame, wallProfile
 } from '../js/dischma-row-b-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
+import { osmRing } from './helpers/house-geometry.mjs';
 
 const IDS = ['w1392139529', 'w126895399', 'w126895390', 'w126895445', 'w784516261', 'w1527839862', 'w126895359', 'w126895321', 'w126895479',
   'w126895483', 'w126895337', 'w126895333', 'w126895327', 'w126895403', 'w126895454', 'w126895473', 'w126895422', 'w1528041322', 'w126895316',
   'w126895472', 'w126895394', 'w126895465', 'w126895395', 'w126895484'];
-const osmRing = (id) => {
-  const b = DAVOS_DATA.buildings.find((q) => q.id === id);
-  if (!b) return null;
-  const r = [];
-  for (let i = 0; i < b.ring.length; i += 2) r.push([b.ring[i], b.ring[i + 1]]);
-  return r;
-};
 
 test('every house of the row, each an OpenStreetMap building, its surveyed batches left out', () => {
   assert.deepEqual(D.houses.map((h) => h.id).sort(), [...IDS].sort());

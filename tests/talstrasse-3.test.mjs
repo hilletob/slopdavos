@@ -7,14 +7,8 @@ import {
 } from '../js/talstrasse-3-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { KONGRESS } from '../js/landmark-buildings-data.js';
+import { osmRing } from './helpers/house-geometry.mjs';
 
-const osmRing = (id) => {
-  const b = DAVOS_DATA.buildings.find((q) => q.id === id);
-  if (!b) return null;
-  const r = [];
-  for (let i = 0; i < b.ring.length; i += 2) r.push([b.ring[i], b.ring[i + 1]]);
-  return r;
-};
 // how far a point lies from a ring's edges, and how far inside it (0 outside)
 const edgeDistance = (ring, x, z) => {
   let d = Infinity;

@@ -7,17 +7,11 @@ import {
 } from '../js/boertjistrasse-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { groundHeight } from '../js/terrain.js';
+import { osmRing } from './helpers/house-geometry.mjs';
 
 // (the street's box: every house, its roads and its neighbours inside)
 const BOX = { x0: -20, x1: 380, z0: -1420, z1: -1080 };
 const inBox = (x, z) => x > BOX.x0 && x < BOX.x1 && z > BOX.z0 && z < BOX.z1;
-const osmRing = (id) => {
-  const b = DAVOS_DATA.buildings.find((q) => q.id === id);
-  if (!b) return null;
-  const r = [];
-  for (let i = 0; i < b.ring.length; i += 2) r.push([b.ring[i], b.ring[i + 1]]);
-  return r;
-};
 const IDS = ['w118240334', 'w118240515', 'w118240348', 'w118240651', 'w118240668', 'w118240585', 'w118240350', 'w118240541',
   'w118240382', 'w118240519', 'w118240325', 'w118240570', 'w1527742195', 'w921853332', 'w118240576', 'w118240596', 'w118240397',
   'w118240608', 'w118240354', 'w118240346', 'w118240409', 'w118240338', 'w118240554', 'w118240565'];

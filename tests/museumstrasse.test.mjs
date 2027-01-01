@@ -6,14 +6,8 @@ import {
   unionRings, wallFrame, wallOut
 } from '../js/museumstrasse-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
+import { osmRing } from './helpers/house-geometry.mjs';
 
-const osmRing = (id) => {
-  const b = DAVOS_DATA.buildings.find((q) => q.id === id);
-  if (!b) return null;
-  const r = [];
-  for (let i = 0; i < b.ring.length; i += 2) r.push([b.ring[i], b.ring[i + 1]]);
-  return r;
-};
 const IDS = ['w213404324', 'w1527437013', 'w117012345', 'w116881247', 'w116881228', 'w127034379', 'w127034344', 'w127034504', 'w127034271',
   'w127034515', 'w127034488', 'w1237213285', 'w127034439'];
 // (the distance from a point to a ring's edges)

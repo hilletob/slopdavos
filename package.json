@@ -26,7 +26,7 @@
     "update:buildings": "node tools/update-swissbuildings3d.mjs",
     "serve": "python3 tools/serve.py 8765",
     "test": "node --test tests/*.cjs tests/*.mjs",
-    "lint": "eslint js tools tests sw.js",
+    "lint": "eslint --concurrency=auto js tools tests sw.js",
     "data:swissimage": "node tools/fetch-swissimage.mjs",
     "data:swissimage-around": "node tools/fetch-swissimage-around.mjs",
     "data:roofs": "node tools/build-roof-atlases.mjs",

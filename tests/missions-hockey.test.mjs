@@ -5,10 +5,10 @@ import { ARENA_RINK, HOCKEY_PENALTY_MISSION, createArenaMatch, seededRandom } fr
 import { POND, POND_MISSION, POND_RINK, createPondMatch, inPond } from '../js/missions-data-outdoor.js';
 import { germanOf } from '../js/messages.js';
 import { medalFor } from '../js/missions-progress.js';
-import { DT, decent, good, masher, oneTrick, playMatch } from './helpers/hockey-bots.mjs';
+import { DT, decent, masher, oneTrick, playMatch } from './helpers/hockey-bots.mjs';
 
-// tests/missions-hockey.test.mjs — the hockey engine (js/missions-data-hockey.js): the ice, the duels, the goalie, and
-// whole matches played by bots (tests/helpers/hockey-bots.mjs) with seeds, which hold the balance where it was tuned.
+// tests/missions-hockey.test.mjs — the hockey engine (js/missions-data-hockey.js): the ice, the duels, the goalie, the
+// picture and the words. The balance, in whole matches played by bots: missions-hockey-matches.test.mjs, -pond.test.mjs.
 
 const none = { x: 0, y: 0, shoot: false, pass: false, sprint: false };
 const step = (g, inp = none, n = 1) => { for (let i = 0; i < n; i++) stepMatch(g, DT, { ...none, ...inp }); };
@@ -282,105 +282,7 @@ test('the goalie: he covers a puck under him, gives rebounds, and a pass across 
   assert.ok(chance(g, 0, 20, 0) > chance(g, 0, 8, 0) && chance(g, 0, 20, 0) > chance(g, 0, 24, 9), 'near and in front is better');
 });
 
-// --- Whole matches -------------------------------------------------------------------------------------------------------------------------
-const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);
-const sum = (l, f) => l.reduce((a, g) => a + f(g), 0) / l.length;
-const wins = (l) => l.filter((g) => g.us > g.them).length;
-/** Nothing stuck, nothing lost: the puck and everybody on the ice at all times, the clock always moving on */
-function sound(g, rink) {
-  let last = 0, at = 0;
-  return (m, t) => {
-    if (m.played + m.t !== last) { last = m.played + m.t; at = t; }
-    // (asked thirteen thousand times a match: the words are put together only when something is wrong)
-    if (t - at >= 1) assert.fail('the match stands still');
-    for (const p of m.players) if (!(Math.abs(p.x) <= rink.halfL + 2 && Math.abs(p.y) <= 30)) assert.fail(`player ${p.i} (${p.x}, ${p.y})`);
-    const k = m.puck;
-    if (!(Math.abs(k.x) <= (rink === ARENA_RINK ? 30.01 : 32) && Math.abs(k.y) <= (rink === ARENA_RINK ? 15.01 : 30) && k.z < 6)) assert.fail(`the puck (${k.x}, ${k.y}, ${k.z})`);
-  };
-}
-
-const reach = (l, m, step) => { const order = ['bronze', 'silver', 'gold']; return l.filter((g) => order.indexOf(medalFor(matchLead(g), m.medals, true)) >= order.indexOf(step)).length; };
-
-test('the HCD\'s match, five against five: goals, shots and saves on both sides, and the steps of the pay where they belong', () => {
-  const played = (bot, seeds = SEEDS) => seeds.map((s) => playMatch(s, bot(s), { watch: sound(null, ARENA_RINK) }));
-  const mash = played(masher, SEEDS.slice(0, 20)), fair = played(decent), best = played(good), M = HOCKEY_PENALTY_MISSION;
-  assert.ok(wins(mash) <= 3, `the masher wins ${wins(mash)} of 20`);
-  assert.ok(wins(fair) >= 26 && wins(fair) <= 38, `the decent player wins ${wins(fair)} of 40`);
-  assert.ok(reach(fair, M, 'silver') >= 18, `the decent player reaches silver ${reach(fair, M, 'silver')} times of 40`);
-  assert.ok(reach(best, M, 'gold') >= 15 && reach(best, M, 'silver') >= 24, `the good one gold ${reach(best, M, 'gold')} times, silver ${reach(best, M, 'silver')}`);
-  assert.ok(reach(fair, M, 'gold') <= 24, 'and gold is no gift');
-  for (const l of [mash, fair, best]) {
-    assert.ok(l.every((g) => g.phase === 'done' && g.n === 5 && g.players.length === 10), 'they all end');
-    assert.ok(l.every((g) => g.us !== g.them), 'and none in a draw');
-    const goals = sum(l, (g) => g.us + g.them);
-    assert.ok(goals > 2.8 && goals < 8, `${goals.toFixed(1)} goals a match`);
-  }
-  assert.ok(sum(fair, (g) => g.stats.shots[0]) > 6 && sum(fair, (g) => g.stats.shots[1]) > 3, 'shots on both sides');
-  assert.ok(sum(fair, (g) => g.stats.saves[0]) > 1.8 && sum(fair, (g) => g.stats.saves[1]) > 3, 'saves on both sides');
-  assert.ok(sum(fair, (g) => g.log.filter((e) => e.why === 'stuck').length) < 0.3, 'hardly ever a stuck puck');
-  const took = sum(fair, (g) => g.took);
-  assert.ok(took > 190 && took < 260, `${took.toFixed(0)} s with the stoppages`);
-  // who stands there gets nothing
-  assert.equal(reach(SEEDS.slice(0, 20).map((s) => playMatch(s, () => none)), M, 'bronze'), 0);
-});
-
-test('five of them keep their places: nobody crowds the puck, the points and the box hold', () => {
-  let near = 0, most = 0, n = 0, points = 0, attack = 0, box = 0, own = 0;
-  for (const s of [1, 2, 3, 4, 5, 6, 7, 8]) playMatch(s, decent(s), { watch: (g) => {
-    if (g.phase !== 'play') return;
-    n++;
-    for (const side of g.sides) { const c = side.filter((p) => Math.hypot(p.x - g.puck.x, p.y - g.puck.y) < 3).length; near += c / 2; if (c >= 4) most++; }
-    const h = g.puck.holder;
-    if (h >= 0 && h < 3 && g.puck.x > 14) { attack++; points += g.sides[0].filter((p) => p.slot > 2 && p.x > 3 && p.x < 15).length; }
-    if (h >= 5 && g.puck.x < -14) { own++; box += g.sides[0].filter((p) => p.x < -8).length; }
-  } });
-  assert.ok(near / n < 1.4, `${(near / n).toFixed(2)} of a team within 3 m of the puck`);
-  assert.ok(most / n < 0.02, `four of a team at it ${((100 * most) / n).toFixed(1)} % of the time`);
-  assert.ok(points / attack > 1.3, `${(points / attack).toFixed(2)} at the points while the forwards attack`);
-  assert.ok(box / own > 3.4, `${(box / own).toFixed(2)} back in the own zone`);
-});
-
-test('the Lions get better from period to period', () => {
-  const them = [0, 0, 0], us = [0, 0, 0];
-  for (const s of SEEDS) { let p = 1; playMatch(s + 100, decent(s), { watch: (g) => { for (const e of g.log.splice(0)) if (e.kind === 'goal' && !e.so) (e.team ? them : us)[p - 1]++; p = g.period; } }); }
-  assert.ok(us[0] - them[0] > us[2] - them[2] + 4, `us ${us.join(' ')}, them ${them.join(' ')}`);
-});
-
-test('a draw goes to penalties, in turns, and they are decided', () => {
-  let seen = 0;
-  for (const s of SEEDS) {
-    const g = createArenaMatch(s);
-    startMatch(g);
-    g.phase = 'play'; g.period = 3; g.clock = 59.99; g.us = g.them = 2;
-    const b = decent(s);
-    for (let t = 0; t < 400 && g.phase !== 'done'; t += DT) stepMatch(g, DT, b(g, DT));
-    assert.equal(g.phase, 'done');
-    if (!g.so) continue; // (somebody scored as the horn went)
-    seen++;
-    const n = g.so.us.length, m = g.so.them.length;
-    assert.ok(n - m === 0 || n - m === 1, 'in turns');
-    assert.equal(Math.abs(g.us - g.them), 1);
-    assert.ok(Math.max(n, m) <= g.rules.soMax);
-  }
-  assert.ok(seen > 30);
-});
-
-test('the pond: three against three, to five or the clock, then the next goal', () => {
-  const all = SEEDS.concat(SEEDS.map((s) => s + 40)), play = (bot, seeds = all) => seeds.map((s) => playMatch(s + 500, bot(s), { rink: POND_RINK, rules: createPondMatch(1).rules, watch: sound(null, POND_RINK) }));
-  const mash = play(masher, SEEDS.slice(0, 20)), fair = play(decent), best = play(good), M = POND_MISSION;
-  for (const g of [...mash, ...fair, ...best]) {
-    assert.equal(g.phase, 'done');
-    assert.equal(g.players.length, 6);
-    assert.ok(Math.max(g.us, g.them) === POND.firstTo || g.clock >= POND.clockS - 0.1, `${g.us}:${g.them} at ${g.clock}`);
-    assert.ok(g.us <= POND.firstTo && g.them <= POND.firstTo && g.clock <= POND.capS + 1);
-  }
-  assert.ok(wins(mash) <= 3, `the masher wins ${wins(mash)} of 20`);
-  assert.ok(wins(fair) >= 48 && wins(fair) <= 74, `the decent player wins ${wins(fair)} of 80`);
-  assert.ok(reach(fair, M, 'silver') >= 36, `the decent player reaches silver ${reach(fair, M, 'silver')} times of 80`);
-  assert.ok(reach(best, M, 'gold') >= 28, `the good one gold ${reach(best, M, 'gold')} times of 80`);
-  assert.equal(reach(play(() => () => none, SEEDS.slice(0, 20)), M, 'bronze'), 0, 'who stands there gets nothing');
-});
-
+// --- The pond's goal, the picture, the words (whole matches: tests/missions-hockey-matches.test.mjs, -pond.test.mjs) -------------------------
 test('the pond\'s goal: between the boots and under the jackets\' height it counts, over them or beside them it does not', () => {
   const shot = (y, z) => {
     const g = scene({}, { rink: POND_RINK, skaters: 3 });

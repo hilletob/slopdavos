@@ -6,14 +6,8 @@ import {
 } from '../js/hoehwaldstrasse-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { groundHeight } from '../js/terrain.js';
+import { inAnyPart, osmRing } from './helpers/house-geometry.mjs';
 
-const osmRing = (id) => {
-  const b = DAVOS_DATA.buildings.find((q) => q.id === id);
-  if (!b) return null;
-  const r = [];
-  for (let i = 0; i < b.ring.length; i += 2) r.push([b.ring[i], b.ring[i + 1]]);
-  return r;
-};
 const IDS = ['w1528079714', 'w113751619', 'w116881259', 'w116881253', 'w116881181', 'w116881288', 'w1396581185', 'w116881217', 'w116881145',
   'w116881258', 'w116881138', 'w116881273', 'w116881175', 'w116881254', 'w116881172', 'w116881269', 'w116881244', 'w116881290'];
 // (the neighbours a house's batch holds, which OpenStreetMap draws apart)
@@ -116,7 +110,7 @@ test('the outlines: of some size, simple, the walls facing out, every solid part
   // them by more than the player's half width; 5 cm out of every wall (in a recess or a crevice too): outside the other
   // houses' outlines (a house's own fills the few square metres the survey leaves open between its volumes)
   // (a point in a part of any house: a wing standing against its house)
-  const other = (h, x, z) => HOUSES.some((g) => g.parts.some((p) => !p.deck && pointInRing(p.ring, x, z)));
+  const inPart = inAnyPart(HOUSES, pointInRing), other = (h, x, z) => inPart(x, z);
   for (const h of HOUSES) for (const F of outerWalls(h)) {
     let free = F.len >= 2;
     for (let s = 0.25; s < F.len - 0.2; s += 0.5) {

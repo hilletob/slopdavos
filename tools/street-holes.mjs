@@ -60,9 +60,13 @@ function cutOffsets(view, g) {
   return out;
 }
 
+// (read once as long as nobody writes in it: every stretch looks at the file four times, 130 MB of heights each)
+const PARSED = new WeakMap();
+const parsed = (buffer) => { let g = PARSED.get(buffer); if (!g) PARSED.set(buffer, (g = parseTerrain(buffer))); return g; };
+
 /** The terrain file with the cells `add` drawn fine as well, their surface as it was (residuals zero) */
 function withFineCells(buffer, add) {
-  const g = parseTerrain(buffer), V2 = (g.fine.R + 1) ** 2, count = g.fine.res.length / V2, b = Buffer.from(buffer);
+  const g = parsed(buffer), V2 = (g.fine.R + 1) ** 2, count = g.fine.res.length / V2, b = Buffer.from(buffer);
   const headAt = 24 + g.heights.length * 2, listAt = headAt + 10, resAt = listAt + count * 4, size = V2 * 2;
   const cells = [];
   for (let c = 0; c < count; c++) cells.push({ k: b.readUInt32LE(listAt + c * 4), res: b.subarray(resAt + c * size, resAt + (c + 1) * size) });
@@ -86,10 +90,10 @@ export function fillStreetHoles(file, roads = DAVOS_DATA.roads, rounds = 5) {
   let buffer = file, moved = 0;
   // (one stretch at a time, the deepest first, and only where the streets round it are the better for it: at a junction
   // of two streets at different heights one's level is the other's pit)
-  for (const spot of layStreets(file.slice(0), roads, true).spots.sort((p, q) => q.drop - p.drop)) {
+  for (const spot of layStreets(file, roads, true).spots.sort((p, q) => q.drop - p.drop)) {
     const near = ways.filter((w) => { for (let i = 0; i < w.pts.length; i += 2) if (Math.hypot(w.pts[i] - spot.x, w.pts[i + 1] - spot.z) < ROUND + 60) return true; return false; });
     if (spot.metres > LONGEST) continue; // (no pit: a road along a steep hillside without a bed of its own)
-    const plan = layStreets(buffer.slice(0), roads, true, spot);
+    const plan = layStreets(buffer, roads, true, spot);
     if (!plan.cells.size) continue;
     const next = withFineCells(buffer, plan.cells), laid = layStreets(next, roads, false, spot);
     const was = broken(buffer, near, spot), is = broken(next, near, spot);
@@ -109,7 +113,7 @@ const LEFT_ALONE = new Set(['w606814606']);
 const drivable = (roads) => roads.filter((r) => !LEFT_ALONE.has(r.id) && KINDS.test(r.kind) && !r.bridge && !r.tunnel && r.width >= 2.8);
 /** How broken the streets within ROUND m of `spot` are: the drops across, summed and the worst */
 function broken(buffer, ways, spot) {
-  const g = parseTerrain(buffer);
+  const g = parsed(buffer);
   let sum = 0, most = 0;
   for (const w of ways) for (const q of samplesOf(w, (x, z) => gridHeight(g, x, z))) {
     if (!q.bad || Math.hypot(q.x - spot.x, q.z - spot.z) > ROUND) continue;
@@ -121,7 +125,7 @@ function broken(buffer, ways, spot) {
 }
 /** The work of fillStreetHoles in `buffer`, in place; `plan`: only what would move ({ cells }); `only`: this stretch alone */
 function layStreets(buffer, roads, plan, only = null) {
-  const g = parseTerrain(buffer), f = g.fine, spots = [];
+  const g = plan ? parsed(buffer) : parseTerrain(buffer), f = g.fine, spots = []; // (without `plan` it writes in the buffer)
   if (!f) return { spots, moved: 0, cells: new Set() };
   const { cols, cell, minX, minZ } = g, R = f.R, V = R + 1, step = cell / R, view = new DataView(buffer), scale = view.getFloat32(20, true);
   const height = (x, z) => gridHeight(g, x, z), plain = { ...g, fine: null };
@@ -160,7 +164,13 @@ function layStreets(buffer, roads, plan, only = null) {
   // Another street under or over the vertex keeps its own ground
   // (and the ground at a bridge, its deck's own height over it, and at the railway, which lies on its bed)
   const bridges = [...roads.filter((r) => r.bridge), ...(DAVOS_DATA.railways || []).filter((r) => !r.tunnel).map((r) => ({ id: r.id, pts: r.pts, width: 3, bridge: true }))];
-  const near = (x, z, id) => [...ways, ...bridges].some((r) => {
+  const others = [...ways, ...bridges].map((r) => {
+    const box = [Infinity, -Infinity, Infinity, -Infinity], pad = r.width / 2 + Math.max(BRIDGEHEAD, 0.5) + 0.01;
+    for (let i = 0; i < r.pts.length; i += 2) { box[0] = Math.min(box[0], r.pts[i] - pad); box[1] = Math.max(box[1], r.pts[i] + pad); box[2] = Math.min(box[2], r.pts[i + 1] - pad); box[3] = Math.max(box[3], r.pts[i + 1] + pad); }
+    return { r, box };
+  });
+  const near = (x, z, id) => others.some(({ r, box }) => {
+    if (x < box[0] || x > box[1] || z < box[2] || z > box[3]) return false;
     if (!r.bridge && (r.id === id || r.id?.split('_')[0] === id?.split('_')[0])) return false;
     const p = r.pts;
     for (let i = 2; i < p.length; i += 2) {

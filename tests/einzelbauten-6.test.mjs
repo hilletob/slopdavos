@@ -5,14 +5,8 @@ import {
   wallQuads, walls, winMetres
 } from '../js/einzelbauten-6-data.js';
 import { groundHeight } from '../js/terrain.js';
-import { DAVOS_DATA } from '../js/davos-geodata.js';
+import { osmRing } from './helpers/house-geometry.mjs';
 
-const osmRing = (id) => {
-  const b = DAVOS_DATA.buildings.find((q) => q.id === id);
-  const r = [];
-  for (let i = 0; i < b.ring.length; i += 2) r.push([b.ring[i], b.ring[i + 1]]);
-  return r;
-};
 // (the distance from a point to a ring's edges)
 const toRing = (ring, x, z) => {
   let d = Infinity;

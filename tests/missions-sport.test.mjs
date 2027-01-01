@@ -8,7 +8,6 @@ import {
   BOWL, BOWL_SIGMA, SKATE, floorEdge, bowlSurface, createBoarder, stepBoarder, airTricks, scoreGrind, createSkateScore, addTrick, tickScore, skateTotal, comboValue, comboMultiplier, bowlToWorld, SCHUESSLA
 } from '../js/missions-data-sport.js';
 import { MISSIONS, getMission } from '../js/missions-data.js';
-import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { frameWith, near } from './helpers/frames.mjs';
 
 // tests/missions-sport.test.mjs — the sport missions' pure logic (js/missions-data-sport.js): the minigolf lanes and ball, the dartboard and 301, the skate bowl. No three.js.

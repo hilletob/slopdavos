@@ -16,8 +16,25 @@ concurrency:
   group: pages
   cancel-in-progress: true
 
+# Three things side by side, the site goes out only when all are through: the tests (a quarter of the files on each of four
+# machines), the linter, the site put together. One after the other they took the sum of it.
 jobs:
-  build:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      # (npm test, a part of it; node leaves a core to itself unless told otherwise, and it has nothing to do there)
+      - run: node --test --test-shard=${{ matrix.part }}/4 --test-concurrency=$(nproc) tests/*.cjs tests/*.mjs
+
+  lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -25,9 +42,18 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
+      - run: npm ci --prefer-offline --no-audit --no-fund
       - run: npm run lint
-      - run: npm test
+
+  site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --prefer-offline --no-audit --no-fund
       # Optional: the high-resolution imagery (npm run data:hires, ~0.4 GB, not in git: the browser prefers it when it is
       # there). Building it here downloads from swisstopo's public WMS on every deploy (~10-15 min; cwebp and PIL needed);
       # GitHub Pages sites are limited to 1 GB. Uncomment to publish it, or host data/hires/ on object storage instead.
@@ -49,7 +75,7 @@ jobs:
           path: _site
 
   deploy:
-    needs: build
+    needs: [test, lint, site]
     runs-on: ubuntu-latest
     environment:
       name: github-pages

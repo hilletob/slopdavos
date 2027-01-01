@@ -5,17 +5,11 @@ import {
   FEG_DAVOS as D, bays, choirFaces, choirRoofY, groundOutlines, insideChurch, naveRoofY, naveWall, onWall, outwardRing, parts, pointInRing, porchRoofY,
   ringArea2, roofAt, sacristyRoofY, toLocal, toWorld, wallFrame
 } from '../js/feg-davos-data.js';
-import { DAVOS_DATA } from '../js/davos-geodata.js';
+import { osmRing } from './helpers/house-geometry.mjs';
 
 // (the house as its data have it; how it comes down onto the measured roof: tests/house-settle.test.mjs)
 globalThis.HOUSES_AS_SURVEYED = true;
 
-const osmRing = (id) => {
-  const b = DAVOS_DATA.buildings.find((q) => q.id === id);
-  const r = [];
-  for (let i = 0; i < b.ring.length; i += 2) r.push([b.ring[i], b.ring[i + 1]]);
-  return r;
-};
 
 test('the outlines: of some size, the walls facing out, on the survey\'s corners, near OSM\'s footprint', () => {
   for (const ring of groundOutlines()) {

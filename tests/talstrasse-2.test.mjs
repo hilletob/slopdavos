@@ -6,14 +6,8 @@ import {
 } from '../js/talstrasse-2-data.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { SHOPS_DATA } from '../js/shops-data.js';
+import { osmRing } from './helpers/house-geometry.mjs';
 
-const osmRing = (id) => {
-  const b = DAVOS_DATA.buildings.find((q) => q.id === id);
-  if (!b) return null;
-  const r = [];
-  for (let i = 0; i < b.ring.length; i += 2) r.push([b.ring[i], b.ring[i + 1]]);
-  return r;
-};
 // the houses of the stretch with a surveyed batch, and the neighbours their batches hold
 const IDS = ['w97292393', 'w965237020', 'w97292400', 'w97292419', 'w221110631', 'w221111398', 'w221111397', 'w457694791',
   'w221111395', 'w116881212', 'w123380420', 'w124794941', 'w124795057', 'w116881286', 'w124795028', 'w117012290',
