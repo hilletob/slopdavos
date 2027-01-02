@@ -802,7 +802,12 @@ export function pickLevel(levels, box, camera, height, tolerance = 1) {
  * rectangle are split along its edges (the new vertices lie in their plane) and the part inside is dropped; the winding
  * is kept. Returns { positions, normals, index } with the new vertices appended, of the same array types.
  */
-export function cutTriangles(positions, normals, index, start, count, rects) {
+export function cutTriangles(...args) {
+  const steps = cutSteps(...args);
+  for (;;) { const { done, value } = steps.next(); if (done) return value; }
+}
+/** The same, in steps of 1500 triangles at most (js/terrain.js builds a chunk over several frames) */
+export function* cutSteps(positions, normals, index, start, count, rects) {
   const extra = [];
   let next = positions.length / 3, tris = new Uint32Array(count + 3000), nt = 0;
   const put = (a, b, c) => {
@@ -843,6 +848,10 @@ export function cutTriangles(positions, normals, index, start, count, rects) {
   });
   let allX0 = Infinity, allX1 = -Infinity, allZ0 = Infinity, allZ1 = -Infinity; // (the box round them all)
   for (const r of planes) { allX0 = Math.min(allX0, r.minX); allX1 = Math.max(allX1, r.maxX); allZ0 = Math.min(allZ0, r.minZ); allZ1 = Math.max(allZ1, r.maxZ); }
+  // (the rectangles by strips from west to east: a triangle asks those of its own strip only, in the same order)
+  const STRIPS = planes.length > 4 ? 64 : 1, wide = (allX1 - allX0) / STRIPS || 1, strips = Array.from({ length: STRIPS }, () => []);
+  const strip = (x) => Math.max(0, Math.min(STRIPS - 1, Math.floor((x - allX0) / wide)));
+  for (const r of planes) for (let i = strip(r.minX), e = strip(r.maxX); i <= e; i++) strips[i].push(r);
   const id = (v) => {
     if (v[6] >= 0) return v[6];
     extra.push(v);
@@ -850,12 +859,14 @@ export function cutTriangles(positions, normals, index, start, count, rects) {
     return v[6];
   };
   for (let t = start; t < start + count; t += 3) {
+    if (t > start && (t - start) % 4500 === 0) yield;
     const a = index[t] * 3, b = index[t + 1] * 3, c = index[t + 2] * 3;
     const minX = Math.min(positions[a], positions[b], positions[c]), maxX = Math.max(positions[a], positions[b], positions[c]);
     const minZ = Math.min(positions[a + 2], positions[b + 2], positions[c + 2]), maxZ = Math.max(positions[a + 2], positions[b + 2], positions[c + 2]);
     if (maxX < allX0 || minX > allX1 || maxZ < allZ0 || minZ > allZ1) { put(index[t], index[t + 1], index[t + 2]); continue; }
     let pieces = null; // (most triangles lie clear of every rectangle and stay as they are)
-    for (const r of planes) {
+    const from = strip(minX);
+    for (const r of from === strip(maxX) ? strips[from] : planes) {
       if (maxX < r.minX || minX > r.maxX || maxZ < r.minZ || minZ > r.maxZ) continue;
       pieces ??= [[vertex(index[t]), vertex(index[t + 1]), vertex(index[t + 2])]];
       const kept = [];

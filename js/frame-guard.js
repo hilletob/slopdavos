@@ -128,22 +128,24 @@ export function createSceneryQueue({ tidy = null, every = () => 12 } = {}) {
   };
   return {
     wait: () => new Promise((resolve) => waiting.push(resolve)),
+    /** A frame's turn; gives back whether one of them took it */
     frame(deferred, updateNearby, updateLandmarks) {
       if (deferred) {
         remaining = Math.max(remaining, 2);
-        return;
+        return false;
       }
-      if (tidying || --remaining > 0) return;
+      if (tidying || --remaining > 0) return false;
       remaining = 2;
       // Rotate street details, individual models and the background queue
       // (including swissBUILDINGS3D). Skip empty turns without banking them.
       for (let i = 0; i < 3; i++) {
         const current = turn;
         turn = (turn + 1) % 3;
-        if (current === 0 && updateNearby()) { took(); return; }
-        if (current === 1 && updateLandmarks?.()) { took(); return; }
-        if (current === 2 && waiting.length) { waiting.shift()(); took(); return; }
+        if (current === 0 && updateNearby()) { took(); return true; }
+        if (current === 1 && updateLandmarks?.()) { took(); return true; }
+        if (current === 2 && waiting.length) { waiting.shift()(); took(); return true; }
       }
+      return false;
     }
   };
 }

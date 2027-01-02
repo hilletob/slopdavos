@@ -1,3 +1,4 @@
+import { buildTurn } from './build-turns.js';
 import * as THREE from 'three/webgpu';
 import { abs, attribute, floor, fract, normalWorld, positionWorld, step } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -199,7 +200,7 @@ export function createResidentialBuildings(scene, compact, { radius = 150, windo
         let first = true;
         for (const [district, indices] of selections) {
           // Yield between districts, but publish the finished cell right away.
-          if (!first) await new Promise((resolve) => setTimeout(resolve, 24));
+          if (!first) await buildTurn(24);
           if (!cell.live) break;
           compact([district.build(group, indices)]);
           first = false;

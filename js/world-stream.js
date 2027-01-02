@@ -12,6 +12,7 @@ import { pisteSurfaces } from './ski-pistes.js';
 import { hikeSurfaces } from './winter-hikes.js';
 import { winter } from './season.js';
 import { worldReady } from './world-ready.js';
+import { buildTurn } from './build-turns.js';
 import { carveRoads, addRaisedSidewalk, removeRaisedSidewalks, drapeOverlay, liftColliders } from './terrain.js';
 
 // js/world-stream.js
@@ -27,12 +28,12 @@ import { carveRoads, addRaisedSidewalk, removeRaisedSidewalks, drapeOverlay, lif
 // into the cell's group (userData.terrain 'absolute': in world heights already), the colliders to the controllers
 // (onAdded / onRemoved), update(camera) is called every frame while the cell lives, dispose() when it goes.
 
-const yieldNow = () => new Promise((resolve) => setTimeout(resolve, 0));
+const yieldNow = () => buildTurn();
 // (the mobile profile: a breath after every part built, in which Safari's idle-time garbage collection can free the
 // part's temporary arrays before the next piles more on top; js/city-grid.js buildPause does the same within)
 // (within a part, once one plays: what a frame has room for, then the frame)
-const calmly = () => new Promise((resolve) => setTimeout(resolve, worldReady() ? 12 : 0));
-const breathe = () => new Promise((resolve) => setTimeout(resolve, QUALITY.mobile ? 30 : 0));
+const calmly = () => buildTurn();
+const breathe = () => buildTurn(QUALITY.mobile ? 30 : 0);
 
 export class WorldStreamer {
   constructor({ scene, radius, hysteresis = 250, cell = WORLD_CELL, name = 'WorldCells',

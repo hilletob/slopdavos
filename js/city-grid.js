@@ -37,6 +37,7 @@ import { SPECIES_INDEX as TREE, SPECIES_HEIGHT, plantedTree, plantedAt } from '.
 // (the sled run's forest aisles, js/missions-data-fondue.js: [x0, z0, x1, z1] each)
 export const SLED_AISLES = [[-1328.5, -51.6, -1304.8, -36], [-1215.7, -138.5, -1209.8, -95], [-1265.5, 177.5, -1248.1, 214.1]];
 import { worldReady } from './world-ready.js';
+import { buildTurn } from './build-turns.js';
 import { QUALITY, REGION_ALL, WORLD } from './quality.js';
 import { indexGeometry } from './gpu-memory.js';
 import { withoutTraced } from './ground-markings-area.js';
@@ -67,15 +68,15 @@ const CITY_MERGE_MAX_VERTICES = 1 << 20; // per merged mesh (non-indexed, ~32 MB
 // (the mobile profile: the build pauses now and then, so that Safari's garbage collector gets to free the pieces already
 // merged before the next pile up: without, JavaScriptCore let the build's short-lived arrays grow to ~2.5 GB)
 // (on the phone, once one plays: a cell's streets a few ms at a time, or the picture stood still for 50-200 ms at each)
-const SLICE = 5; // ms
+const SLICE = 5; // ms, in its turn (js/build-turns.js)
 const slices = () => {
   let from = performance.now();
   return {
     over: () => QUALITY.mobile && worldReady() && performance.now() - from > SLICE,
-    rest: () => new Promise((resolve) => setTimeout(() => { from = performance.now(); resolve(); }, 12))
+    rest: () => buildTurn().then(() => { from = performance.now(); })
   };
 };
-const buildPause = () => (QUALITY.mobile ? new Promise((resolve) => setTimeout(resolve, 30)) : null);
+const buildPause = () => (QUALITY.mobile ? buildTurn(30) : null);
 
 // The ground layers' materials, shared by everything built with them (the town at the start and, on the mobile
 // profile, the cells js/world-stream.js builds while playing)

@@ -16,6 +16,14 @@ export const CHANGELOG = [
         }
       },
       {
+        id: 'handy-sprung', fresh: 'text',
+        title: { de: 'Ruhiger nach einem Sprung auf der Karte', en: 'Calmer after a jump on the map' },
+        text: {
+          de: 'Nach einem Sprung auf der Karte bauten auf dem Handy Strassen, Häuser und Gelände gleichzeitig, und das Bild stockte. Jetzt wechseln sie sich ab.',
+          en: 'After a jump on the map the phone built streets, houses and ground at the same time, and the picture stuttered. Now they take turns.'
+        }
+      },
+      {
         id: 'handy-fluessig', fresh: 'text',
         title: { de: 'Flüssiger auf dem Handy', en: 'Smoother on the phone' },
         text: {

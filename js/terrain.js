@@ -1,7 +1,7 @@
 import { lakeFloor } from './davos-lake.js';
 import * as THREE from 'three/webgpu';
 import { heightAround } from './terrain-around.js';
-import { parseTerrain, cellOn, cellAt, gridHeight, gridHeightOn, gridNormal, subdivideTriangles, cutToGrid, splitAtCuts, cutOf, cutRegion, fillCuts, gridLevels, pickLevel, cutTriangles, fineSlot, fineIn, clearFine, lowerGround, plainHeight, plainHeightOn, sparseArray } from './terrain-grid.js';
+import { parseTerrain, cellOn, cellAt, gridHeight, gridHeightOn, gridNormal, subdivideTriangles, cutToGrid, splitAtCuts, cutOf, cutRegion, fillCuts, gridLevels, pickLevel, cutSteps, fineSlot, fineIn, clearFine, lowerGround, plainHeight, plainHeightOn, sparseArray } from './terrain-grid.js';
 import { loadBinary } from './load-binary.js';
 import { unpack } from './packed-terrain.js';
 import { cutAtGrid } from './ground-geometry.js';
@@ -1133,7 +1133,7 @@ function* chunkSteps(i0, j0, nc, nr, steps = null) {
   const cuts = [...tunnelCuts(), ...storeyCuts(x0, z0, x1, z1)].filter((r) => Math.max(r.ax, r.bx) + r.half >= x0 && Math.min(r.ax, r.bx) - r.half <= x1 && Math.max(r.az, r.bz) + r.half >= z0 && Math.min(r.az, r.bz) - r.half <= z1);
   if (cuts.length) {
     yield;
-    const cut = cutTriangles(pos, nor, index, levels[0].start, levels[0].count, cuts);
+    const cut = yield* cutSteps(pos, nor, index, levels[0].start, levels[0].count, cuts);
     pos = cut.positions; nor = cut.normals; index = cut.index;
     levels = [{ ...levels[0], start: 0, count: index.length }];
   }

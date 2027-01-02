@@ -319,6 +319,7 @@ import { bridgeLook } from './bridges.js';
 import { CarRadio } from './car-radio.js';
 import { createFrameGuard, createGpuFrameLoop, framesAllowed, createSceneryQueue, watchDeviceLost, deviceGone, showFault } from './frame-guard.js';
 import { markWorldReady } from './world-ready.js';
+import { createBuildTurns } from './build-turns.js';
 import { createWorldDrawBudget, lateShaders, precompileShaders, renderEmptyFrame } from './shader-warmup.js';
 import { bindHudSize } from './hud-size.js';
 import { life } from './character/life.js';
@@ -1960,6 +1961,8 @@ async function initApp() {
   const ahead = new THREE.Vector3();
   const updateNearby = () => residential.update(ahead.x, ahead.z);
   const updateLandmarks = () => landmarks?.update(cameraSystem.camera.position, ahead);
+  const buildTurns = createBuildTurns(); // (the phone: one builder a frame, js/build-turns.js)
+  let groundBuilt = false;
   let warming = false; // (the warm-up frame is drawn, its pipelines are being built)
   let drewView = false;
   const drawView = () => {
@@ -2100,7 +2103,7 @@ async function initApp() {
     casino.update(dt); // the evening at the tables, its camera the same way
     // the terrain chunks' full geometry near the camera, coarse farther (after the missions: a mission's own camera — the
     // Parsennbahn's cab far from the waiting player — has been placed by now)
-    streamTerrain(cameraSystem.camera.position);
+    { const t = performance.now(); streamTerrain(cameraSystem.camera.position); groundBuilt = performance.now() - t > 2.5; }
     // (and the ear, for the same reason: it is where the picture is taken, not with the player waiting at the roadside)
     audioSystem.update(dt, elapsed, cameraSystem.camera, lightingSystem.activePresetId === 'midnight');
     { const e = controllerManager.getActiveEntity(); announcements.update(dt, e.position, controllerManager.activeMode, e.speed); dispatch.update(dt); } // the loudspeakers on the platforms, in the cabins, at the Postplatz
@@ -2158,6 +2161,7 @@ async function initApp() {
       markInit('warmup');
     }
     // (not behind the full map: it covers the screen, js/town-map.js fullMapCovers)
+    let others = null; // (the houses' and models' turn to be built at)
     if (xr?.presenting) xr.render(); // (both eyes, without the post-processing chain: js/xr.js)
     else if (!warmedUp || !mapSystem.fullMapCovers) {
       const deferredDraws = drawView();
@@ -2166,7 +2170,7 @@ async function initApp() {
         camera.getWorldDirection(ahead);
         ahead.y = 0;
         ahead.multiplyScalar(45).add(camera.position);
-        scenery.frame(deferredDraws, updateNearby, updateLandmarks);
+        others = () => scenery.frame(deferredDraws, updateNearby, updateLandmarks);
         if (boot.tracking && now >= nextCheckpoint) {
           nextCheckpoint = now + 1000;
           boot.checkpoint(`world · houses ${residential.info().parts} · models ${landmarks?.info().near ?? '-'} · geo ${renderer.info.memory.geometries} · shaders ${shaderLog?.modules ?? '-'}`);
@@ -2178,6 +2182,7 @@ async function initApp() {
         return;
       }
     }
+    buildTurns(groundBuilt, others);
     if (!warmedUp) {
       warmedUp = true;
       swissStream?.endWarmup?.(); // (the buildings' later materials: compiled by now, js/swissbuildings3d.js)
