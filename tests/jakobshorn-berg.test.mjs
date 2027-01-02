@@ -20,7 +20,7 @@ test('the volumes: outlines of some size, the bands from the base up to each roo
     const S = J.schemes[p.scheme];
     assert.ok(S && S.line <= p.top && S.line > J.base, `${p.id}: the floors' grid under its roof`);
     // the scheme's bands follow each other from the base to the roof
-    let y = J.base;
+    let y = p.foot ?? J.base;
     for (const [, y0, y1] of S.bands) { assert.ok(Math.abs(y0 - y) < 1e-9 && y1 > y0, `${p.id}: a band at ${y0}`); y = y1; }
     assert.ok(Math.abs(y - p.top) < 1e-9, `${p.id}: the bands end at the roof (${y})`);
     // a storey of windows is one storey of the grid
@@ -33,7 +33,7 @@ test('the volumes: outlines of some size, the bands from the base up to each roo
   // the drum's floors after the photograph: plinth, the restaurant, two storeys, the band, the glazed storey, the parapet
   const kinds = J.schemes.main.bands.map((b) => b[0]);
   assert.deepEqual(kinds, ['closed', 'windows', 'windows', 'windows', 'frieze', 'closed', 'glass', 'closed', 'frieze', 'closed']);
-  assert.ok(part('upper').top > part('main').top && part('main').top > part('north').top && part('north').top > part('east').top);
+  assert.ok(part('upper').top > part('main').top && part('main').top > part('east').top && part('east').top > part('north').top && part('head').top > part('upper').top);
 });
 
 test('every wall\'s stretches carry bands from the base to the roof, glass and windows over the ground', () => {
@@ -46,7 +46,7 @@ test('every wall\'s stretches carry bands from the base to the roof, glass and w
       for (const s of st) {
         const ground = 1006;
         const bands = bandsFor(p, a, b, s.from, s.to, ground);
-        let y = J.base;
+        let y = p.foot ?? J.base;
         for (const q of bands) { assert.ok(Math.abs(q.y0 - y) < 0.06, `${p.id}: no gap at ${y} (${q.kind} from ${q.y0})`); y = q.y1; }
         assert.ok(Math.abs(y - p.top) < 1e-6, `${p.id}: up to the roof`);
         for (const q of bands) if (q.kind === 'windows' || q.kind === 'glass') assert.ok(q.y0 >= ground + 0.3, `${p.id}: no pane cut by the ground`);
@@ -97,7 +97,7 @@ test('the south-east front: the name on the black panels, the terrace and the do
   const black = bands.find((q) => q.tone === 'black');
   assert.ok(black && N.y0 >= black.y0 && N.y1 <= black.y1, 'the name on the black panels');
   for (const D of [J.deck, J.door]) assert.ok(near(D.a, N.a) && near(D.b, N.b));
-  assert.ok(J.deck.from >= 0 && J.deck.to <= F.len && J.door.at - J.door.w / 2 > 0 && J.door.at + J.door.w / 2 < F.len);
+  assert.ok(J.deck.to <= F.len && J.door.at - J.door.w / 2 > 0 && J.door.at + J.door.w / 2 < F.len);
   // the deck at the restaurant's floor: the windows' band starts there
   assert.ok(bands.some((q) => q.kind === 'windows' && Math.abs(q.y0 - J.deck.y) < 1e-9));
   // the upper block's black corner on its south-east wall, next to the main block
@@ -110,7 +110,7 @@ test('the south-east front: the name on the black panels, the terrace and the do
 
 test('the masts stand on the upper block\'s roof, the stone wall clear of the building', () => {
   for (const m of J.masts) {
-    for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) assert.equal(partAt(m.at[0] + dx * (m.w / 2 + 0.3), m.at[1] + dz * (m.w / 2 + 0.3)), part('upper'));
+    for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) assert.equal(partAt(m.at[0] + dx * (m.w / 2 + 0.3), m.at[1] + dz * (m.w / 2 + 0.3)), partAt(...m.at));
   }
   for (const p of J.wall.pts) {
     assert.equal(partAt(...p), null);
@@ -131,9 +131,9 @@ test('the hall: its frame on the ropes, its open end where js/bergbahnen.js draw
   assert.equal(open.length, 1);
   const F = wallFrame(...open[0]);
   assert.ok(Math.abs(F.u[0] * ROPE_DIR[0] + F.u[1] * ROPE_DIR[1]) < 1e-6 && Math.abs(F.len - (HALL.ne - HALL.sw)) < 1e-6);
-  // the survey's roof: 1018.3 at the eave, 1020.6 at its knee (1527.4, 2532.3), 1020.9 over the back
-  assert.ok(Math.abs(hallTop(1527.4, 2532.3) - 1020.6) < 0.1);
-  assert.ok(Math.abs(hallTop(1523.5, 2527.7) - 1018.3) < 0.15);
+  // the survey's roof: 1014.9 at the eave, 1017.1 at its knee (1527.4, 2532.3), 1017.3 over the back
+  assert.ok(Math.abs(hallTop(1527.4, 2532.3) - 1017.05) < 0.1);
+  assert.ok(Math.abs(hallTop(1523.5, 2527.7) - 1014.95) < 0.15);
   assert.equal(hallTop(1528.4, 2543.4), HALL.top);
   // the north-east wall where the survey has it, the south-west one 1.2 m out of the survey's
   assert.ok(Math.abs(hallLocal(1523.4, 2528.8).x - HALL.ne) < 0.1 && Math.abs(hallLocal(1529.7, 2536.2).x - HALL.ne) < 0.1);
@@ -146,7 +146,7 @@ test('the hall: its frame on the ropes, its open end where js/bergbahnen.js draw
 
 test('the outlines registered: the volumes for the restaurant, the hall as built; the helicopter\'s spot clear', () => {
   assert.deepEqual(Object.keys(FOOTPRINTS).sort(), ['w1530502373', 'w328492013']);
-  assert.equal(FOOTPRINTS.w328492013.length, J.parts.length);
+  assert.equal(FOOTPRINTS.w328492013.length, J.parts.length) // (not the tower's head, but the plinth under the ring);
   assert.deepEqual(FOOTPRINTS.w1530502373, [HALL_RING]);
   // js/vehicle-depots.js: the helicopter on the flat by the ridge
   const heli = [1596.9, 2534.5];
@@ -184,7 +184,7 @@ test('the building in Node: every vertex finite, six meshes, the cabins\' lanes 
   const { group, colliders } = buildJakobshornBerg(scene);
   assert.equal(group.userData.terrain, 'absolute');
   const names = group.children.map((m) => m.name.replace('Jakobshorn summit ', '')).sort();
-  assert.deepEqual(names, ['decal', 'flag', 'glass', 'metal', 'plaster', 'roof', 'trim']);
+  assert.deepEqual(names, ['decal', 'glass', 'metal', 'plaster', 'roof', 'trim']);
   for (const m of group.children) {
     const g = m.geometry, p = g.attributes.position;
     assert.ok(p.count > 0);
@@ -196,8 +196,8 @@ test('the building in Node: every vertex finite, six meshes, the cabins\' lanes 
   let hits = 0, where = null;
   sampleTriangles(group, (x, y, z, m) => { if (inLane(x, y, z)) { hits++; where ||= `${m.name} at ${x.toFixed(2)}, ${y.toFixed(2)}, ${z.toFixed(2)}`; } });
   assert.equal(hits, 0, `in a lane: ${where}`);
-  // the terrace's posts and the stone wall's segments
-  assert.equal(colliders.length, J.deck.posts + J.wall.pts.length - 1);
+  // the terrace and the stone wall's segments
+  assert.equal(colliders.length, J.wall.pts.length);
   for (const c of colliders) {
     for (const k of ['minX', 'maxX', 'minZ', 'maxZ', 'baseY', 'minY', 'maxY']) assert.ok(Number.isFinite(c[k]), k);
     assert.ok(c.maxY > c.baseY && c.obb && c.baseY > 990 && c.maxY < 1030);

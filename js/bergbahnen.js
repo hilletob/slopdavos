@@ -472,7 +472,7 @@ export const LIFT_PORTALS = {
   'Gipfelbahn|top': { d: 5.5, left: 5, right: 4.75, top: 16.25, foot0: -4.5, footL: -4.5, footR: -4.5, osm: 7 },
   'Schiferbahn 2|top': { d: 15.89, left: 5, right: 4.75, top: 7.5, foot0: -6.25, footL: -6.25, footR: -6.25, osm: 13.25 },
   'Parsennhüttenbahn|top': { d: 14.71, left: 6.75, right: 3.5, top: 13, foot0: -6, footL: -6, footR: -6, osm: 12.5 },
-  'Jakobshornbahn Sektion 2|top': { d: 7.09, left: 5.75, right: 6.5, top: 16.75, foot0: -3.75, footL: -3.75, footR: -3.75, osm: 5.5 },
+  'Jakobshornbahn Sektion 2|top': { d: 7.09, left: 5.75, right: 6.5, top: 13.25, foot0: -3.75, footL: -3.75, footR: -3.75, osm: 5.5 },
   'Bolgen|valley': { d: 5.31, left: 3, right: 4.25, top: 8, foot0: -0.75, footL: -0.75, footR: -0.75, osm: 7.25 },
   'Pischabahn|valley': { d: 6.27, left: 7.75, right: 5.5, top: 17.25, foot0: -0.5, footL: -0.5, footR: -0.5, osm: 6.25 },
   'Pischabahn|top': { d: 7.27, left: 6.25, right: 7, top: 16.5, foot0: -4.5, footL: -4.5, footR: -4.5, osm: 7.5 },

@@ -10,7 +10,7 @@ import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, lit
 import { windowDepth } from './window-depth.js';
 import {
   FOOTPRINTS, HALL, HALL_RING, JAKOBSHORN_BERG, bandsFor, bulgeChain, hallLocal, hallTop, hallWorld, isOpenEnd, offsetChain, onWall,
-  outwardRing, part, pointInRing, stretchesOf, wallFrame
+  outwardRing, part, partAt, pointInRing, stretchesOf, wallFrame
 } from './jakobshorn-berg-data.js';
 
 export { JAKOBSHORN_BERG };
@@ -23,7 +23,7 @@ export { JAKOBSHORN_BERG };
 // out before its plinth, two storeys of small white-framed windows, the pink band with its sawtooth frieze, the glazed
 // top storey and the pink parapet; the upper block in pale pink with the frieze under its roof, the black panels with
 // the name over the south-east front, the cream east wing; the terrace on timber posts before the south-east front, the
-// stone wall with its timber rail on the slope east of it, the lattice mast with its antennas and dishes and the flag on
+// stone wall with its timber rail on the slope east of it, the short lattice masts with antennas and dishes on
 // the roof. The walls' bands (plinth, storeys, frieze, glazed ribbons) are the data's; their colours ride on the walls'
 // vertices, the windows are drawn by the wall's material from its uv (metres along the wall from its middle, metres up
 // the floors' grid). Seven meshes: the plaster, the glass, the hall's sheet, the roofs, the trim (one vertex-coloured
@@ -124,11 +124,10 @@ function materials() {
   return M;
 }
 
-// --- The lettering, the leg's ornament and the flag: one canvas atlas ----------------------------------------------------
+// --- The lettering and the leg's ornament: one canvas atlas ----------------------------------------------------
 const ATLAS_SIZE = [1024, 256];
 export const ATLAS = {
   name: [0, 0, 704, 144],
-  flag: [720, 0, 128, 128],
   diamonds: [864, 0, 40, 130]
 };
 
@@ -138,10 +137,6 @@ function atlasTexture() {
     g.fillStyle = '#ffffff'; g.textAlign = 'left'; g.textBaseline = 'middle';
     g.font = '600 112px Helvetica, Arial, sans-serif';
     g.fillText('jakobshorn', 12, h / 2 + 4, w - 24);
-  });
-  cell('flag', (w, h) => {
-    g.fillStyle = '#d5171c'; g.fillRect(0, 0, w, h);
-    g.fillStyle = '#ffffff'; g.fillRect(w * 0.4, h * 0.19, w * 0.2, h * 0.62); g.fillRect(w * 0.19, h * 0.4, w * 0.62, h * 0.2);
   });
   // the white diamonds stacked up the hall's pink legs
   cell('diamonds', (w, h) => {
@@ -229,47 +224,64 @@ function buildPart(B, p) {
   flatRoof(B, ring, p.top);
 }
 
-// The restaurant's ring of windows out before the drum's plinth: glass between a pink sill and a cream ledge, the ledge's
-// top and the soffit under it, the ends closed
+// The restaurant's ring out before the drum: glass in brown timber on a pink sill, the dark roof falling outwards over it, its
+// ends closed; under it the plinth, where that reaches out so far, else the timber soffit and the struts
 function buildBulge(B) {
-  const G = JAKOBSHORN_BERG.bulge, chain = bulgeChain(), outer = offsetChain(chain, G.out);
-  const [g0, g1] = G.glass;
-  const V = (p, y) => [p[0], y, p[1]];
+  const G = JAKOBSHORN_BERG.bulge, chain = bulgeChain(), outer = offsetChain(chain, G.out), eave = offsetChain(chain, G.out + 0.35);
+  const [g0, g1] = G.glass, n = chain.length - 1, first = Math.hypot(chain[0][0] - G.from[0], chain[0][1] - G.from[1]) < 0.06;
+  const solid = (i) => (first ? i <= G.solid : n - i < G.solid); // (the wall from chain[i − 1] to chain[i])
+  const V = (p, y) => [p[0], y, p[1]], shut = [0, 1, 1, 0].map(() => [0, -CLOSED]);
   let u = 0;
-  for (let i = 1; i < chain.length; i++) {
-    const a = chain[i - 1], b = chain[i], A = outer[i - 1], Bp = outer[i], l = Math.hypot(Bp[0] - A[0], Bp[1] - A[1]);
+  for (let i = 1; i <= n; i++) {
+    const a = chain[i - 1], b = chain[i], A = outer[i - 1], Bp = outer[i], l = Math.hypot(Bp[0] - A[0], Bp[1] - A[1]), foot = solid(i) ? JAKOBSHORN_BERG.base : G.y0;
     B.quad('glass', V(A, g0), V(Bp, g0), V(Bp, g1), V(A, g1), [[u, 0], [u + l, 0], [u + l, 1], [u, 1]], { colour: C.brownFrame });
-    B.quad('plaster', V(A, G.y0), V(Bp, G.y0), V(Bp, g0), V(A, g0), [[u, -CLOSED], [u + l, -CLOSED], [u + l, -CLOSED], [u, -CLOSED]], { colour: TONES.pink });
-    B.quad('plaster', V(A, g1), V(Bp, g1), V(Bp, G.ledge), V(A, G.ledge), [[u, -CLOSED], [u + l, -CLOSED], [u + l, -CLOSED], [u, -CLOSED]], { colour: TONES.cream });
-    level(B, 'trim', [V(a, G.ledge), V(b, G.ledge), V(Bp, G.ledge), V(A, G.ledge)], true, { colour: TONES.cream });
-    level(B, 'trim', [V(a, G.y0), V(b, G.y0), V(Bp, G.y0), V(A, G.y0)], false, { colour: TONES.pink });
+    B.quad('plaster', V(A, foot), V(Bp, foot), V(Bp, g0), V(A, g0), shut, { colour: TONES.pink });
+    B.quad('trim', V(A, g1), V(Bp, g1), V(Bp, G.ledge), V(A, G.ledge), undefined, { colour: C.brownFrame });
+    // (the roof, 35 cm out over the glass, its edge and soffit)
+    const E0 = eave[i - 1], E1 = eave[i], low = G.ledge - 0.05;
+    level(B, 'roof', [V(a, G.top), V(b, G.top), V(E1, low), V(E0, low)], true);
+    B.quad('trim', V(E0, low - 0.14), V(E1, low - 0.14), V(E1, low), V(E0, low), undefined, { colour: C.fascia });
+    level(B, 'trim', [V(A, low - 0.14), V(Bp, low - 0.14), V(E1, low - 0.14), V(E0, low - 0.14)], false, { colour: C.fascia });
+    if (!solid(i)) {
+      level(B, 'trim', [V(a, G.y0), V(b, G.y0), V(Bp, G.y0), V(A, G.y0)], false, { colour: C.timber });
+      const F = wallFrame(a, b), k = Math.max(1, Math.round(F.len / 2.2));
+      for (let j = 0; j < k; j++) strut(B, F, ((j + 0.5) * F.len) / k, G.y0 - 2.6, G.out - 0.5, G.y0);
+    }
     u += l;
   }
-  // the ends: facing away from the ring's next point
-  for (const [p, q, next] of [[chain[0], outer[0], chain[1]], [chain.at(-1), outer.at(-1), chain.at(-2)]]) {
-    const F = wallFrame(p, q), away = (next[0] - p[0]) * F.n[0] + (next[1] - p[1]) * F.n[1] > 0;
+  // the ends, facing away from the ring's next point; where the plinth stops, its end wall
+  const end = (p, q, next, y0, closed) => {
+    const F = wallFrame(p, q), away = (next[0] - p[0]) * F.n[0] + (next[1] - p[1]) * F.n[1] > 0, top = (w) => (closed ?? (w === p ? G.top : G.ledge));
     const [s, t] = away ? [q, p] : [p, q];
-    B.quad('trim', V(s, G.y0), V(t, G.y0), V(t, G.ledge), V(s, G.ledge), undefined, { colour: TONES.pink });
-  }
+    B.quad('plaster', V(s, y0), V(t, y0), V(t, top(t)), V(s, top(s)), shut, { colour: TONES.pink });
+  };
+  end(chain[0], outer[0], chain[1], solid(1) ? JAKOBSHORN_BERG.base : G.y0);
+  end(chain[n], outer[n], chain[n - 1], solid(n) ? JAKOBSHORN_BERG.base : G.y0);
+  const m = first ? G.solid : n - G.solid;
+  end(chain[m], outer[m], chain[first ? m - 1 : m + 1], JAKOBSHORN_BERG.base, G.y0);
+}
+// A strut square to a wall: from the wall at y0 up to `out` m before it at y1
+function strut(B, F, s, y0, out, y1) {
+  const h = 0.09, P = (ds, o, y) => { const [x, z] = onWall(F, s + ds, o); return [x, y, z]; };
+  for (const [d0, d1, dy] of [[-h, h, 0], [h, -h, 0.25]]) B.quad('trim', P(d0, 0, y0 + dy), P(d1, 0, y0 + dy), P(d1, out, y1 + dy), P(d0, out, y1 + dy), undefined, { colour: C.steel });
+  for (const d of [-h, h]) { const q = [P(d, 0, y0), P(d, out, y1), P(d, out, y1 + 0.25), P(d, 0, y0 + 0.25)]; B.quad('trim', ...(d > 0 ? q.reverse() : q), undefined, { colour: C.steel }); }
 }
 
-// The black panels' name over the south-east front, the door at its foot, the terrace before it
+// The black panels' name over the south-east front, the terrace before it, the door onto it
 function buildFront(B, colliders) {
   const N = JAKOBSHORN_BERG.name, FN = wallFrame(N.a, N.b);
   B.decal(FN, N.from, N.from + N.w, 0.04, N.y0, N.y1, 'name');
-  const D = JAKOBSHORN_BERG.door, FD = wallFrame(D.a, D.b), gd = groundHeight(...onWall(FD, D.at, 0.6));
-  B.box('trim', FD, D.at - D.w / 2 - 0.1, D.at + D.w / 2 + 0.1, 0, 0.08, gd - 0.3, gd + D.h + 0.1, C.frame);
-  B.box('trim', FD, D.at - D.w / 2, D.at + D.w / 2, 0.08, 0.11, gd, gd + D.h, C.door);
-  B.box('trim', FD, D.at - D.w / 2 - 0.4, D.at + D.w / 2 + 0.4, 0, 0.9, gd - 0.6, gd + 0.05, C.concrete);
-  // the terrace: the deck, its posts, the rail round it, three red benches against the wall
+  // the terrace: the deck, its posts, the rail round it, three red benches
   const T = JAKOBSHORN_BERG.deck, F = wallFrame(T.a, T.b), y = T.y;
+  const D = JAKOBSHORN_BERG.door, FD = wallFrame(D.a, D.b);
+  B.box('trim', FD, D.at - D.w / 2 - 0.1, D.at + D.w / 2 + 0.1, 0, 0.08, y, y + D.h + 0.1, C.frame);
+  B.box('trim', FD, D.at - D.w / 2, D.at + D.w / 2, 0.08, 0.11, y, y + D.h, C.door);
   B.box('trim', F, T.from, T.to, 0, T.out, y - 0.3, y, C.timber);
   for (let k = 0; k < T.posts; k++) {
-    const s = T.from + 0.3 + (k * (T.to - T.from - 0.6)) / (T.posts - 1), o = T.out - 0.25;
-    const g = groundHeight(...onWall(F, s, o));
-    B.box('trim', F, s - 0.1, s + 0.1, o - 0.1, o + 0.1, g - 0.5, y - 0.3, C.timberDark);
-    colliders.push(obb(onWall(F, s - 0.1, o), onWall(F, s + 0.1, o), 0.2, g - 0.5, y));
+    const s = T.from + 0.3 + (k * (T.to - T.from - 0.6)) / (T.posts - 1);
+    for (const o of [T.out - 0.25, T.out / 2]) { const g = groundHeight(...onWall(F, s, o)); if (g < y - 0.4) B.box('trim', F, s - 0.1, s + 0.1, o - 0.1, o + 0.1, g - 0.5, y - 0.3, C.timberDark); }
   }
+  colliders.push(obb(onWall(F, T.from, T.out / 2), onWall(F, T.to, T.out / 2), T.out, 1000, y + T.rail));
   const rail = (s0, s1, o0, o1) => {
     B.box('trim', F, s0, s1, o0, o1, y + T.rail - 0.08, y + T.rail, C.timberDark);
     B.box('trim', F, s0, s1, o0, o1, y + 0.45, y + 0.52, C.timberDark);
@@ -277,11 +289,11 @@ function buildFront(B, colliders) {
   rail(T.from, T.to, T.out - 0.08, T.out);
   rail(T.from, T.from + 0.08, 0, T.out);
   rail(T.to - 0.08, T.to, 0, T.out);
-  for (let s = T.from; s <= T.to + 0.01; s += (T.to - T.from) / 6) B.box('trim', F, s - 0.05, s + 0.05, T.out - 0.09, T.out + 0.01, y, y + T.rail, C.timberDark);
-  for (const s of [1.6, 3.9, 6.2]) {
-    B.box('trim', F, T.from + s - 0.8, T.from + s + 0.8, 0.45, 0.85, y + 0.42, y + 0.47, C.red);
-    B.box('trim', F, T.from + s - 0.8, T.from + s + 0.8, 0.3, 0.36, y + 0.5, y + 0.85, C.red);
-    for (const d of [-0.7, 0.7]) B.box('trim', F, T.from + s + d - 0.03, T.from + s + d + 0.03, 0.5, 0.8, y, y + 0.42, C.steel);
+  for (let s = T.from; s <= T.to + 0.01; s += (T.to - T.from) / 8) B.box('trim', F, s - 0.05, s + 0.05, T.out - 0.09, T.out + 0.01, y, y + T.rail, C.timberDark);
+  for (const s of T.benches) {
+    B.box('trim', F, s - 0.8, s + 0.8, 0.45, 0.85, y + 0.42, y + 0.47, C.red);
+    B.box('trim', F, s - 0.8, s + 0.8, 0.3, 0.36, y + 0.5, y + 0.85, C.red);
+    for (const d of [-0.7, 0.7]) B.box('trim', F, s + d - 0.03, s + d + 0.03, 0.5, 0.8, y, y + 0.42, C.steel);
   }
 }
 
@@ -299,12 +311,10 @@ function buildRoofRail(B) {
   }
 }
 
-// The masts on the upper block's roof: four legs, a ring every 1.6 m, the antennas' panels and the dishes, a pole on top
-// with the flag
+// The masts on the upper block's roof and its head: four legs, a ring every 1.6 m, the antennas' panels and the dishes
 function buildMasts(B) {
-  const top = part('upper').top;
   for (const m of JAKOBSHORN_BERG.masts) {
-    const F = planFrame(m.at), w = m.w / 2, y1 = top + m.h;
+    const top = partAt(...m.at).top, F = planFrame(m.at), w = m.w / 2, y1 = top + m.h;
     for (const [s, o] of [[-w, -w], [w, -w], [w, w], [-w, w]]) B.box('trim', F, s - 0.045, s + 0.045, o - 0.045, o + 0.045, top - 0.1, y1, C.steel);
     for (let y = top + 1.6; y < y1; y += 1.6) {
       B.box('trim', F, -w, w, -w - 0.025, -w + 0.025, y - 0.025, y + 0.025, C.steel);
@@ -313,20 +323,15 @@ function buildMasts(B) {
       B.box('trim', F, w - 0.025, w + 0.025, -w, w, y - 0.025, y + 0.025, C.steel);
     }
     B.box('trim', F, -w - 0.3, w + 0.3, -w - 0.3, w + 0.3, top, top + 0.3, C.concrete, { top: 'roof' });
-    if (!m.flag) continue;
+    B.box('trim', F, -0.03, 0.03, -0.03, 0.03, y1, y1 + 1.2, C.rail);
+    if (!m.antennas) continue;
     // the antennas' panels near the top on three sides, two dishes lower down
-    for (const y of [y1 - 2.2, y1 - 5.5]) {
-      B.box('trim', F, -0.15, 0.15, -w - 0.2, -w - 0.08, y, y + 1.5, C.white);
-      B.box('trim', F, w + 0.08, w + 0.2, -0.15, 0.15, y, y + 1.5, C.white);
-      B.box('trim', F, -0.15, 0.15, w + 0.08, w + 0.2, y, y + 1.5, C.white);
-    }
-    B.box('trim', F, -w - 0.35, -w - 0.1, -0.4, 0.4, top + m.h * 0.5, top + m.h * 0.5 + 0.8, C.white);
-    B.box('trim', F, -0.4, 0.4, w + 0.1, w + 0.35, top + m.h * 0.62, top + m.h * 0.62 + 0.8, C.white);
-    B.box('trim', F, -0.04, 0.04, -0.04, 0.04, y1, y1 + 3, C.rail);
-    // the flag out from the pole towards the east, both its sides
-    const fs = 1.3, front = { a: [m.at[0] + 0.05, m.at[1]], u: [1, 0], n: [0, 1] }, back = { a: [m.at[0] + 0.05 + fs, m.at[1]], u: [-1, 0], n: [0, -1] };
-    B.decal(front, 0, fs, 0.01, y1 + 3 - fs - 0.1, y1 + 2.9, 'flag', { fly: 1 });
-    B.decal(back, 0, fs, 0.01, y1 + 3 - fs - 0.1, y1 + 2.9, 'flag', { fly: -1 });
+    const y = y1 - 1.9;
+    B.box('trim', F, -0.15, 0.15, -w - 0.2, -w - 0.08, y, y + 1.5, C.white);
+    B.box('trim', F, w + 0.08, w + 0.2, -0.15, 0.15, y, y + 1.5, C.white);
+    B.box('trim', F, -0.15, 0.15, w + 0.08, w + 0.2, y, y + 1.5, C.white);
+    B.box('trim', F, -w - 0.35, -w - 0.1, -0.4, 0.4, top + 1.2, top + 2.0, C.white);
+    B.box('trim', F, -0.4, 0.4, w + 0.1, w + 0.35, top + 2.2, top + 3.0, C.white);
   }
 }
 
@@ -392,8 +397,9 @@ function buildHall(B) {
   // the steel frames: a column inside the south-west wall, a beam across under the roof to the north-east wall
   const H = hallFrame();
   for (const dp of HALL.frames) {
-    B.box('trim', H, dp - 0.15, dp + 0.15, -HALL.sw - 0.33, -HALL.sw - 0.05, 999, 1017.6, C.steel);
-    B.box('trim', H, dp - 0.15, dp + 0.15, -HALL.ne + 0.05, -HALL.sw - 0.05, 1017.2, 1017.6, C.steel);
+    const y = hallTop(...hallWorld(dp - 0.15, 0)) - 0.2;
+    B.box('trim', H, dp - 0.15, dp + 0.15, -HALL.sw - 0.33, -HALL.sw - 0.05, 999, y, C.steel);
+    B.box('trim', H, dp - 0.15, dp + 0.15, -HALL.ne + 0.05, -HALL.sw - 0.05, y - 0.4, y, C.steel);
   }
   // the platform between the lanes at the cabins' floor
   const Pl = HALL.platform;

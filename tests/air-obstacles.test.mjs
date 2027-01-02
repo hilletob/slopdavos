@@ -26,7 +26,7 @@ test('the registered air navigation obstacles of Davos (BAZL ch.bazl.luftfahrthi
 
 test('a body flying into a mast or a conductor is pushed out of it', () => {
   const f = airObstacleField(flat);
-  assert.equal(f.masts.length, AIR_OBSTACLES.masts.length);
+  assert.equal(f.masts.length, AIR_OBSTACLES.masts.length - 1); // (the Jakobshorn's stands on its station's roof, built there)
   const mast = f.masts.find((m) => m.kind === KIND.pole);
   // beside the mast, half way up: touched, pushed away from its axis
   const hit = airObstacleContact(flat, mast.x + 2, mast.h / 2, mast.z, 5);

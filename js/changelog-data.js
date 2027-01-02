@@ -8,6 +8,14 @@ export const CHANGELOG = [
     date: '2027-01-02',
     models: [
       {
+        id: 'jakobshorn-bergstation', shots: ['jakobshorn-bergstation-halle'],
+        title: { de: 'Bergstation Jakobshorn', en: 'Jakobshorn summit station' },
+        text: {
+          de: 'Die Bergstation steht auf den vermessenen Höhen und ist rund drei Meter niedriger. Der Fensterring des Restaurants ragt jetzt wie in Wirklichkeit weit über den rosa Sockel hinaus, auf der Südseite auf schrägen Streben. Die Terrasse liegt auf der Höhe der Tür, und auf dem Dach stehen die kürzeren Antennenmasten.',
+          en: 'The summit station stands at its surveyed heights and is about three metres lower. The restaurant’s ring of windows now reaches far out over the pink plinth as it does in reality, on slanting struts on the south side. The terrace lies level with the door, and the shorter antenna masts stand on the roof.'
+        }
+      },
+      {
         id: 'jschalp-hallen',
         title: { de: 'Jakobshornbahn auf der Jschalp', en: 'Jakobshornbahn at Jschalp' },
         text: {

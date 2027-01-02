@@ -15,13 +15,18 @@ const CELL = 400;
 
 let field = null;
 
+// Masts at a station built by hand, by their place in the register: the Jakobshorn's stands on the summit station's roof and is
+// shorter today (js/jakobshorn-berg-data.js `masts`: aerial picture of 2025), so it is left out here
+const GONE = [[1530.8, 2550.2]];
+const at = (list, x, z) => list.some((p) => Math.abs(p[0] - x) < 0.5 && Math.abs(p[1] - z) < 0.5);
+
 /** A lattice pylon carries the line from this height on; below it is a wooden pole */
 export const PYLON_FROM = 20;
 /** Half the width over the outer conductors of a mast `h` m high */
 export const armHalf = (h) => (h >= PYLON_FROM ? Math.max(3, h * 0.16) : 0.9);
 
 function build(groundHeight) {
-  const masts = AIR_OBSTACLES.masts.map(([x, z, top, agl, kind]) => {
+  const masts = AIR_OBSTACLES.masts.filter(([x, z]) => !at(GONE, x, z)).map(([x, z, top, agl, kind]) => {
     const base = groundHeight(x, z);
     // (the register's height above ground, on the game's terrain; an anchor without one is a short post)
     const h = agl > 1.5 ? agl : kind === KIND.pole ? Math.max(8, top - base) : 3;
