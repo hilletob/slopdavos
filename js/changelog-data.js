@@ -8,6 +8,14 @@ export const CHANGELOG = [
     date: '2027-01-02',
     models: [
       {
+        id: 'jschalp-hallen',
+        title: { de: 'Jakobshornbahn auf der Jschalp', en: 'Jakobshornbahn at Jschalp' },
+        text: {
+          de: 'Die beiden Hallen der Jakobshornbahn stehen auf den vermessenen Dachhöhen: Die obere war mehrere Meter zu hoch und ragte wie ein Turm über das Restaurant hinaus. Die Kabinen halten jetzt ganz vorne in den Hallen.',
+          en: 'The two halls of the Jakobshornbahn stand at their surveyed roof heights: the upper one was several metres too high and rose over the restaurant like a tower. The cabins now stop right at the front of the halls.'
+        }
+      },
+      {
         id: 'randsteine',
         title: { de: 'Randsteine', en: 'Kerbs' },
         text: {

@@ -23,12 +23,12 @@
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 // --- The ropes' frames ---------------------------------------------------------------------------------------------------
-// (the nodes and their next supports from js/bergbahnen-data.js; the cabins' measures from js/lift-cabins.js CABINS.jakob1 / jakob2,
+// (the nodes and their next supports from js/bergbahnen-data.js, `end`: how far before the node the rope ends, js/bergbahnen.js ropeSupports; the cabins' measures from js/lift-cabins.js CABINS.jakob1 / jakob2,
 // sag from SAG.cable_car: the tests check them against the lift data)
 export const ROPES = {
-  s1: { lift: 'Jakobshornbahn Sektion 1', node: { x: 273.9, z: 971.3, y: 384.0, ground: 373.0 }, next: { x: 184.5, z: 915.1, y: 359.3 },
+  s1: { lift: 'Jakobshornbahn Sektion 1', node: { x: 273.9, z: 971.3, y: 384.0, ground: 373.0 }, end: 3, next: { x: 184.5, z: 915.1, y: 359.3 },
     gauge: 10, sag: 0.035, cabin: { w: 3.4, l: 7.2, drop: 9.0 } },
-  s2: { lift: 'Jakobshornbahn Sektion 2', node: { x: 247.1, z: 1015.2, y: 380.6, ground: 369.6 }, next: { x: 396.1, z: 1193.1, y: 450.2 },
+  s2: { lift: 'Jakobshornbahn Sektion 2', node: { x: 247.1, z: 1015.2, y: 381.7, ground: 369.6 }, end: 8, next: { x: 396.1, z: 1193.1, y: 450.2 },
     gauge: 10, sag: 0.035, cabin: { w: 3.0, l: 5.6, drop: 7.5 } }
 };
 
@@ -47,12 +47,12 @@ export function ropeFrame(r) {
 export function bellyY(r, d) {
   const L = r.cabin.l / 2;
   let lo = Infinity;
-  for (let k = 0; k <= 8; k++) lo = Math.min(lo, ropeY(r, Math.max(0, d - L + (k * 2 * L) / 8)));
+  for (let k = 0; k <= 8; k++) lo = Math.min(lo, ropeY(r, Math.max(r.end || 0, d - L + (k * 2 * L) / 8)));
   return lo - r.cabin.drop;
 }
 /** The rope's height `d` m out from the node (the chord less the sag, as js/bergbahnen.js ropeLine draws it) */
 export function ropeY(r, d) {
-  const span = Math.hypot(r.next.x - r.node.x, r.next.z - r.node.z), t = 1 - d / span;
+  const e = r.end || 0, span = Math.hypot(r.next.x - r.node.x, r.next.z - r.node.z) - e, t = 1 - (d - e) / span;
   return r.next.y + (r.node.y - r.next.y) * t - 4 * r.sag * span * t * (1 - t);
 }
 export const S1 = ropeFrame(ROPES.s1), S2 = ropeFrame(ROPES.s2);
@@ -87,7 +87,7 @@ export const STOREY = { yellow: 2.65, white: 3.2 };
 // walls' green metal. The shoulders follow the red portal's corners, two planes each: [x, how far under the roof] at the wall,
 // a metre in and where they meet the sheets; `fall` the roof's height at the hall's two ends, `z` theirs
 const RED_ROOF = [0.46, 0.02, 0.016], HALL_GREEN = [0.085, 0.105, 0.066]; // (the green darker than the walls': these sheets are not metallic)
-const roundHall = (z0, y0, z1, y1) => [P1([-10.6, z0, y0], [7.4, z0, y0], [7.4, z1, y1]), ...[[-10.6, 1], [7.4, -1]].flatMap(([x, e]) => [[0, 1.5, 1, 0.52], [1, 0.52, 3, 0]].map(([a, da, b, db]) => (
+const roundHall = (z0, y0, z1, y1) => [P1([-10.6, z0, y0], [7.4, z0, y0], [7.4, z1, y1]), ...[[-10.6, 1], [7.4, -1]].flatMap(([x, e]) => [[0, 1.5, 1, 0.4], [1, 0.4, 2.4, 0]].map(([a, da, b, db]) => (
   { ...P1([x + e * a, z0, y0 - da], [x + e * b, z0, y0 - db], [x + e * a, z1, y1 - da]), colour: HALL_GREEN })))];
 export const JSCHALP = {
   osm: 'w117012254', // the restaurant (the module's own id); every footprint it rebuilds: FOOTPRINTS
@@ -99,13 +99,13 @@ export const JSCHALP = {
     { x: 304.9, z: 962.1, r: 3 }, { x: 283.8, z: 945, r: 3 }, { x: 303.1, z: 947.2, r: 3 }
   ],
   parts: [
-    // The Sektion 1 hall (batches 5 and 8): the front block over the portal, flat at 389.5, the rear falling to 385.1
-    // towards the south-east, grey-green metal on a concrete plinth. Its north-west face is the red frame (js/jschalp.js).
+    // The Sektion 1 hall (batches 5 and 8): the front block over the portal, all but flat at 386.5, the rear falling to 382.5
+    // towards the south-east (the halls' roofs, too, at swissSURFACE3D's heights: swissBUILDINGS3D has them 2 to 8 m over it), grey-green metal on a concrete plinth. Its north-west face is the red frame (js/jschalp.js).
     { id: 's1-front', osm: 'w117012185', floor: 367.6, portal: true, roof: RED_ROOF,
-      ring: W1([[-10.6, 8.9], [7.4, 8.9], [7.4, 17.1], [-10.6, 17.1]]), planes: roundHall(8.9, 389.5, 17.1, 389.5),
+      ring: W1([[-10.6, 8.9], [7.4, 8.9], [7.4, 17.1], [-10.6, 17.1]]), planes: roundHall(8.9, 386.5, 17.1, 386.05),
       bands: [{ skin: 'metal', to: 370.2, colour: [0.2, 0.2, 0.19] }, { skin: 'metal', to: Infinity, colour: [0.19, 0.23, 0.15] }], trim: [0.19, 0.23, 0.15] },
     { id: 's1-rear', osm: 'w117012185', floor: 367.6, roof: RED_ROOF,
-      ring: W1([[-10.6, -5.8], [7.4, -5.8], [7.4, 8.9], [-10.6, 8.9]]), planes: roundHall(8.9, 389.5, -5.0, 385.1),
+      ring: W1([[-10.6, -5.8], [7.4, -5.8], [7.4, 8.9], [-10.6, 8.9]]), planes: [...roundHall(8.9, 386.5, 1, 385.3), ...roundHall(1, 385.3, -5.0, 382.5)],
       bands: [{ skin: 'metal', to: 374.4, colour: [0.2, 0.2, 0.19] }, { skin: 'metal', to: Infinity, colour: [0.19, 0.23, 0.15] }], trim: [0.19, 0.23, 0.15] },
     // The restaurant (batch 4): yellow plaster, three floors under a dark timber storey, the gable roof's ridge across
     // the middle (382.6), its eaves to the north-west (379.3) and the south-east (378.6): at swissSURFACE3D's heights (2020), as
@@ -125,20 +125,20 @@ export const JSCHALP = {
     { id: 's2-main', osm: 'w117012174', floor: 364.7,
       ring: W2([[-6.75, -15.3], [5.65, -15.6], [5.8, -8.46], [5.8, 4.7], [-7.3, 4.7], [-7.3, -3.6], [-6.5, -3.6], [-6.63, -12.33]]),
       eaves: W2([[-7.8, -16.3], [6.6, -16.6], [7.2, 4.9], [-7.8, 4.9]]),
-      planes: [P2([-7.76, -16.28, 379.6], [6.62, -16.63, 379.6], [7.19, 5.89, 386.8])],
-      bands: [{ skin: 'white', to: 375.6, line: 375.6 }, { skin: 'timber', to: 379.9, sill: 376.3, head: 377.9 }, { skin: 'white', to: Infinity, line: 375.6, closed: true }],
+      planes: [P2([-7.76, -16.28, 376.55], [6.62, -16.63, 376.45], [7.19, 5.89, 383.85])],
+      bands: [{ skin: 'white', to: 372.5, line: 372.5 }, { skin: 'timber', to: 376.8, sill: 373.2, head: 374.8 }, { skin: 'white', to: Infinity, line: 372.5, closed: true }],
       trim: [0.2, 0.1, 0.045] },
-    // the block north-east of it, under a hipped roof (386.7)
+    // the block north-east of it, under a hipped roof (378.5)
     { id: 's2-tower', osm: 'w117012174', floor: 369.7,
       ring: W2([[5.8, -8.46], [6.97, -8.64], [7.92, -8.37], [10.17, -7.0], [11.65, -4.72], [14.56, 2.55], [7.3, 5.16], [7.3, 4.7], [5.8, 4.7]]),
-      planes: [P2([7.27, -4.48, 386.7], [11.21, 3.91, 386.7], [15.52, 2.96, 384.6]), P2([7.27, -4.48, 386.7], [11.21, 3.91, 386.7], [5.41, 6.62, 385.2]),
-        P2([7.27, -4.48, 386.7], [5.78, -9.24, 384.6], [10.76, -7.55, 384.6])],
-      bands: [{ skin: 'white', to: 381.9, line: 381.9 }, { skin: 'timber', to: Infinity, sill: 382.5, head: 383.7 }], trim: [0.55, 0.55, 0.53] },
-    // the exit hall the ropes leave by, its roof rising to 394.5 over the opening on the south-east, clad in red-brown
+      planes: [P2([7.27, -4.48, 378.5], [11.21, 3.91, 378.5], [15.52, 2.96, 376.4]), P2([7.27, -4.48, 378.5], [11.21, 3.91, 378.5], [5.41, 6.62, 377.0]),
+        P2([7.27, -4.48, 378.5], [5.78, -9.24, 376.4], [10.76, -7.55, 376.4])],
+      bands: [{ skin: 'white', to: 373.7, line: 373.7 }, { skin: 'timber', to: Infinity, sill: 374.3, head: 375.5 }], trim: [0.55, 0.55, 0.53] },
+    // the exit hall the ropes leave by, its roof rising to 387 over the opening on the south-east, clad in red-brown
     // corrugated sheet over a foot painted dark pink (photographs of 2021, during its re-cladding)
     { id: 's2-exit', osm: 'w117012174', floor: 368.7, exit: true,
       ring: W2([[-7.3, 4.7], [7.3, 4.7], [7.3, 15.6], [-7.3, 15.6]]),
-      planes: [P2([-6.75, 4.78, 390.6], [5.44, 4.56, 390.6], [5.7, 15.47, 394.5])],
+      planes: [P2([-6.75, 4.78, 383.5], [5.44, 4.56, 383.45], [5.7, 15.47, 387.05])],
       bands: [{ skin: 'metal', to: 374.6, colour: [0.305, 0.045, 0.07] }, { skin: 'metal', to: Infinity, colour: [0.3, 0.115, 0.072] }], trim: [0.24, 0.06, 0.05] },
     // the low annex to the south-west, its roof falling away from the main block
     { id: 's2-annex', osm: 'w117012174', floor: 364.5,
@@ -164,13 +164,13 @@ export const JSCHALP = {
   ],
   // The red portal on the Sektion 1 hall's north-west face, in the rope's frame: the frame's outline and the opening
   // (x across, y up), the collar's depth before the face (z), the reveals' depth into the hall
-  portal: { outer: { x0: -11.2, x1: 8.2, y0: 364.8, y1: 389.6, r: 4.0 }, hole: { x0: -8.4, x1: 7.05, y0: 366.0, y1: 386.6, r: 2.0 },
+  portal: { outer: { x0: -11.2, x1: 8.2, y0: 364.8, y1: 386.35, r: 4.0 }, hole: { x0: -8.4, x1: 7.05, y0: 366.0, y1: 383.4, r: 2.0 },
     z0: 16.9, z1: 18.3, reveal: 15.0 },
   // The opening the Sektion 2 ropes leave by, in the exit hall's south-east face (in its rope's frame)
-  exit: { z: 15.6, x0: -6.95, x1: 6.95, y0: 374.8, y1: 390.1 },
+  exit: { z: 15.6, x0: -6.95, x1: 6.95, y0: 374.8, y1: 384.6 },
   // The lettering on the terrace's timber fascia (north-west face), the station's sign on the Sektion 2 block
   name: { part: 'terrace', y0: 371.45, y1: 372.45, w: 9.6 },
-  sign: { part: 's2-main', y0: 373.0, y1: 374.2, w: 4.2 }
+  sign: { part: 's2-main', y0: 369.9, y1: 371.1, w: 4.2 }
 };
 
 /** A part by its id */

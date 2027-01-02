@@ -16,7 +16,7 @@ test('the ropes\' nodes and next supports are the lift data\'s', () => {
     assert.ok(lift, r.lift);
     const s = lift.supports, top = r === ROPES.s1;
     const node = top ? s.at(-1) : s[0], next = top ? s.at(-2) : s[1];
-    for (const k of ['x', 'z', 'y', 'ground']) assert.ok(Math.abs(node[k] - r.node[k]) < 0.05, `${r.lift} node ${k}`);
+    for (const k of ['x', 'z', 'y', 'ground']) assert.ok(Math.abs(node[k] + (!top && k === 'y' ? 1.1 : 0) - r.node[k]) < 0.05, `${r.lift} node ${k}`);
     for (const k of ['x', 'z', 'y']) assert.ok(Math.abs(next[k] - r.next[k]) < 0.05, `${r.lift} next ${k}`);
     assert.equal(lift.kind, 'cable_car');
   }
@@ -26,7 +26,7 @@ test('the ropes\' nodes and next supports are the lift data\'s', () => {
     const [x, z] = S.local(...S.world(3, -7));
     assert.ok(Math.abs(x - 3) < 1e-9 && Math.abs(z + 7) < 1e-9);
   }
-  assert.ok(Math.abs(ropeY(ROPES.s1, 0) - ROPES.s1.node.y) < 1e-9 && ropeY(ROPES.s1, 30) < ROPES.s1.node.y - 5);
+  assert.ok(Math.abs(ropeY(ROPES.s1, ROPES.s1.end) - ROPES.s1.node.y) < 1e-9 && ropeY(ROPES.s1, 30) < ROPES.s1.node.y - 5);
 });
 
 test('the volumes: outlines of some size, walls facing out, roofs over their floors, the floors adding up', () => {
@@ -66,10 +66,10 @@ test('the volumes: outlines of some size, walls facing out, roofs over their flo
   assert.ok(Math.abs(topAt(r, 254.5, 975.8) - 382.6) < 0.15);
   assert.ok(Math.abs(topAt(r, 247.0, 970.9) - 379.3) < 0.15 && Math.abs(topAt(r, 262.5, 981.0) - 378.6) < 0.15);
   // the halls' roofs as surveyed
-  assert.ok(Math.abs(topAt(part('s1-front'), ...S1.world(0, 12)) - 389.5) < 0.01);
-  assert.ok(Math.abs(topAt(part('s1-rear'), ...S1.world(0, -5.0)) - 385.1) < 0.05);
-  assert.ok(Math.abs(topAt(part('s2-exit'), ...S2.world(0, 15.5)) - 394.5) < 0.1);
-  assert.ok(Math.abs(topAt(part('s2-main'), ...S2.world(0, -16.3)) - 379.6) < 0.1);
+  assert.ok(Math.abs(topAt(part('s1-front'), ...S1.world(0, 12)) - 386.3) < 0.1);
+  assert.ok(Math.abs(topAt(part('s1-rear'), ...S1.world(0, -5.0)) - 382.5) < 0.05);
+  assert.ok(Math.abs(topAt(part('s2-exit'), ...S2.world(0, 15.5)) - 387.0) < 0.1);
+  assert.ok(Math.abs(topAt(part('s2-main'), ...S2.world(0, -16.3)) - 376.5) < 0.1);
 });
 
 test('the outlines for the player\'s walls: every footprint rebuilt, near its own, at the walls', () => {
@@ -162,15 +162,15 @@ test('the phone\'s profile: only SIMPLE_SKINS\' materials, the trim and the deca
 test('the cabins run in and out clear of everything: 30 m of each rope\'s line to its node', async () => {
   const { group } = await build();
   for (const [R, S] of [[ROPES.s1, S1], [ROPES.s2, S2]]) {
-    const half = R.cabin.w / 2 + 0.1, L = R.cabin.l / 2;
-    // (the cabins' box: across either track, from the carriage on the rope down to the belly, along the length)
-    const hit = (x, y, z) => {
-      if (z < -L || z > 30 + L) return false;
-      if (Math.abs(Math.abs(x) - R.gauge / 2) > half) return false;
-      const za = Math.max(0, z - L), zb = Math.min(30, z + L);
-      const lo = Math.min(ropeY(R, za), ropeY(R, zb)) - R.cabin.drop, hi = Math.max(ropeY(R, za), ropeY(R, zb), ropeY(R, (za + zb) / 2)) + 0.3;
-      return y > lo && y < hi;
+    const half = R.cabin.w / 2 + 0.1, L = R.cabin.l / 2, end = R.end || 0;
+    // (the cabins' box across either track, along its length, from 5.5 m under the rope down to the belly; over it only the
+    // arm and the carriage on the ropes, js/lift-cabins.js)
+    const box = (x, y, z, dx, L, under, over) => {
+      if (z < end - L || z > 30 + L || Math.abs(Math.abs(x) - R.gauge / 2) > dx) return false;
+      const za = Math.max(end, z - L), zb = Math.min(30, z + L), ys = [za, zb, (za + zb) / 2].map((q) => ropeY(R, q));
+      return y > Math.min(...ys) - under && y < Math.max(...ys) + over;
     };
+    const hit = (x, y, z) => box(x, y, z, half, L, R.cabin.drop, -5.5) || box(x, y, z, 1.5, 0.3 * R.cabin.l, 5.6, 0.5);
     let bad = 0, first = null;
     for (const m of group.children) {
       const p = m.geometry.attributes.position.array;

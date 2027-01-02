@@ -403,11 +403,12 @@ function buildFuniculars(group) {
 const BUENDA_ID = 'w213404322';
 export const BUENDA_WHEEL = { x: 1120.98, z: -1354.92, ground: -2.01, y: 1.1 };
 // A ropeway's supports as built: the towers where the aerial picture has them (js/lift-towers-data.js), the Bünda T-bar's valley end replaced
-// (the Jakobshornbahn's valley end 0.8 m higher than mapped: its cabins' floors passed half a metre under the sill of the red mouth)
+// (the Jakobshornbahn's valley end 0.8 m higher than mapped: its cabins' floors passed half a metre under the sill of the red mouth; its upper end 3 m nearer the portal, where Jschalp's hall is high enough for the carriage, Sektion 2's valley end in the exit hall alone, js/jschalp-data.js ROPES)
 function ropeSupports(r) {
   // (the Güggelbahn's rope ends before its valley station's north wall, its cabin at the landing's level: js/gueggel.js)
   if (r.id === GUEGGEL) return r.supports.map((s, i) => (i ? s : { ...s, x: 1595.2, z: 2826.2, ground: 911.6, y: 920.2 }));
-  if (r.name === 'Jakobshornbahn Sektion 1') return r.supports.map((s, i) => (i ? s : { ...s, y: s.y + 0.8 }));
+  if (r.name === 'Jakobshornbahn Sektion 1') return r.supports.map((s, i, all) => (i === 0 ? { ...s, y: s.y + 0.8 } : i === all.length - 1 ? { ...s, x: 271.36, z: 969.7 } : s));
+  if (r.name === 'Jakobshornbahn Sektion 2') return r.supports.map((s, i) => (i ? s : { ...s, x: 252.24, z: 1021.33, y: s.y + 1.1 }));
   // (the Gipfelbahn's ends in its two towers' mouths, its cabins on their floor; the Schiferbahn's wheel under its hall's roof: js/weissfluhjoch-data.js)
   if (r.name === 'Gipfelbahn') return r.supports.map((s, i) => (i ? s : { ...s, x: -2002.2, z: -4133.4, ground: 1103.8, y: 1112 }));
   if (r.name === 'Schiferbahn 2') return r.supports.map((s, i, all) => (i < all.length - 1 ? s : { ...s, y: s.y - 1.3 }));

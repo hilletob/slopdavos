@@ -42,10 +42,10 @@ function rail(k, a, b, y, m = STEEL.galv) {
 /**
  * The steelwork in a mouth: over each lane the pair of saddle girders the track ropes lie in, slanting as the rope leaves
  * (`slope`), with their rows of rollers at the end, the red wheel at the back, the columns and cross beams, the lamps; the
- * lanes' guides and the platform's rails. `zb` the back, `zf` the mouth, `floor` the cabins' floor, `top` the ceiling
+ * lanes' guides and the platform's rails. `zb` the back, `zf` the mouth, `floor` the cabins' floor, `top` the ceiling (or its height over z)
  */
 function machinery(k, { R, H, zb, zf, floor, top, slope = 0, half = R + 1.5, wheel = true, lane = 1.95, horn = true }) {
-  const y = (z) => H + Math.max(0, z) * slope;
+  const y = (z) => H + Math.max(0, z) * slope, under = typeof top === 'function' ? top : () => top;
   for (const e of [-1, 1]) {
     const x = e * R;
     for (const o of [-0.35, 0.35]) {
@@ -72,13 +72,13 @@ function machinery(k, { R, H, zb, zf, floor, top, slope = 0, half = R + 1.5, whe
   }
   // Columns between the lanes and at the walls, the beams across, braces
   for (const z of [zb + 1, (zb + zf) / 2, zf - 2.2]) {
-    k.box(half * 2, 0.42, 0.34, 0, Math.min(top - 0.35, y(z) + 1.45), z, steel);
-    for (const x of [-1.6, 1.6]) k.box(0.3, Math.min(top - 0.5, y(z) + 1.3) - floor, 0.3, x, (Math.min(top - 0.5, y(z) + 1.3) + floor) / 2, z, steel);
+    k.box(half * 2, 0.42, 0.34, 0, Math.min(under(z) - 0.35, y(z) + 1.45), z, steel);
+    for (const x of [-1.6, 1.6]) k.box(0.3, Math.min(under(z) - 0.5, y(z) + 1.3) - floor, 0.3, x, (Math.min(under(z) - 0.5, y(z) + 1.3) + floor) / 2, z, steel);
   }
   if (FINE) for (const e of [-1, 1]) k.bar([e * 1.6, floor + 0.4, zf - 2.2], [e * 1.6, y(zb + 1) + 0.6, zb + 1], 0.14, 0.14, steel);
   rail(k, [-R + lane + 0.1, zf - 0.7], [R - lane - 0.1, zf - 0.7], floor);
   for (const e of [-1, 1]) rail(k, [e * (R - lane - 0.05), zf - 0.7], [e * (R - lane - 0.05), zb + 5], floor);
-  for (const x of [-R, 0, R]) for (const z of [zf - 2, (zb + zf) / 2]) k.box(1.5, 0.08, 0.28, x, top - 0.2, z, lamp);
+  for (const x of [-R, 0, R]) for (const z of [zf - 2, (zb + zf) / 2]) k.box(1.5, 0.08, 0.28, x, under(z) - 0.2, z, lamp);
 }
 
 /** The valley station */
@@ -148,18 +148,18 @@ function wings(k, H, ground, near) {
 /** Jschalp, Sektion 1's end: the steelwork in the hall behind its red portal (js/jschalp.js) */
 export function jschalpTop(t, { H, R, near }) {
   const k = new Kit();
-  if (near) machinery(k, { R, H, zb: 3, zf: 16.4, floor: H - 8.75, top: 15.7, slope: -0.21, half: R + 1.9 });
+  if (near) machinery(k, { R, H, zb: 0, zf: 13.4, floor: H - 8.75, top: 12.3, slope: -0.21, half: R + 1.9 });
   return k;
 }
 /** Jschalp, Sektion 2's start: the steelwork in the old tower, the red edge round its mouth, the name over and under it */
 export function jschalpValley(t, { H, R, near }) {
   const k = new Kit();
   if (!near) return k;
-  const z = 15.62, x = 7.05, y0 = 5.0, y1 = 20.6;
-  machinery(k, { R, H, zb: -1, zf: 15.2, floor: H - 7.2, top: 20.3, slope: 0.19, half: R + 1.8 });
-  for (const e of [-1, 1]) k.box(0.42, y1 - y0 + 3.6, 0.5, e * (x + 0.12), (y0 + y1) / 2 + 1.7, z + 0.05, redMatt);
-  k.box(2 * x + 0.66, 0.9, 0.5, 0, y1 + 3.3, z + 0.05, redMatt);
-  k.sign([[-2.2, y1 + 2.95, z + 0.3], [2.2, y1 + 2.95, z + 0.3], [2.2, y1 + 3.65, z + 0.3], [-2.2, y1 + 3.65, z + 0.3]], 'jakobshornSolid', redMatt, { lift: 0.02 });
+  const z = 7.62, x = 7.05, y0 = 5.0, y1 = 15.1;
+  machinery(k, { R, H, zb: -3, zf: 7.2, floor: H - 7.2, top: (q) => 14.4 + 0.325 * q, slope: 0.19, half: R + 1.8 });
+  for (const e of [-1, 1]) k.box(0.42, y1 - y0 + 2, 0.5, e * (x + 0.12), (y0 + y1) / 2 + 0.9, z + 0.05, redMatt);
+  k.box(2 * x + 0.66, 0.9, 0.5, 0, y1 + 1.5, z + 0.05, redMatt);
+  k.sign([[-2.2, y1 + 1.15, z + 0.3], [2.2, y1 + 1.15, z + 0.3], [2.2, y1 + 1.85, z + 0.3], [-2.2, y1 + 1.85, z + 0.3]], 'jakobshornSolid', redMatt, { lift: 0.02 });
   k.sign([[-3.6, 2.6, z], [3.6, 2.6, z], [3.6, 4.4, z], [-3.6, 4.4, z]], 'jakobshornSolid', paint(0x963c4b, 0.6, 0.2), { lift: 0.03 });
   return k;
 }

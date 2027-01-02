@@ -196,9 +196,14 @@ function coverStretches(p, F) {
   out.push({ s0, s1: F.len, cover: prev });
   // (a covered stretch: its neighbour's lowest roof along it)
   for (const st of out) if (st.cover !== null) {
-    let lo = Infinity;
-    for (let k = 0; k <= 4; k++) { const c = coverAt(p, F, st.s0 + ((st.s1 - st.s0) * (0.02 + 0.96 * k / 4))); if (c !== null) lo = Math.min(lo, c); }
-    st.cover = lo;
+    let lo = Infinity, over = true;
+    for (let k = 0; k <= 8; k++) {
+      const u = st.s0 + (st.s1 - st.s0) * (0.02 + 0.96 * k / 8), c = coverAt(p, F, u);
+      if (c === null) continue;
+      lo = Math.min(lo, c);
+      if (c < topAt(p, ...onWall(F, u)) - 0.1) over = false;
+    }
+    st.cover = over ? Infinity : lo; // (one roof running on over both: no wall between them)
   }
   return out;
 }
@@ -414,8 +419,8 @@ function buildPortal(B) {
   // The lining: the back wall, the sides, the ceiling 20 cm under the roof and its round shoulders, falling with it to the rear
   const xa = -10.4, xb = 7.2, zb = -5.6, zf = P.reveal, low = 365.0;
   const under = (x, z) => { const [wx, wz] = S1.world(x, z); return topAt(part(z < 8.9 ? 's1-rear' : 's1-front'), wx, wz) - 0.2; };
-  const across = [xa, -9.6, -7.6, 4.4, 6.4, xb];
-  for (const [z0, z1] of [[zb + 0.2, 8.9], [8.9, zf]]) {
+  const across = [xa, -9.6, -8.2, 5, 6.4, xb];
+  for (const [z0, z1] of [[zb + 0.2, 1], [1, 8.9], [8.9, zf]]) {
     for (let i = 1; i < across.length; i++) localQuad(B, S1, [[across[i - 1], under(across[i - 1], z0), z0], [across[i], under(across[i], z0), z0], [across[i], under(across[i], z1), z1], [across[i - 1], under(across[i - 1], z1), z1]], [0, -1, 0], C.lining);
     for (const [x, e] of [[xa + 0.02, 1], [xb - 0.02, -1]]) localQuad(B, S1, [[x, low, z0], [x, low, z1], [x, under(x, z1), z1], [x, under(x, z0), z0]], [e, 0, 0], C.lining);
   }
@@ -423,16 +428,17 @@ function buildPortal(B) {
   // The floor under the tracks: just under the cabins' bellies (they hang level from the rope), down to the
   // frame's sill at the portal, its front face to the ground
   const belly = (z) => bellyY(r, z) - 0.2;
-  const zs = [P.z0, 14, 11, 8, 5, 2, 0, zb];
+  const zs = [P.z0, 14, 11, 8, 5, 3, 0, zb];
   for (let i = 1; i < zs.length; i++) localQuad(B, S1, [[xa, belly(zs[i - 1]), zs[i - 1]], [xb, belly(zs[i - 1]), zs[i - 1]], [xb, belly(zs[i]), zs[i]], [xa, belly(zs[i]), zs[i]]], [0, 1, 0], C.deck);
   localQuad(B, S1, [[xa, low, P.z0], [xb, low, P.z0], [xb, belly(P.z0), P.z0], [xa, belly(P.z0), P.z0]], [0, 0, 1], C.concrete);
   // the platform between the tracks at the cabins' floor, its railings; the steel frame and the beam behind the cabins
   const floorY = r.node.y - 8.75, gap = 5 - r.cabin.w / 2 - 0.35;
   localBox(B, S1, -gap, gap, zb + 0.2, 5.5, belly(0), floorY, C.concrete);
   for (const x of [-gap + 0.05, gap - 0.05]) localBox(B, S1, x - 0.04, x + 0.04, zb + 0.2, 5.5, floorY + 0.95, floorY + 1.05, C.rail);
-  for (const x of [0, -9.1]) localBox(B, S1, x - 0.25, x + 0.25, -5.3, -4.8, belly(-5), r.node.y + 0.3, C.steel);
-  localBox(B, S1, -9.35, 0.25, -5.35, -4.75, r.node.y, r.node.y + 0.5, C.steel);
-  localBox(B, S1, -gap, gap, -5.35, -4.75, r.node.y, r.node.y + 0.5, C.steel);
+  const beam = under(0, -5.3) - 0.9;
+  for (const x of [0, -9.1]) localBox(B, S1, x - 0.25, x + 0.25, -5.3, -4.8, belly(-5), beam + 0.3, C.steel);
+  localBox(B, S1, -9.35, 0.25, -5.35, -4.75, beam, beam + 0.5, C.steel);
+  localBox(B, S1, -gap, gap, -5.35, -4.75, beam, beam + 0.5, C.steel);
   // lamps under the ceilings
   for (const z of [-2, 4, 10, 14]) localBox(B, S1, -2.5, 2.5, z - 0.2, z + 0.2, under(0, z - 0.2) - 0.2, under(0, z - 0.2) - 0.05, null, 'lamp');
 }
@@ -440,22 +446,19 @@ function buildPortal(B) {
 // The Sektion 2 exit hall's inside: the lining, the floor under the tracks to the opening's sill, the platform
 function buildExit(B) {
   const r = ROPES.s2, E = JSCHALP.exit;
-  const xa = -7.1, xb = 7.1, zb = -3.7, zf = E.z - 0.1, low = 366.0;
-  localBox(B, S2, xa, xb, zb, zb + 0.2, low, 383.4, C.lining);
-  for (const [x0, x1] of [[xa, xa + 0.2], [xb - 0.2, xb]]) {
-    localBox(B, S2, x0, x1, zb, 4.7, low, 383.4, C.lining);
-    localBox(B, S2, x0, x1, 4.7, zf, low, 390.4, C.lining);
-  }
-  localBox(B, S2, xa, xb, 4.7, zf, 390.2, 390.4, C.lining);
-  localBox(B, S2, xa, xb, zb, 4.7, 383.2, 383.4, C.lining);
-  localBox(B, S2, xa, xb, 4.5, 4.7, 383.2, 390.4, C.lining);
+  const xa = -7.1, xb = 7.1, zb = 4.72, zf = E.z - 0.1, low = 366.0;
+  // (the ceiling 20 cm under the roof)
+  const under = (z) => topAt(part('s2-exit'), ...S2.world(0, z)) - 0.2;
+  localQuad(B, S2, [[xa, low, zb + 0.2], [xb, low, zb + 0.2], [xb, under(zb), zb + 0.2], [xa, under(zb), zb + 0.2]], [0, 0, 1], C.lining);
+  localQuad(B, S2, [[xa, under(zb), zb], [xb, under(zb), zb], [xb, under(zf), zf], [xa, under(zf), zf]], [0, -1, 0], C.lining);
+  for (const e of [-1, 1]) localQuad(B, S2, [[e * (xb - 0.2), low, zb], [e * (xb - 0.2), low, zf], [e * (xb - 0.2), under(zf), zf], [e * (xb - 0.2), under(zb), zb]], [-e, 0, 0], C.lining);
   const belly = (z) => Math.min(E.y0, bellyY(r, z) - 0.2);
-  const zs = [zf, 12, 9, 6, 3, 0, zb];
+  const zs = [zf, 12, 9, zb];
   for (let i = 1; i < zs.length; i++) localQuad(B, S2, [[xa, belly(zs[i - 1]), zs[i - 1]], [xb, belly(zs[i - 1]), zs[i - 1]], [xb, belly(zs[i]), zs[i]], [xa, belly(zs[i]), zs[i]]], [0, 1, 0], C.deck);
   const floorY = r.node.y - 7.2, gap = 5 - r.cabin.w / 2 - 0.35;
-  localBox(B, S2, -gap, gap, zb + 0.2, 4, belly(0), floorY, C.concrete);
-  localBox(B, S2, -gap, gap, zb + 0.2, zb + 0.8, r.node.y + 0.9, r.node.y + 1.5, C.steel);
-  for (const z of [0, 8, 13]) localBox(B, S2, -2.5, 2.5, z - 0.2, z + 0.2, z > 4.7 ? 389.95 : 382.95, z > 4.7 ? 390.15 : 383.15, null, 'lamp');
+  localBox(B, S2, -gap, gap, zb + 0.2, 12, belly(r.end), floorY, C.concrete);
+  localBox(B, S2, -gap, gap, zb + 0.2, zb + 0.8, r.node.y - 0.9, r.node.y - 0.3, C.steel);
+  for (const z of [6, 9.5, 13]) localBox(B, S2, -2.5, 2.5, z - 0.2, z + 0.2, under(z - 0.2) - 0.2, under(z - 0.2) - 0.05, null, 'lamp');
 }
 
 // --- The terrace ----------------------------------------------------------------------------------------------------------
