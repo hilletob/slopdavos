@@ -8,6 +8,14 @@ export const CHANGELOG = [
     date: '2027-01-02',
     models: [
       {
+        id: 'parsennhuette-terrasse', shots: ['parsennhuette-terrasse-west'],
+        title: { de: 'Berggasthaus Parsennhütte', en: 'Berggasthaus Parsennhütte' },
+        text: {
+          de: 'Die Dächer liegen jetzt auf der vermessenen Höhe, vorher stand das Haupthaus gut vier Meter zu hoch. Unter dem hohen Giebel fällt das Süddach mit zwei Gauben zur offenen Terrasse ab, verglast ist nur der Raum über den drei Bögen. Auf der Terrasse steht die Schirmbar. Nach einem Foto von Destination Davos Klosters, dem Luftbild von 2025 und dem Oberflächenmodell von swisstopo.',
+          en: 'The roofs now lie at their surveyed height; the main house stood a good four metres too high. Under the high gable the south roof with its two dormers falls to the open terrace, and only the room over the three arches is glazed. The umbrella bar stands on the terrace. After a photograph by Destination Davos Klosters, the aerial picture of 2025 and the surface model by swisstopo.'
+        }
+      },
+      {
         id: 'schulzentrum-platz', shots: ['schulzentrum-platz-hof'],
         title: { de: 'Schulzentrum Davos Platz', en: 'Davos Platz school centre' },
         text: {

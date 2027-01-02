@@ -221,36 +221,65 @@ const fux = {
 };
 
 // --- The Berggasthaus Parsennhütte --------------------------------------------------------------------------------------------------------
-const PH = 642.62;
+// (after Destination Davos Klosters' winter picture from the south and the aerial picture of 2025, the roofs off the surface model)
+const PH = 643.06, PF = [[-499.58, -6056.03], [-466.87, -6069.37]], PR = 22.2; // (the front's line; the glazed room from `PR` m along it)
+const PBAR = [-502.6, -6060.2], ring8 = (r) => Array.from({ length: 9 }, (_, i) => [PBAR[0] + r * Math.cos((i + 0.5) * Math.PI / 4), PBAR[1] + r * Math.sin((i + 0.5) * Math.PI / 4)]);
 const parsennhuette = {
-  decks: [{ y: PH, ring: [[-514.01, -6066.43], [-507.95, -6051.69], [-499.58, -6055.1], [-502.2, -6062.5], [-504.5, -6069]], foot: 1.5 }],
+  decks: [
+    { y: PH, ring: [[-514.01, -6066.43], [-507.95, -6051.69], [-499.58, -6055.1], [-499.58, -6056.03], [-498.15, -6063.98], [-502.25, -6069.54], [-504.5, -6069]], foot: 1.9 },
+    { y: PH, ring: [[-499.58, -6056.03], [-479.02, -6064.42], [-481.36, -6070.19], [-498.15, -6063.98]], foot: 4 }
+  ],
   rails: [[[-504.9, -6070.1], [-514, -6066.4], PH, 'planks'], [[-514, -6066.4], [-511.7, -6060.8], PH, 'planks'], [[-510.6, -6058.1], [-507.95, -6051.7], PH, 'planks'], [[-507.95, -6051.7], [-499.6, -6055.2], PH, 'planks']],
-  solids: [],
+  solids: [[PF[0], [-479.02, -6064.42], PH, PH + 1], ...ring8(2.5).slice(1).map((p, i) => [ring8(2.5)[i], p, PH, PH + 1.1])],
   draw(T, B) {
-    const { box, win, door, upright, stones, table, parasol, flag, hut, steps } = T, F = W([-499.58, -6056.03], [-466.87, -6069.37]), L = F.len, y = PH, top = 644.95, back = -1.5;
+    const { box, win, door, upright, stones, table, parasol, counter, steps } = T, F = W(...PF), L = F.len, y = PH, yellow = [0.5, 0.34, 0.15], RUBBLE = [0.26, 0.24, 0.205];
     const ground = (s) => 641.5 - (s / L) * 4.3; // (the foot comes out of the slope towards the valley)
-    // the foot of rubble, three arches in it filled with boards, a ring of stones round each
+    const p2 = (s, o) => { const [x, , z] = at(F, s, o, 0); return [x, z]; };
+    // the foot of rubble, under the glazed room three arches filled with boards, a ring of stones round each; one bay of boards beside it
     for (let s = 0; s < L - 0.1; s += L / 7) stones(F, s, s + L / 7, ground(s + L / 7) - 0.5, y - 0.1);
-    stones(W([-466.87, -6069.37], [-469.45, -6075.42]), 0, 6.5, 636.8, y - 0.1);
-    for (const m of [L - 15.2, L - 9.3, L - 3.4]) {
-      const r = 2.35, foot = ground(m + r) - 0.4, spring = y - 0.75 - r, n = 10, e = (i) => m - r * Math.cos((Math.PI * i) / n), h = (i) => spring + r * Math.sin((Math.PI * i) / n);
-      for (let i = 0; i < n; i++) { upright(F, e(i), e(i + 1), 0.13, foot, h(i), h(i + 1), GOLD); const g = (v, k) => at(F, m - (r + k) * Math.cos((Math.PI * v) / n), 0.16, spring + (r + k) * Math.sin((Math.PI * v) / n)); B.quad('trim', g(i, 0), g(i + 0.9, 0), g(i + 0.9, 0.42), g(i, 0.42), undefined, { colour: [[0.3, 0.27, 0.225], [0.24, 0.215, 0.18]][i % 2] }); }
-      if (foot < spring) for (const s of [m - r - 0.42, m + r]) stones(F, s, s + 0.42, foot, spring, 0.15);
+    stones(W(PF[1], [-469.45, -6075.42]), 0, 6.5, 636.8, y - 0.1);
+    upright(F, L - 20.6, L - 15.6, 0.16, ground(L - 15.6) - 0.4, y - 0.35, y - 0.35, LOG_END); for (const s of [L - 20.9, L - 15.7]) box(F, s, s + 0.5, 0, 0.3, ground(s) - 0.9, y - 0.1, RUBBLE); box(F, L - 20.6, L - 15.5, 0.1, 0.26, y - 0.42, y - 0.1, HONEY);
+    for (const m of [L - 12.5, L - 7.9, L - 3.1]) {
+      const r = 1.7, foot = ground(m + r) - 0.4, spring = y - 0.85 - r, n = 10, e = (i) => m - r * Math.cos((Math.PI * i) / n), h = (i) => spring + r * Math.sin((Math.PI * i) / n);
+      for (let i = 0; i < n; i++) { upright(F, e(i), e(i + 1), 0.13, foot, h(i), h(i + 1), GOLD); const g = (v, k) => at(F, m - (r + k) * Math.cos((Math.PI * v) / n), 0.16, spring + (r + k) * Math.sin((Math.PI * v) / n)); B.quad('trim', g(i, 0), g(i + 0.9, 0), g(i + 0.9, 0.4), g(i, 0.4), undefined, { colour: [[0.3, 0.27, 0.225], [0.24, 0.215, 0.18]][i % 2] }); }
+      if (foot < spring) for (const s of [m - r - 0.4, m + r]) stones(F, s, s + 0.4, foot, spring, 0.15);
       box(F, m - 0.05, m + 0.05, 0.12, 0.18, foot, spring + r, HONEY); box(F, m - r, m + r, 0.12, 0.17, spring - 0.05, spring + 0.06, HONEY);
     }
     // the parapet: piers of stone with boards between them
-    for (let s = 0; s < L - 0.5; s += L / 13) { box(F, s, s + 0.75, -0.35, 0.06, y - 0.15, y + 1, [0.26, 0.24, 0.205]); box(F, s + 0.75, Math.min(L, s + L / 13), -0.16, -0.06, y - 0.05, y + 0.72, HONEY); }
-    // the glazed front room along the whole house under its low roof
-    const G = W(at(F, 0.3, back, 0).filter((_, i) => i !== 1), at(F, L - 0.2, back, 0).filter((_, i) => i !== 1)), n = 15, w = G.len / n, yellow = [0.5, 0.34, 0.15];
+    for (let s = 0; s < L - 0.5; s += L / 13) { box(F, s, s + 0.75, -0.35, 0.06, y - 0.15, y + 1, RUBBLE); box(F, s + 0.75, Math.min(L, s + L / 13), -0.16, -0.06, y - 0.05, y + 0.72, HONEY); }
+    // the glazed room over the arches under its flat roof
+    const back = -0.9, top = 645.55, G = W(p2(PR + 0.15, back), p2(L - 0.15, back)), w = G.len / 4;
     upright(G, 0, G.len, 0, y - 0.1, top, top, yellow);
-    for (let i = 0; i < n; i++) { if (i === 5) door(G, i * w + 0.3, i * w + 1.9, y, y + 2.1, DARK); else win(G, i * w + 0.18, (i + 1) * w - 0.18, y + 0.75, top - 0.35, { n: 2, frame: HONEY }); box(G, i * w - 0.09, i * w + 0.09, 0, 0.14, y, top, HONEY); }
-    for (const [a, b] of [[[0.3, -7.4], [0.3, back]], [[L - 0.2, back], [L - 0.2, -6.3]]]) { const E = W(...[a, b].map(([s, o]) => at(F, s, o, 0).filter((_, i) => i !== 1))); upright(E, 0, E.len, 0, y - 0.1, top + 0.3, top + 0.3, yellow); win(E, 0.6, E.len - 0.6, y + 0.75, top - 0.35, { n: 3, frame: HONEY }); }
-    { const P = (s, o, d) => at(F, s, o, top + 0.2 - (o - back) * 0.2 + d), R = [P(-0.3, back + 0.8, 0), P(L + 0.4, back + 0.8, 0), P(L + 0.4, -8.2, 0), P(-0.3, -8.2, 0)], U = R.map(([x, v, z]) => [x, v - 0.22, z]);
-      B.quad('roof', ...R); B.quad('trim', U[3], U[2], U[1], U[0], undefined, { colour: LOG_END }); B.quad('trim', U[0], U[1], R[1], R[0], undefined, { colour: OLD }); B.quad('trim', U[1], U[2], R[2], R[1], undefined, { colour: OLD }); B.quad('trim', U[3], U[0], R[0], R[3], undefined, { colour: OLD }); }
-    // the terrace: tables, parasols, two flags, the small bar by the way in
-    for (let i = 0; i < 3; i++) for (let k = 0; k < 4; k++) { const [x, , z] = at(F, -3 - i * 3, -1.4 - k * 2.9, 0); if (!(i === 2 && k === 0)) table(x, z, y, 1.18, k === 1 ? RED : null); }
-    for (const [s, o] of [[-4.5, -2.9], [-7.6, -8.8]]) { const [x, , z] = at(F, s, o, 0); parasol(x, z, y, 1.9); }
-    flag(-508.4, -6052.6, y, RED, 7); flag(-513.4, -6066, y, WHITE, 7); hut([-521.4, -6058.6], [-518, -6050.4], 4.6, 641.4, 2.5, { hatch: false }); steps([-511.7, -6060.8], [-510.6, -6058.1], [-0.92, 0.38], 641.6, y);
+    for (let i = 0; i < 4; i++) win(G, i * w + 0.3, (i + 1) * w - 0.3, y + 0.8, top - 0.4, { n: 3, frame: HONEY });
+    for (let i = 0; i <= 4; i++) box(G, Math.max(0, i * w - 0.13), Math.min(G.len, i * w + 0.13), 0, 0.16, y, top, yellow);
+    for (const [a, b] of [[[PR + 0.15, -6.2], [PR + 0.15, back]], [[L - 0.15, back], [L - 0.15, -6.4]]]) { const E = W(p2(...a), p2(...b)); upright(E, 0, E.len, 0, y - 0.1, top + 0.3, top + 0.3, yellow); win(E, 0.6, E.len - 0.6, y + 0.8, top - 0.4, { n: 4, frame: HONEY }); }
+    { const P = (s, o) => at(F, s, o, 645.85 - (o + 0.2) * 0.07), R = [P(PR - 0.2, -0.2), P(L + 0.35, -0.2), P(L + 0.35, -7), P(PR - 0.2, -7)], U = R.map(([x, v, z]) => [x, v - 0.24, z]);
+      B.quad('roof', ...R); B.quad('trim', U[3], U[2], U[1], U[0], undefined, { colour: LOG_END }); for (const [a, b] of [[0, 1], [1, 2], [3, 0]]) B.quad('trim', U[a], U[b], R[b], R[a], undefined, { colour: OLD }); }
+    // the front behind the terrace, under the south roof's eaves: golden boards, windows and two doors
+    const A = W([-498.15, -6063.98], [-481.36, -6070.19]), a = A.len / 9;
+    upright(A, 0, A.len, 0.05, y - 0.1, 645.6, 645.45, yellow);
+    for (let i = 0; i < 9; i++) { if (i === 1 || i === 5) door(A, i * a + 0.25, i * a + 1.65, y, y + 2.1, DARK); else win(A, i * a + 0.2, (i + 1) * a - 0.2, y + 0.75, y + 2.2, { n: 2, frame: HONEY }); box(A, Math.max(0, i * a - 0.09), i * a + 0.09, 0.05, 0.17, y, 645.45, HONEY); }
+    { const E = W([-502.25, -6069.54], [-498.15, -6063.98]); upright(E, 0, E.len, 0.05, y - 0.1, 647.4, 645.6, yellow); win(E, 1.4, 4.4, y + 0.75, y + 2.1, { n: 2, frame: HONEY }); }
+    // over the room's roof: the small gable's windows
+    for (const [f, t, s0, s1, y0, y1] of [[[-484.12, -6069.13], [-477.24, -6071.77], 5.4, 6.9, 646.65, 647.4], [[-477.24, -6071.77], [-473.14, -6073.75], 1.2, 3.1, 646.7, 647.75], [[-473.14, -6073.75], [-468.77, -6075.73], 0.4, 1.6, 646.7, 647.45]]) win(W(f, t), s0, s1, y0, y1, { n: 2, frame: HONEY });
+    // the high gable over the south roof, dark boards, two windows under its peak
+    const DARKWOOD = [0.1, 0.066, 0.045], K0 = W([-500.52, -6075.36], [-489.53, -6079.85]), K1 = W([-489.53, -6079.85], [-479.48, -6084.47]);
+    upright(K0, 0.2, K0.len, 0.05, 648.6, 648.9, 652.95, DARKWOOD); upright(K1, 0, K1.len - 0.2, 0.05, 648.6, 652.95, 649.5, DARKWOOD); win(K0, K0.len - 2, K0.len - 0.5, 650.4, 651.4, { frame: HONEY }); win(K1, 0.5, 2, 650.4, 651.4, { frame: HONEY });
+    // two dormers on the south roof, boarded gables
+    const plane = (x, z) => 646.3 - 0.267 * (z + 6067) - 0.11 * (x + 494.5), [ux, uz] = F.u, [nx, nz] = F.n;
+    for (const [x, z] of [[-489.6, -6072.7], [-483.7, -6075.2]]) {
+      const h = 2.1, r = 2.1, peak = 649.42, V = (s, o) => [x + ux * s + nx * o, z + uz * s + nz * o], D = W(V(-h, 0), V(h, 0)), e = (s) => plane(...V(s, 0)) - 0.15;
+      upright(D, 0, h, 0, e(-h) - 0.3, e(-h), peak - 0.1, yellow); upright(D, h, 2 * h, 0, e(h) - 0.3, peak - 0.1, e(h), yellow); win(D, h - 0.55, h + 0.55, e(0) + 0.45, e(0) + 1.15, { frame: HONEY });
+      for (const k of [-1, 1]) {
+        const q = (s, o, lift) => { const [px, pz] = V(s, o); return [px, lift, pz]; }, t = -5.6, edge = h * k * (1 - 0.29 * 5.6 / r), c = [q(0, 0.4, peak), q(h * k * 1.12, 0.4, e(h * k) - 0.1), q(edge, t, plane(...V(edge, t)) - 0.05), q(0, t, peak)];
+        B.quad('roof', ...(k > 0 ? [c[1], c[2], c[3], c[0]] : [c[0], c[3], c[2], c[1]])); const d = c.map(([X, Y, Z]) => [X, Y - 0.2, Z]); B.quad('trim', ...(k > 0 ? [d[0], d[1], c[1], c[0]] : [d[1], d[0], c[0], c[1]]), undefined, { colour: OLD });
+      }
+    }
+    // the terrace: the umbrella bar, tables in two rows before the front and beside the bar
+    counter(ring8(2.3), y, { front: [0.5, 0.06, 0.025], top: GOLD }); parasol(PBAR[0], PBAR[1], y, 2.5, [0.16, 0.27, 0.15], [0.21, 0.33, 0.19]);
+    for (let i = 0; i < 6; i++) for (const o of [-1.9, -4.5]) { const [x, z] = p2(4.6 + i * 2.9, o); table(x, z, y, 0.39, o > -2 ? RED : null); }
+    for (let i = 0; i < 2; i++) for (let k = 0; k < 4; k++) { const [x, z] = p2(-5.2 - i * 2.7, -1 - k * 2.6); if (!i || k < 2) table(x, z, y, 1.18, null); }
+    steps([-511.7, -6060.8], [-510.6, -6058.1], [-0.92, 0.38], 641.6, y);
   }
 };
 
