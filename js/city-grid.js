@@ -36,6 +36,7 @@ import { BERGBAHNEN } from './bergbahnen-data.js';
 import { SPECIES_INDEX as TREE, SPECIES_HEIGHT, plantedTree, plantedAt } from './trees.js';
 // (the sled run's forest aisles, js/missions-data-fondue.js: [x0, z0, x1, z1] each)
 export const SLED_AISLES = [[-1328.5, -51.6, -1304.8, -36], [-1215.7, -138.5, -1209.8, -95], [-1265.5, 177.5, -1248.1, 214.1]];
+import { worldReady } from './world-ready.js';
 import { QUALITY, REGION_ALL, WORLD } from './quality.js';
 import { indexGeometry } from './gpu-memory.js';
 import { withoutTraced } from './ground-markings-area.js';
@@ -65,6 +66,15 @@ const CITY_MERGE_MAX_VERTICES = 1 << 20; // per merged mesh (non-indexed, ~32 MB
 
 // (the mobile profile: the build pauses now and then, so that Safari's garbage collector gets to free the pieces already
 // merged before the next pile up: without, JavaScriptCore let the build's short-lived arrays grow to ~2.5 GB)
+// (on the phone, once one plays: a cell's streets a few ms at a time, or the picture stood still for 50-200 ms at each)
+const SLICE = 5; // ms
+const slices = () => {
+  let from = performance.now();
+  return {
+    over: () => QUALITY.mobile && worldReady() && performance.now() - from > SLICE,
+    rest: () => new Promise((resolve) => setTimeout(() => { from = performance.now(); resolve(); }, 12))
+  };
+};
 const buildPause = () => (QUALITY.mobile ? new Promise((resolve) => setTimeout(resolve, 30)) : null);
 
 // The ground layers' materials, shared by everything built with them (the town at the start and, on the mobile
@@ -254,7 +264,8 @@ async function mergeCollections({ collections, onDeck, absolute }, { mergeCell =
   const meshes = [];
   // (the mobile profile pauses once per ~600 pieces handled, a small cell's few hundred not at all)
   let sincePause = 0;
-  const pause = async (n = 1) => { if (QUALITY.mobile && (sincePause += n) >= 600) { sincePause = 0; await buildPause(); } };
+  const work = slices();
+  const pause = async (n = 1) => { if (work.over()) await work.rest(); if (QUALITY.mobile && (sincePause += n) >= 600) { sincePause = 0; await buildPause(); } };
   for (const [material, geometries] of collections) {
     for (let i = 0; i < geometries.length; i++) {
       await pause();
@@ -341,6 +352,7 @@ function lampSitesBeyond() {
  * `streetSites`: collect the street lamps' sites (mappedStreetSites) along the way (js/street-details.js reads them once).
  */
 async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSites = true } = {}) {
+  const work = slices();
   const { roadMat, sidewalkMat, walkMat, curbMat, concreteMat, lawnMat, pavingMat, paintMat, trailMat } = cityMaterials();
   const collector = makeCollector();
   const { collect } = collector;
@@ -448,6 +460,7 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
   const carriagewayIndex = new Map();
   const indexCell = 48;
   for (const s of nearSegments) {
+    if (work.over()) await work.rest();
     if (!isCarriageway(s)) continue;
     const pad = s.width / 2 + 1;
     for (let x = Math.floor((Math.min(s.a.x, s.b.x) - pad) / indexCell); x <= Math.floor((Math.max(s.a.x, s.b.x) + pad) / indexCell); x++) {
@@ -574,6 +587,7 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
   // asphalt reaches round to it and the sidewalks end at it
   const corners = streetCorners(TOWN_DATA.roads);
   for (const c of corners.list) {
+    if (work.over()) await work.rest();
     if (c.kitePlanes) break; // (cached with the corners)
     c.kitePlanes = convexPlanes(c.kite);
     c.sectorPlanes = convexPlanes(c.sector);
@@ -719,6 +733,7 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
   }
   const bridgeSlabs = [];
   for (const s of roadSegments) {
+    if (work.over()) await work.rest();
     if (isBenched(s.road)) continue;
     const width = s.width;
     const y = 0.06;
@@ -814,6 +829,7 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
   // straight curbs: 0.16 m wide, its road side on the arc)
   const bayPieces = nearSegments.filter((s) => s.road.bay);
   for (const c of corners.list) {
+    if (work.over()) await work.rest();
     if (!region.owns(c.O.x, c.O.z)) continue;
     collect(mappedPolygonGeometry(c.fillet, [], 0.06), roadMat);
     roundedCorners++;
@@ -918,6 +934,7 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
   const BM = bridgeMaterials(), wayLength = (r) => { let L = 0; for (let i = 2; i < r.pts.length; i += 2) L += Math.hypot(r.pts[i] - r.pts[i - 2], r.pts[i + 1] - r.pts[i - 1]); return L; };
   const emit = (material, g) => collect(g, material, { world: true });
   for (const s of bridgeSlabs) {
+    if (work.over()) await work.rest();
     if (VIADUCT_WAYS.has(s.road.id) || ALBULA_VIADUCTS.has(s.road.id)) continue; // (the railway's stone viaducts and the walkway on one: built by hand, js/viaduct.js)
     const half = deckHalfWidth(s.road), n = { x: -s.uz, z: s.ux }, pts = s.road.pts;
     const deckAt = (x, z) => { const d = deckHeight(x, z); return d === d ? d : groundHeight(x, z); };

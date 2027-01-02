@@ -56,21 +56,21 @@ const beyond = (v, a, b, c) => { const d = Math.max(0, Math.min(a, b, c) - v, v 
 /** The first corner of the triangle of a mesh nearest to a point (plain numbers only: over a big house this runs millions of
  * times, and an array each would be hundreds of megabytes for the phone to clear up) */
 function nearest(P, ix, x, y, z) {
-  const n = ix ? ix.length : P.count;
+  const n = ix ? ix.length : P.count, V = P.array; // (plain floats, read straight: getX alone took half the time)
   let k = 0, d = Infinity;
   C.set(x, y, z);
   for (let i = 0; i < n; i += 3) {
-    const a = ix ? ix[i] : i, b = ix ? ix[i + 1] : i + 1, c = ix ? ix[i + 2] : i + 2;
+    const a = (ix ? ix[i] : i) * 3, b = (ix ? ix[i + 1] : i + 1) * 3, c = (ix ? ix[i + 2] : i + 2) * 3;
     // (as far off as its box at least)
-    let far = beyond(x, P.getX(a), P.getX(b), P.getX(c));
+    let far = beyond(x, V[a], V[b], V[c]);
     if (far >= d) continue;
-    far += beyond(z, P.getZ(a), P.getZ(b), P.getZ(c));
+    far += beyond(z, V[a + 2], V[b + 2], V[c + 2]);
     if (far >= d) continue;
-    far += beyond(y, P.getY(a), P.getY(b), P.getY(c));
+    far += beyond(y, V[a + 1], V[b + 1], V[c + 1]);
     if (far >= d) continue;
-    T.a.fromBufferAttribute(P, a); T.b.fromBufferAttribute(P, b); T.c.fromBufferAttribute(P, c);
+    T.a.fromArray(V, a); T.b.fromArray(V, b); T.c.fromArray(V, c);
     const e = T.closestPointToPoint(C, Q).distanceToSquared(C);
-    if (e < d) { d = e; k = a; }
+    if (e < d) { d = e; k = a / 3; }
   }
   return k;
 }
