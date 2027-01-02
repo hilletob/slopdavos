@@ -1717,12 +1717,12 @@ function createCurbMaterial() {
 
     const tone = noise2D(vec2(wx.mul(0.6), wz.mul(0.6)));
     const speckle = noise2D(vec2(wx.mul(18.0), wz.mul(18.0))).sub(0.5).mul(0.06).mul(detail);
-    const stone = mix(color(0x4c4c45), color(0x63635a), tone).add(speckle);
+    const stone = mix(color(0x6b6b65), color(0x82827a), tone).add(speckle); // (Swiss granite: light; any darker and its shady side is black)
 
     const joints = max(gridLine(wx, 1.5, 0.038), gridLine(wz, 1.5, 0.038)).mul(detail);
     const topFace = smoothstep(0.5, 0.85, normalWorldGeometry.y);
     const wetFilm = smoothstep(0.2, 0.8, cityUniforms.uRoadWetness); // rain-darkened granite, like the roadway's film
-    return mix(stone.mul(0.68), stone, topFace).mul(float(1.0).sub(joints.mul(0.42))).mul(mix(float(1.0), float(0.78), wetFilm));
+    return mix(stone.mul(0.86), stone, topFace).mul(float(1.0).sub(joints.mul(0.42))).mul(mix(float(1.0), float(0.78), wetFilm));
   })();
 
   mat.roughnessNode = mix(float(0.72), float(0.5), smoothstep(0.2, 0.8, cityUniforms.uRoadWetness));

@@ -8,6 +8,22 @@ export const CHANGELOG = [
     date: '2027-01-02',
     models: [
       {
+        id: 'randsteine',
+        title: { de: 'Randsteine', en: 'Kerbs' },
+        text: {
+          de: 'Die Randsteine sind aus hellem Granit und nicht mehr schwarz im Schatten. In den Gassen von Filisur und Schmitten stehen keine mehr vor den Haustüren: Dort reicht der Asphalt bis an die Häuser.',
+          en: 'The kerbs are of light granite and no longer black in the shade. In the lanes of Filisur and Schmitten there are none before the front doors any more: the asphalt there runs up to the houses.'
+        }
+      },
+      {
+        id: 'kartenrand-hang',
+        title: { de: 'Hänge am Kartenrand', en: 'Slopes at the edge of the map' },
+        text: {
+          de: 'Wo ein Tobel die Karte verlässt, zum Beispiel oberhalb von Schmitten, stand eine graue Wand quer im Hang. Das Gelände läuft jetzt rund um die ganze Karte ohne Absatz weiter.',
+          en: 'Where a ravine leaves the map, for instance above Schmitten, a grey wall stood across the slope. The ground now runs on without a step all round the map.'
+        }
+      },
+      {
         id: 'ladebildschirm',
         title: { de: 'Ladebildschirm', en: 'Loading screen' },
         text: {

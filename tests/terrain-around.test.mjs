@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TERRAIN, groundHeight } from '../js/terrain.js';
 import fs from 'node:fs';
-import { ringCuts, ringInHole } from '../js/terrain-around.js';
+import { ringCuts, ringInHole, seamSides } from '../js/terrain-around.js';
 import { cutToGrid, gridLevels } from '../js/terrain-grid.js';
 
 test('the ground goes on past the edge as the relief does, not level from the edge', () => {
@@ -51,9 +51,11 @@ test('a coarse level with cells in full: closed, every one of them there', () =>
 
 test('the railway goes evenly over the map\'s edge, no bank across its bed and no step', () => {
   // (the line to Klosters under the Prättigauerstrasse and where it leaves the map by Laret)
-  for (const [a, b] of [[[1768.5, -4278.9], [1784.7, -4354.2]], [[2767, -5586.6], [2804, -5619.1]], [[-9847.5, 14172.5], [-9906, 13974.5]], [[-11977, 13352.1], [-12055, 13402.5]]]) {
+  // (the line to Bergün: the relief's 64 m triangles lie up to 7 m under its bed beyond the edge, no train runs there. It comes down to
+  // them over one cell, steeper than a railway: the last number)
+  for (const [a, b, most = 0.42] of [[[1768.5, -4278.9], [1784.7, -4354.2]], [[2767, -5586.6], [2804, -5619.1]], [[-9847.5, 14172.5], [-9906, 13974.5], 0.6], [[-11977, 13352.1], [-12055, 13402.5]]]) {
     const L = Math.hypot(b[0] - a[0], b[1] - a[1]), at = (s) => groundHeight(a[0] + (b[0] - a[0]) * s / L, a[1] + (b[1] - a[1]) * s / L);
-    for (let s = 2; s < L; s += 2) assert.ok(Math.abs(at(s) - at(s - 2)) < 0.42, `${(at(s) - at(s - 2)).toFixed(2)} m within 2 m at ${s} m`);
+    for (let s = 2; s < L; s += 2) assert.ok(Math.abs(at(s) - at(s - 2)) < most, `${(at(s) - at(s - 2)).toFixed(2)} m within 2 m at ${s} m`);
   }
 });
 
@@ -72,4 +74,24 @@ test('every tile of the relief round the map has its aerial picture, over the wh
     n++;
   }
   assert.equal(n, tiles.length);
+});
+
+test('along the map\'s edge the relief is fitted to the mapped ground: no upright wall between the two', () => {
+  const v = new DataView(TERRAIN.aroundFile), ring = { cols: v.getUint16(4, true), rows: v.getUint16(6, true), cell: v.getFloat32(8, true), minX: v.getFloat32(12, true), minZ: v.getFloat32(16, true) };
+  const on = ringInHole(ring, TERRAIN), gaps = [];
+  for (let j = 0; j + 1 < ring.rows; j++) for (let i = 0; i + 1 < ring.cols; i++) {
+    const sides = seamSides(on, i, j), x = ring.minX + i * ring.cell, z = ring.minZ + j * ring.cell, C = ring.cell, e = 0.01;
+    for (let s = 2; s < C && sides; s += 4) {
+      if (sides & 1) gaps.push(Math.abs(groundHeight(x + e, z + s) - groundHeight(x - e, z + s)));
+      if (sides & 2) gaps.push(Math.abs(groundHeight(x + C - e, z + s) - groundHeight(x + C + e, z + s)));
+      if (sides & 4) gaps.push(Math.abs(groundHeight(x + s, z + e) - groundHeight(x + s, z - e)));
+      if (sides & 8) gaps.push(Math.abs(groundHeight(x + s, z + C - e) - groundHeight(x + s, z + C + e)));
+      // (and runs on into the next cell where no map is)
+      if (!(sides & 2)) assert.ok(Math.abs(groundHeight(x + C - e, z + s) - groundHeight(x + C + e, z + s)) < 0.1, `a step at ${x + C} ${z + s}`);
+      if (!(sides & 8)) assert.ok(Math.abs(groundHeight(x + s, z + C - e) - groundHeight(x + s, z + C + e)) < 0.1, `a step at ${x + s} ${z + C}`);
+    }
+  }
+  gaps.sort((a, b) => a - b);
+  console.log(`# seam: ${gaps.length} places, median ${gaps[gaps.length >> 1].toFixed(2)}, 95 % ${gaps[Math.floor(gaps.length * 0.95)].toFixed(2)}, worst ${gaps.at(-1).toFixed(2)}`);
+  assert.ok(gaps[Math.floor(gaps.length * 0.95)] < 1.5 && gaps.at(-1) < 12, `95 % under ${gaps[Math.floor(gaps.length * 0.95)]} m, the worst ${gaps.at(-1)} m`);
 });

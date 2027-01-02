@@ -432,6 +432,8 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
     'secondary', 'secondary_link', 'tertiary', 'tertiary_link', 'residential', 'unclassified', 'service', 'living_street']);
   const curbedKinds = new Set(['trunk', 'trunk_link', 'primary', 'primary_link', 'secondary', 'secondary_link',
     'tertiary', 'tertiary_link', 'residential', 'unclassified']);
+  // (the lanes of Filisur and Schmitten run from house wall to house wall: no kerbs before the doors where there is no pavement)
+  const villageLane = (road, x) => x < -9000 && /^(residential|unclassified|tertiary|service|living_street)$/.test(road.kind) && !road.sidewalk?.some((w) => w);
   const isSharedSurface = s => s.road.kind === 'living_street' || (s.road.kind === 'service' && /platz/i.test(s.road.name || ''));
   const isCarriageway = s => carriagewayKinds.has(s.road.kind) && !isSharedSurface(s);
   const carriagewayIndex = new Map();
@@ -766,7 +768,7 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
     if (width >= 12) {
       for (const side of [-1, 1]) paintStrip(s, side * width * 0.24, 0.065, 0.45);
     }
-    if (curbedKinds.has(s.road.kind)) for (const side of [-1, 1]) {
+    if (curbedKinds.has(s.road.kind) && !villageLane(s.road, s.a.x)) for (const side of [-1, 1]) {
       // (from miter to miter: the runs along a rounded bend meet without gaps)
       const offset = side * (width / 2 + 0.08);
       const a = edgePoint(s, 0, offset), b = edgePoint(s, 1, offset), runLength = Math.hypot(b.x - a.x, b.z - a.z);
@@ -805,6 +807,8 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
   for (const c of corners.list) {
     if (!region.owns(c.O.x, c.O.z)) continue;
     collect(mappedPolygonGeometry(c.fillet, [], 0.06), roadMat);
+    roundedCorners++;
+    if (c.roads.every((road) => villageLane(road, c.O.x))) continue;
     const r = c.R - 0.08, steps = 8;
     for (let k = 0; k < steps; k++) {
       const p0 = c.a0 + (c.a1 - c.a0) * (k / steps), p1 = c.a0 + (c.a1 - c.a0) * ((k + 1) / steps);
@@ -817,7 +821,6 @@ async function buildGroundLayers(region, { mergeCell = CITY_MERGE_CELL, streetSi
       geometry.translate((x0 + x1) / 2, 0.08, (z0 + z1) / 2);
       collect(geometry, curbMat);
     }
-    roundedCorners++;
   }
   // "BUS" in yellow down the marked bus lanes (roads[].bus 2: bus:lanes:backward=designated), reading the buses' way,
   // every ~70 m along straight stretches of the way clear of its ends (the junctions)

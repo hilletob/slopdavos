@@ -1,8 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { attribute, cameraPosition, float, mix, mx_noise_float, normalWorld, positionWorld, smoothstep, vec3 } from 'three/tsl';
-import { parseTerrain, gridHeight, gridLevels, pickLevel } from './terrain-grid.js';
+import { SEAM, parseTerrain, gridHeight, gridLevels, pickLevel } from './terrain-grid.js';
 import { TERRAIN, groundHeight, drawLevel } from './terrain.js';
-import { curvatureDrop, levelRadius, ringHole, ringCuts, ringInHole, onHole } from './terrain-around.js';
+import { curvatureDrop, levelRadius, ringHole, ringCuts, ringInHole, onHole, seamSides } from './terrain-around.js';
 import { createWaterMaterial } from './tsl-materials.js';
 import { FRAME } from './davos-frame.js';
 import { DAVOS_DATA } from './davos-geodata.js';
@@ -20,7 +20,7 @@ import { drapeSurroundings } from './swissimage.js';
 const CITY_RADIUS = levelRadius(TERRAIN); // the curvature is left out within the city
 // Levels of detail: the coarsest level whose error stays within LOD_TOLERANCE px, the error being what 99% of a tile's
 // nodes stay within (the Alps at 64 and 256 m are rough: their worst spike alone would keep every tile in full)
-const BLIND = 16; // m between the blind's posts
+const BLIND = 16, SEAM_BLIND = 4; // m between the blind's posts, and where the ring is fitted to the hole (js/terrain-around.js seamSides)
 const LOD_TOLERANCE = 1.5, LOD_QUANTILE = 0.99;
 
 function parseRings(buffer) {
@@ -74,6 +74,43 @@ function coarseLevels(g, index, levels) {
   return { g: c, index: nu > 65535 ? out : Uint16Array.from(out), levels: kept };
 }
 
+/**
+ * A tile's cells along the map's edge, `SEAM` times finer and bent onto the mapped ground (js/terrain-around.js), behind its own
+ * corners and in every one of its levels. cells: [[i, j], …] of the ring; height(x, z): that surface. Under each side that is
+ * not the map's an upright strip, lest a hair's breadth shows between its nodes and the next cell's straight edge.
+ */
+function addSeam(g, index, levels, cells, { minX, minZ, cell }, sides, height) {
+  const W = SEAM + 1, N = W * W + 8, n0 = g.attributes.position.count, step = cell / SEAM, e = step / 2;
+  const P = new Float32Array(cells.length * N * 3), Q = new Float32Array(P.length), A = new Float32Array(cells.length * N), t = [];
+  let v = 0;
+  const put = (x, z, under) => {
+    const y = height(x, z), nx = (height(x - e, z) - height(x + e, z)) / (2 * e), nz = (height(x, z - e) - height(x, z + e)) / (2 * e), l = Math.hypot(nx, 1, nz);
+    P.set([x, y - under, z], v * 3); Q.set([nx / l, 1 / l, nz / l], v * 3); A[v] = y;
+    return n0 + v++;
+  };
+  for (const [i, j] of cells) {
+    const x = minX + i * cell, z = minZ + j * cell, at = n0 + v, on = sides(i, j);
+    for (let b = 0; b < W; b++) for (let a = 0; a < W; a++) put(x + a * step, z + b * step, 0);
+    for (let b = 0; b < SEAM; b++) for (let a = 0; a < SEAM; a++) { const k = at + b * W + a; t.push(k, k + W + 1, k + 1, k, k + W, k + W + 1); }
+    for (const [bit, a, b] of [[1, 0, SEAM * W], [2, SEAM * W + SEAM, SEAM], [4, SEAM, 0], [8, SEAM * W, SEAM * W + SEAM]]) {
+      if (on & bit) continue;
+      const low = [a, b].map((k) => put(x + (k % W) * step, z + Math.floor(k / W) * step, 1));
+      t.push(at + a, at + b, low[1], at + a, low[1], low[0], at + a, low[1], at + b, at + a, low[0], low[1]);
+    }
+  }
+  const more = { position: P, normal: Q, aAltitude: A, aLake: new Float32Array(v) }, out = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(g.attributes)) {
+    const all = new Float32Array((n0 + v) * a.itemSize);
+    all.set(a.array); all.set(more[name].subarray(0, v * a.itemSize), n0 * a.itemSize);
+    out.setAttribute(name, new THREE.BufferAttribute(all, a.itemSize));
+  }
+  const list = new (n0 + v > 65535 ? Uint32Array : Uint16Array)(index.length + t.length * levels.length);
+  let n = 0;
+  const grown = levels.map((l) => { const start = n; list.set(index.subarray(l.start, l.start + l.count), n); n += l.count; list.set(t, n); n += t.length; return { ...l, start, count: n - start }; });
+  g.dispose(); out.computeBoundingSphere(); out.computeBoundingBox();
+  return { g: out, index: list, levels: grown };
+}
+
 // The lake triangles of a tile drawn only while the land around them is in full detail (a function of its own: a
 // closure in ringMeshes would keep the whole ring's grids alive)
 function lakeDrawer(levels, box, land) {
@@ -83,12 +120,13 @@ function lakeDrawer(levels, box, land) {
   };
 }
 
-async function ringMeshes(grid, hole, innerHeight, materials, under, { tile = 96, steps = [1, 2, 4, 8], inUse = null, waitForFrame } = {}) {
+async function ringMeshes(grid, hole, innerHeight, materials, under, { tile = 96, steps = [1, 2, 4, 8], inUse = null, seam = false, waitForFrame } = {}) {
   const { cols, rows, cell, minX, minZ, heights } = grid;
   // The distant horizon on mobile needs just one mesh resolution. Keep all
   // boundary nodes where tiles meet or touch the detailed terrain.
   if (QUALITY.name === 'mobile' && QUALITY.flatDraws && !QUALITY.surroundingsFull) steps = [4];
-  const inHole = ringInHole(grid, hole);
+  const inHole = ringInHole(grid, hole), sides = seam ? (i, j) => seamSides(inHole, i, j) : null;
+  const surface = (x, z) => innerHeight(x, z) - curvatureDrop(x, z, CITY_RADIUS) * (onHole(hole, x, z) ? 1 : 0); // (outside it is lowered already)
   const ys = new Float32Array(cols * rows), lakes = new Uint8Array(cols * rows);
   for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
     const k = j * cols + i, x = minX + i * cell, z = minZ + j * cell;
@@ -133,7 +171,8 @@ async function ringMeshes(grid, hole, innerHeight, materials, under, { tile = 96
   for (let tj = 0; tj + 1 < zs.length; tj++) for (let ti = 0; ti + 1 < xs.length; ti++) {
     const i0 = xs[ti], i1 = xs[ti + 1], j0 = zs[tj], j1 = zs[tj + 1];
     let out = 0, left = 0; // (its cells in the hole, and the others)
-    for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) if (inHole(i, j)) out++; else left++;
+    const fitted = [];
+    for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) if (inHole(i, j)) out++; else { left++; if (sides?.(i, j)) fitted.push([i, j]); }
     if (!left) continue;
     if (waitForFrame && performance.now() - slice >= 6) {
       await waitForFrame();
@@ -142,8 +181,9 @@ async function ringMeshes(grid, hole, innerHeight, materials, under, { tile = 96
     let { g, nc, nr, local, lake } = block(i0, i1, j0, j1);
     // Land and lake triangles (all three corners level) share the vertices; in full detail the lakes take the city's
     // water material so that the Davosersee runs on seamlessly, further off the ground's own lake shading draws them.
-    let { index, levels, secondary } = gridLevels(nc - 1, nr - 1, local, steps, { quantile: LOD_QUANTILE, secondary: (a, b, c) => lake[a] && lake[b] && lake[c], fine: inUse && ((a, b, c, d) => inUse(i0 + a, i0 + b, j0 + c, j0 + d)), hole: out ? (a, b, c) => inHole(i0 + a, j0 + c) : null });
+    let { index, levels, secondary } = gridLevels(nc - 1, nr - 1, local, steps, { quantile: LOD_QUANTILE, secondary: (a, b, c) => lake[a] && lake[b] && lake[c], fine: fitted.length || inUse ? (a, b, c, d) => inUse?.(i0 + a, i0 + b, j0 + c, j0 + d) || fitted.some(([i, j]) => i >= i0 + a && i < i0 + b && j >= j0 + c && j < j0 + d) : null, skip: fitted.length ? (a, b) => sides(i0 + a, j0 + b) > 0 : null, hole: out ? (a, b, c) => inHole(i0 + a, j0 + c) : null });
     if (!QUALITY.surroundingsFull) { ({ g, index, levels } = coarseLevels(g, index, levels)); secondary = []; } // (the lakes: the land's shading)
+    if (fitted.length) ({ g, index, levels } = addSeam(g, index, levels, fitted, grid, sides, surface));
     g.setIndex(new THREE.BufferAttribute(index, 1));
     g.setDrawRange(levels[0].start, levels[0].count);
     const land = new THREE.Mesh(g, materials.land);
@@ -166,14 +206,15 @@ async function ringMeshes(grid, hole, innerHeight, materials, under, { tile = 96
   }
   // The blind along the hole's edge: upright between the ring's surface, straight from node to node there, and the finer one
   // inside, `under` metres on below the lower of them. Seen from both sides.
-  const pos = [], alt = [], n = Math.max(2, Math.round(cell / BLIND)), P = { x: 0, z: 0 };
+  const pos = [], alt = [], n = Math.max(2, Math.round(cell / (seam ? SEAM_BLIND : BLIND))), P = { x: 0, z: 0 };
   const side = (i, j, di, dj) => { // (from node (i, j) to its neighbour)
     const a = ys[j * cols + i], b = ys[(j + dj) * cols + i + di];
     let last = null;
     for (let m = 0; m <= n; m++) {
       const f = m / n;
       P.x = minX + (i + di * f) * cell; P.z = minZ + (j + dj * f) * cell;
-      const ring = a + (b - a) * f, fine = m % n ? innerHeight(P.x, P.z) - curvatureDrop(P.x, P.z, CITY_RADIUS) : ring, now = { x: P.x, z: P.z, hi: Math.max(ring, fine), lo: Math.min(ring, fine) - under, gap: ring - fine };
+      const part = Math.min(SEAM - 1, Math.floor(f * SEAM)), post = (k) => (k % SEAM ? surface(minX + (i + di * k / SEAM) * cell, minZ + (j + dj * k / SEAM) * cell) : k ? b : a);
+      const ring = seam ? post(part) + (post(part + 1) - post(part)) * (f * SEAM - part) : a + (b - a) * f, fine = m % n ? innerHeight(P.x, P.z) - curvatureDrop(P.x, P.z, CITY_RADIUS) : ring, now = { x: P.x, z: P.z, hi: Math.max(ring, fine), lo: Math.min(ring, fine) - under, gap: ring - fine };
       if (last && Math.abs(last.gap) + Math.abs(now.gap) > 0.1) {
         for (const [l, r] of [[last, now], [now, last]]) for (const [v, y] of [[l, l.lo], [r, r.lo], [r, r.hi], [l, l.lo], [r, r.hi], [l, l.hi]]) { pos.push(v.x, y, v.z); alt.push(y); }
       }
@@ -264,7 +305,7 @@ export async function buildSurroundings(scene, waitForFrame) {
   group.name = 'surroundings';
   group.userData.terrain = 'absolute';
     const midBox = { minX: mid.minX, maxX: mid.maxX, minZ: mid.minZ, maxZ: mid.maxZ };
-  const near = await ringMeshes(mid, TERRAIN, groundHeight, materials, 6, { inUse: QUALITY.surroundingsFull ? null : usedCells(mid, TERRAIN), waitForFrame });
+  const near = await ringMeshes(mid, TERRAIN, groundHeight, materials, 6, { inUse: QUALITY.surroundingsFull ? null : usedCells(mid, TERRAIN), seam: true, waitForFrame });
   group.add(...near);
   drapeSurroundings(near); // (the pictures come in by and by)
   if (waitForFrame) await waitForFrame();

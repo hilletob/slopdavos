@@ -4,7 +4,7 @@
 // over or under the land one sees.
 // The file's numbers are read where they lie (int16), nothing is unpacked: 1.3 MB, which the surroundings are built from too.
 // The mapped area (`hole`, the terrain grid) is a rectangle or, with `fields` (js/terrain-grid.js), some of its squares of 512 m.
-import { cellAt } from './terrain-grid.js';
+import { SEAM, cellAt } from './terrain-grid.js';
 const EARTH_RADIUS = 6371000, REFRACTION = 0.13;
 
 /** How far the Earth's curvature (less refraction) lowers the relief at (x, z), `inner` m and less from the middle not at all */
@@ -25,6 +25,14 @@ export function ringInHole(ring, hole) {
   const { i0, i1, j0, j1 } = ringHole(ring, hole), F = hole.fields, q = F && (F.n * hole.cell) / ring.cell;
   return (i, j) => i >= i0 && i < i1 && j >= j0 && j < j1 && (!F || F.on[Math.floor((j - j0) / q) * F.nx + Math.floor((i - i0) / q)] === 1);
 }
+/**
+ * The relief's cells along the map's edge are drawn SEAM x SEAM times finer (js/terrain-grid.js), and bent: on the edge they take the mapped ground's own
+ * heights, which gives way to the relief's plain triangle towards the cell's other side. With straight lines from node to
+ * node there, every 64 m, an upright wall closed the gap to the ground inside: up to 57 m high across a ravine.
+ */
+/** Cell (i, j)'s sides on the map's edge as bits: 1 its left, 2 its right, 4 its upper (smaller z), 8 its lower one; 0 for the others. inHole: ringInHole() */
+export const seamSides = (inHole, i, j) => (inHole(i, j) ? 0 : (inHole(i - 1, j) ? 1 : 0) | (inHole(i + 1, j) ? 2 : 0) | (inHole(i, j - 1) ? 4 : 0) | (inHole(i, j + 1) ? 8 : 0));
+
 /**
  * Where a ring is cut into tiles (js/surroundings.js, tools/fetch-swissimage-around.mjs): each axis at a rectangular hole's edges,
  * then into near-equal runs of `tile` cells at most; round fields, whose outline no straight cuts follow, every `tile` cells (a
@@ -72,6 +80,29 @@ export function heightAround(grid, buffer, inner) {
     const h01 = node(0, 1);
     return h00 + fv * (h01 - h00) + fu * (h11 - h01);
   };
+  // (on the map's edge: js/surroundings.js draws the same triangles)
+  const inMap = ringInHole(mid, grid), last = { cols: mid.cols - 2, rows: mid.rows - 2 };
+  const nodeOf = (i, j) => { const x = mid.minX + i * mid.cell, z = mid.minZ + j * mid.cell; return (onHole(grid, x, z) ? inner(x, z) : mid.raw[j * mid.cols + i] * mid.scale) - curvatureDrop(x, z, level); };
+  const seam = (x, z) => {
+    const u = (x - mid.minX) / mid.cell, v = (z - mid.minZ) / mid.cell, i = Math.min(last.cols, Math.floor(u)), j = Math.min(last.rows, Math.floor(v)), sides = seamSides(inMap, i, j);
+    if (!sides) return null;
+    const h00 = nodeOf(i, j), h10 = nodeOf(i + 1, j), h01 = nodeOf(i, j + 1), h11 = nodeOf(i + 1, j + 1);
+    // (how far the mapped ground is off the straight line between the nodes, at the k-th part of a side)
+    const off = (k, a, b, px, pz, dx, dz) => (k === 0 || k === SEAM ? 0 : inner(mid.minX + (px + dx * k / SEAM) * mid.cell, mid.minZ + (pz + dz * k / SEAM) * mid.cell) - curvatureDrop(mid.minX + (px + dx * k / SEAM) * mid.cell, mid.minZ + (pz + dz * k / SEAM) * mid.cell, level) - a - (b - a) * k / SEAM);
+    const at = (a, b) => {
+      const s = a / SEAM, t = b / SEAM;
+      let h = s >= t ? h00 + s * (h10 - h00) + t * (h11 - h10) : h00 + t * (h01 - h00) + s * (h11 - h01);
+      if (sides & 1 && a < SEAM) h += off(b, h00, h01, i, j, 0, 1) * (1 - s);
+      if (sides & 2 && a > 0) h += off(b, h10, h11, i + 1, j, 0, 1) * s;
+      if (sides & 4 && b < SEAM) h += off(a, h00, h10, i, j, 1, 0) * (1 - t);
+      if (sides & 8 && b > 0) h += off(a, h01, h11, i, j + 1, 1, 0) * t;
+      return h;
+    };
+    const p = (u - i) * SEAM, q = (v - j) * SEAM, a = Math.min(SEAM - 1, Math.floor(p)), b = Math.min(SEAM - 1, Math.floor(q)), fu = p - a, fv = q - b, c00 = at(a, b), c11 = at(a + 1, b + 1);
+    if (fu >= fv) { const c10 = at(a + 1, b); return c00 + fu * (c10 - c00) + fv * (c11 - c10); }
+    const c01 = at(a, b + 1);
+    return c00 + fv * (c01 - c00) + fu * (c11 - c01);
+  };
   const none = () => 0, midRaw = (x, z) => sample(mid, x, z, grid, inner, none); // (the outer ring's nodes are lowered once, as all are)
-  return (x, z) => (within(mid, x, z) ? sample(mid, x, z, grid, inner) : sample(far, x, z, mid, midRaw));
+  return (x, z) => (within(mid, x, z) ? seam(x, z) ?? sample(mid, x, z, grid, inner) : sample(far, x, z, mid, midRaw));
 }

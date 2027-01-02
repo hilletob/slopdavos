@@ -31,6 +31,8 @@
 // but some of its squares of `n` cells (js/davos-frame.js FIELDS); only their nodes and one more all round are in the file.
 // { n, nx, nz, on (a byte per field, row after row) }. Off them the ground is the relief drawn round the map (grid.around).
 import { IntMap } from './int-map.js';
+/** How many times finer the relief round the map is drawn in its cells along the map's edge (js/terrain-around.js seamSides) */
+export const SEAM = 8;
 import { decodeChannels, indexChannels, channelHeight, inChannel } from './channels.js';
 export const WALL_KINDS = ['concrete', 'rubble', 'rock'];
 export function parseTerrain(buffer) {
@@ -466,7 +468,7 @@ export function subdivideTriangles(positions, maxEdge, finer = null) {
  * the streets' edges on a slope nibbled by the meadow). The same output as subdivideTriangles.
  */
 // (its buffers are kept between the calls: the town's start cuts ~90,000 pieces)
-const S = 6, stages = Array.from({ length: 7 }, () => new Float64Array(S * 12)), counts = new Int32Array(7);
+const S = 6, stages = Array.from({ length: 7 }, () => new Float64Array(S * 12)), counts = new Int32Array(7), kept = new Float64Array(S * 12), whole = new Float64Array(S * 12);
 let cutCap = 3 << 12, outPos = new Float32Array(cutCap), outW = new Float32Array(cutCap), outSrc = new Uint32Array(cutCap / 3);
 function growCut() {
   cutCap *= 2;
@@ -533,6 +535,7 @@ export function cutToGrid(grid, positions) {
       x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
     }
     counts[0] = 3;
+    whole.set(P);
     const i0 = Math.floor((x0 - minX) / cell), i1 = Math.floor((x1 - minX) / cell), j0 = Math.floor((z0 - minZ) / cell), j1 = Math.floor((z1 - minZ) / cell);
     if (i0 < 0 || j0 < 0 || i1 > cols - 2 || j1 > rows - 2 || (fields && !allOn(i0, i1, j0, j1))) { // (off the map)
       const C = grid.aroundCell;
@@ -546,8 +549,23 @@ export function cutToGrid(grid, positions) {
         const xa = minX + i * C, za = minZ + j * C, e = 0.004;
         const xl = xa + (mapped(i - 1, j) ? e : 0), xh = xa + C - (mapped(i + 1, j) ? e : 0), zl = za + (mapped(i, j - 1) ? e : 0), zh = za + C - (mapped(i, j + 1) ? e : 0);
         if (!clip(0, 1, 0, -xl) || !clip(1, -1, 0, xh) || !clip(2, 0, 1, -zl) || !clip(3, 0, -1, zh)) continue;
-        if (clip(4, 1, -1, za - xa)) emit(5, tri);
-        if (clip(4, -1, 1, xa - za)) emit(5, tri);
+        if (!mapped(i - 1, j) && !mapped(i + 1, j) && !mapped(i, j - 1) && !mapped(i, j + 1)) {
+          if (clip(4, 1, -1, za - xa)) emit(5, tri);
+          if (clip(4, -1, 1, xa - za)) emit(5, tri);
+          continue;
+        }
+        // (a cell on the edge: along its SEAM x SEAM finer ones)
+        const m = counts[4], part = C / SEAM;
+        kept.set(stages[4]);
+        for (let b = 0; b < SEAM; b++) for (let a = 0; a < SEAM; a++) {
+          const xs = xa + a * part, zs = za + b * part;
+          if (xs > x1 || xs + part < x0 || zs > z1 || zs + part < z0) continue;
+          stages[0].set(kept); counts[0] = m;
+          if (!clip(0, 1, 0, -xs) || !clip(1, -1, 0, xs + part) || !clip(2, 0, 1, -zs) || !clip(3, 0, -1, zs + part)) continue;
+          if (clip(4, 1, -1, zs - xs)) emit(5, tri);
+          if (clip(4, -1, 1, xs - zs)) emit(5, tri);
+        }
+        stages[0].set(whole); counts[0] = 3;
       }
     }
     for (let j = Math.max(0, j0); j <= Math.min(rows - 2, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(cols - 2, i1); i++) {
@@ -657,6 +675,7 @@ export function splitAtCuts(grid, positions, weights, sources) {
 // coarse cells beside them are fanned to their nodes as along the border.
 // `hole(i0, i1, j0, j1)`: whether these cells are left out (they lie in the map, or off it: js/surroundings.js, js/terrain.js);
 // the cells beside them keep every node on that side, as along the border. The holes' edges must lie on lines of every step.
+// `skip(i, j)`: a single cell drawn by somebody else, in every level (`fine` must be true of it)
 // Returns { index (Uint16Array when the nodes allow it), levels: [{ step, start, count, error }], secondary: [] }.
 // (the index list grows in a scratch buffer kept between calls: the terrain's ~570 chunks at the start built theirs in
 // plain arrays, ~270 MB of garbage)
@@ -676,7 +695,7 @@ function ranked(a, k) {
   return a[k];
 }
 // `view`: the index as a view of that scratch buffer (no copy; valid until the next call: for a caller that only reads it)
-export function gridLevels(nx, nz, ys, steps = [1, 2, 4, 8], { secondary = null, quantile = 1, view = false, fine = null, hole = null } = {}) {
+export function gridLevels(nx, nz, ys, steps = [1, 2, 4, 8], { secondary = null, quantile = 1, view = false, fine = null, hole = null, skip = null } = {}) {
   const W = nx + 1, at = (i, j) => j * W + i;
   const levels = [], aside = [];
   let out = levelScratch, n = 0;
@@ -688,6 +707,7 @@ export function gridLevels(nx, nz, ys, steps = [1, 2, 4, 8], { secondary = null,
   const push = (a, b, c, step) => { if (step === 1 && secondary && secondary(a, b, c)) aside.push(a, b, c); else emit(a, b, c); };
   const fineCell = (i0, i1, j0, j1, step) => {
     for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
+      if (skip?.(i, j)) continue;
       const a = at(i, j);
       push(a, a + W + 1, a + 1, step); push(a, a + W, a + W + 1, step);
     }
@@ -731,6 +751,7 @@ export function gridLevels(nx, nz, ys, steps = [1, 2, 4, 8], { secondary = null,
       if (isFull(ci, cj)) { fineCell(x0, x1, z0, z1, step); continue; }
       const left = leftOf(ci, cj), right = rightOf(ci, cj), bottom = below(ci, cj), top = above(ci, cj);
       if (x1 - x0 === 1 && z1 - z0 === 1 || !(left || right || bottom || top)) {
+        if (x1 - x0 === 1 && z1 - z0 === 1 && skip?.(x0, z0)) continue;
         const a = at(x0, z0), b = at(x1, z0), c = at(x0, z1), d = at(x1, z1);
         push(a, d, b, step); push(a, c, d, step);
         continue;
