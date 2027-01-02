@@ -10,7 +10,7 @@ import { DAVOS_DATA } from './davos-geodata.js';
 import { bayRoads } from './bus-bays.js';
 import { signpostObstacles, signpostSpot } from './signpost-sites.js';
 import { knockablePosts } from './post-fall.js';
-import { TLM_TREES } from './tlm-trees-data.js';
+import { allTrees } from './tlm-trees-data.js';
 
 // The marked and the published routes of the Landschaft Davos (js/tour-routes-data.js, tools/fetch-tour-routes.mjs:
 // swisstopo's hiking network, SchweizMobil's routes, the SAC's ski touring and snowshoe routes):
@@ -235,7 +235,7 @@ export function buildSignposts(scene, nodes) {
   const TIP = { w: null, b: new THREE.Color(0xd4202a), a: new THREE.Color(0x1f5fc4) };
   const sites = nodes.filter((n) => n.c in TIP);
   if (sites.length) {
-    const obstacles = signpostObstacles({ ...DAVOS_DATA, roads: [...DAVOS_DATA.roads, ...bayRoads()], trees: [...TLM_TREES.trees, ...(TLM_TREES.shrubs || [])] });
+    const obstacles = signpostObstacles({ ...DAVOS_DATA, roads: [...DAVOS_DATA.roads, ...bayRoads()], trees: allTrees });
     const tips = new Float32Array(sites.length * 4), stand = [];
     const mesh = new THREE.InstancedMesh(geometry, signpostMaterial(), sites.length);
     sites.forEach((s, i) => {
@@ -260,10 +260,10 @@ export function buildSignposts(scene, nodes) {
   return group;
 }
 
-/** Fetches the routes, stands the signposts into the scene and lays the routes over the map. Resolves with the data. */
-export async function buildTourRoutes(scene, mapSystem, controllers = null) {
+/** Fetches the routes, stands the signposts into the scene (`posts`) and lays the routes over the map. Resolves with the data. */
+export async function buildTourRoutes(scene, mapSystem, controllers = null, { posts = true } = {}) {
   const { TOUR_ROUTES } = await import('./tour-routes-data.js');
-  controllers?.addKnockablePosts(buildSignposts(scene, TOUR_ROUTES.nodes).userData.posts);
+  if (posts) { const { posts: solid } = buildSignposts(scene, TOUR_ROUTES.nodes).userData; controllers?.addKnockablePosts(solid); }
   // (under the map's other layers: the names, the vehicles, the mission pins)
   if (mapSystem && typeof Path2D !== 'undefined') (mapSystem.overlays ||= []).unshift(tourRoutesOverlay(TOUR_ROUTES));
   return TOUR_ROUTES;

@@ -9,6 +9,7 @@
 //
 // Pure functions of the roads and the terrain grid (no three.js): shared by the renderer, by whatever stands or drives
 // on a path (js/terrain.js surfaceHeight) and by the tests.
+import { CellLists } from './cell-lists.js';
 import { gridHeight } from './terrain-grid.js';
 
 const BENCH_KINDS = new Set(['footway', 'path', 'track', 'cycleway', 'pedestrian', 'steps']);
@@ -49,21 +50,18 @@ const MAX_FILL = [0.3, 0.32], NARROW = 1.6, TRODDEN_FILL = 0.16, WIDE = 4, TRACK
  *    laid along a path wider than its bench (a groomed winter trail) lies level with it; NaN off the benches
  */
 export function createBenches(roads, grid) {
-  const index = new Map(); // cell -> [road, segment index, …]
-  const benched = roads.filter(isBenched);
-  for (const r of benched) {
+  const benched = roads.filter(isBenched), SEGS = 65536;
+  // cell -> the ways' segments near it (way's number * SEGS + segment)
+  const index = new CellLists((put) => benched.forEach((r, way) => {
     const pad = benchHalf(r) + REACH, p = r.pts;
     for (let i = 0; i + 3 < p.length; i += 2) {
       const x0 = Math.floor((Math.min(p[i], p[i + 2]) - pad) / CELL), x1 = Math.floor((Math.max(p[i], p[i + 2]) + pad) / CELL);
       const z0 = Math.floor((Math.min(p[i + 1], p[i + 3]) - pad) / CELL), z1 = Math.floor((Math.max(p[i + 1], p[i + 3]) + pad) / CELL);
       for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) {
-        const key = cx * 65536 + cz;
-        let list = index.get(key);
-        if (!list) index.set(key, (list = []));
-        list.push(r, i >> 1);
+        put(cx * 65536 + cz, way * SEGS + (i >> 1));
       }
     }
-  }
+  }));
 
   // The samples of a way, every DENSE m along it and at its vertices: where they lie (line), and the highest ground across
   // the way there (raw). The heights are kept, the places only of the ways last asked for (a phone sits at its limit, and
@@ -112,7 +110,7 @@ export function createBenches(roads, grid) {
       }
       s += L; lastU = [ux, uz];
     }
-    if (ground) raws.set(r, { H: Float64Array.from(H), T: T.some((v) => v !== 0) ? Float64Array.from(T) : null, first: Uint32Array.from(first), half });
+    if (ground) raws.set(r, { H: Float32Array.from(H), T: T.some((v) => v !== 0) ? Float32Array.from(T) : null, first: Uint32Array.from(first), half });
     if (lines.size >= LINES) lines.delete(lines.keys().next().value);
     lines.set(r, { X, Z, S, SEG, first, half, ok: !!lastU });
   };
@@ -135,8 +133,8 @@ export function createBenches(roads, grid) {
     return H[k] + (H[k + 1] - H[k]) * (f - m) + lean * left;
   };
   const near = (x, z, visit) => {
-    const list = index.get(Math.floor(x / CELL) * 65536 + Math.floor(z / CELL));
-    if (list) for (let k = 0; k < list.length; k += 2) visit(list[k], list[k + 1]);
+    const s = index.slot(Math.floor(x / CELL) * 65536 + Math.floor(z / CELL));
+    if (s >= 0) for (let k = index.start[s]; k < index.start[s + 1]; k++) { const v = index.values[k]; visit(benched[Math.floor(v / SEGS)], v % SEGS); }
   };
 
   // The sampled profile with the way's ends raised to the benches they meet (never lowered: the bench stays on the
@@ -219,11 +217,11 @@ export function createBenches(roads, grid) {
   };
 
   const heightAt = (x, z, pad = 0) => {
-    const list = index.get(Math.floor(x / CELL) * 65536 + Math.floor(z / CELL));
-    if (!list) return NaN;
+    const s = index.slot(Math.floor(x / CELL) * 65536 + Math.floor(z / CELL));
+    if (s < 0) return NaN;
     let best = Infinity, h = NaN;
-    for (let k = 0; k < list.length; k += 2) {
-      const r = list[k], v = rawAt(r, list[k + 1], x, z, pad, laid(r));
+    for (let k = index.start[s], end = index.start[s + 1]; k < end; k++) {
+      const c = index.values[k], r = benched[Math.floor(c / SEGS)], v = rawAt(r, c % SEGS, x, z, pad, laid(r));
       if (v === v && rawAt.d < best) { best = rawAt.d; h = v; }
     }
     return h;

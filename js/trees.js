@@ -1263,12 +1263,10 @@ function createTreeField(scene, sites) {
     return to;
   };
   const data = new Float32Array(N * 4);
-  const px = new Float32Array(N);
   const py = new Float32Array(N);
-  const pz = new Float32Array(N);
-  const meshOf = new Int32Array(N * LEVELS); // mesh index per level
-  const cellOf = new Array(N * LEVELS);
-  const nearOf = new Uint8Array(N); // which near model (its picture is that model's) // cell per level
+  const meshOf = new Int32Array(N * LEVELS); // mesh index per level (and with it the cell: cellOf)
+  const cellOf = (k) => meshes[meshOf[k]].cell;
+  const nearOf = new Uint8Array(N); // which near model (its picture is that model's)
   const tier = new Uint8Array(N);
   const lod = new Uint8Array(N).fill(255);
 
@@ -1310,9 +1308,7 @@ function createTreeField(scene, sites) {
     tint.setHex(SPECIES[sp].tints[Math.floor(r3 * 2.999)]).multiplyScalar(0.82 + r1 * 0.36);
     // w: species + (variant 1: 0.5) + a random fraction
     data[i * 4] = tint.r; data[i * 4 + 1] = tint.g; data[i * 4 + 2] = tint.b; data[i * 4 + 3] = sp + variant * 0.5 + r2 * 0.499;
-    px[i] = t.x;
     py[i] = ground + (t.y || 0) + 6 * s;
-    pz[i] = t.z;
     tier[i] = Math.min(2, t.tier || 0);
     const mi = meshIndex[sp];
     nearOf[i] = t.near ?? nearVariant(SPECIES[sp], s, r1, variant);
@@ -1323,26 +1319,23 @@ function createTreeField(scene, sites) {
       let cell = cells.get((l * 200000 + cx + 100000) * 200000 + cz + 100000);
       if (!cell) {
         const key = l + ':' + cx + ',' + cz;
-        const cellGroup = new THREE.Group();
-        cellGroup.name = `TreeCell_${key}`;
-        cellGroup.visible = false;
-        group.add(cellGroup);
-        cell = { group: cellGroup, level: l, trees: [], meshes: new Map(), key };
+        cell = { group: null, level: l, trees: [], meshes: new Map(), key };
         cells.set((l * 200000 + cx + 100000) * 200000 + cz + 100000, cell);
       }
       cell.trees.push(i);
-      cellOf[i * LEVELS + l] = cell;
       const type = l === FAR ? farType : near;
       let index = cell.meshes.get(type);
       if (index === undefined) {
         index = meshes.length;
-        meshes.push({ type, cell, name: `${type.name}_${cell.key}`, capacity: 0 });
+        meshes.push({ type, cell, capacity: 0 });
         cell.meshes.set(type, index);
       }
       meshOf[i * LEVELS + l] = index;
       meshes[index].capacity++;
     }
   });
+
+  for (const cell of cells.values()) cell.trees = Int32Array.from(cell.trees); // (half of what the lists take)
 
   // The InstancedMeshes themselves are made on first use too (meshFor): ~20 000 slots (cells x species x variants x
   // levels) of which a few hundred ever show from one place; each one made up front cost ~2 KB of objects
@@ -1368,7 +1361,7 @@ function createTreeField(scene, sites) {
     if (m.cell.level === FAR) geo.setAttribute('aTiles', new THREE.InstancedBufferAttribute(new Float32Array(0), 4));
     if (template) mesh.instanceMatrix = new template.instanceMatrix.constructor(new Float32Array(0), 16);
     else template = mesh;
-    mesh.name = m.name;
+    mesh.name = `${m.type.name}_${m.cell.key}`;
     mesh.count = 0;
     mesh.visible = false;
     mesh.castShadow = true;
@@ -1376,6 +1369,12 @@ function createTreeField(scene, sites) {
     mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false;
     // (every mesh of a geometry type shares its pipeline: main.js precompiles one of them)
     if (m.type.meshes.length) mesh.userData.sharesPipelineWith = m.type.meshes[0];
+    if (!m.cell.group) { // (most cells of the valley never show)
+      const g = m.cell.group = new THREE.Group();
+      g.name = `TreeCell_${m.cell.key}`;
+      g.visible = g.matrixAutoUpdate = g.matrixWorldAutoUpdate = false;
+      group.add(g);
+    }
     m.cell.group.add(mesh);
     mesh.updateMatrixWorld(true);
     m.type.meshes.push(mesh);
@@ -1441,7 +1440,7 @@ function createTreeField(scene, sites) {
         }
       }
       // Hidden cells avoid traversing all their dormant species/variant/LOD meshes in every render pass.
-      cell.group.visible = visible;
+      if (cell.group) cell.group.visible = visible;
     }
     dirtyCells.clear();
   }
@@ -1456,9 +1455,9 @@ function createTreeField(scene, sites) {
     const low = cam.y < 40, reach = LIVE.trees; // (js/quality.js LEVELS)
     let changed = false;
     for (let i = 0; i < N; i++) {
-      const dx = px[i] - cam.x;
+      const dx = mats[i * 8 + 5] - cam.x;
       const dy = py[i] - cam.y;
-      const dz = pz[i] - cam.z;
+      const dz = mats[i * 8 + 7] - cam.z;
       const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
       const maxD = (low ? Math.min(maxDist[tier[i]], lowCutoff) : maxDist[tier[i]]) * reach;
       // levels 0 and 1, 2 = hidden; next to a boundary a tree keeps the level it has
@@ -1470,8 +1469,8 @@ function createTreeField(scene, sites) {
       }
       const next = nextL === LEVELS ? 255 : nextL;
       if (next !== lod[i]) {
-        if (lod[i] !== 255) dirtyCells.add(cellOf[i * LEVELS + lod[i]]);
-        if (next !== 255) dirtyCells.add(cellOf[i * LEVELS + next]);
+        if (lod[i] !== 255) dirtyCells.add(cellOf(i * LEVELS + lod[i]));
+        if (next !== 255) dirtyCells.add(cellOf(i * LEVELS + next));
         lod[i] = next;
         changed = true;
       }
@@ -1564,10 +1563,10 @@ function createTreeField(scene, sites) {
   /** Leaves out the trees within r of (x, z) (null: all trees back) */
   function setClearing(c) {
     for (let i = 0; i < N; i++) {
-      const out = c && (px[i] - c.x) ** 2 + (pz[i] - c.z) ** 2 < c.r * c.r ? 1 : 0;
+      const out = c && (mats[i * 8 + 5] - c.x) ** 2 + (mats[i * 8 + 7] - c.z) ** 2 < c.r * c.r ? 1 : 0;
       if (out === cleared[i]) continue;
       cleared[i] = out;
-      if (lod[i] !== 255) dirtyCells.add(cellOf[i * LEVELS + lod[i]]);
+      if (lod[i] !== 255) dirtyCells.add(cellOf(i * LEVELS + lod[i]));
     }
     rebuild();
   }
@@ -1587,17 +1586,17 @@ function createTreeField(scene, sites) {
     for (let i = 0; i < N; i++) {
       if (!pruned[i]) continue;
       pruned[i] = 0;
-      if (lod[i] !== 255) dirtyCells.add(cellOf[i * LEVELS + lod[i]]);
+      if (lod[i] !== 255) dirtyCells.add(cellOf(i * LEVELS + lod[i]));
     }
     if (cutAt) {
       for (let i = 0; i < N; i++) {
         const type = meshes[meshOf[i * LEVELS]].type, bb = type.geo.boundingBox, o = i * 8, y = mats[o + 6];
         const sx = Math.hypot(mats[o], mats[o + 1]), sy = Math.abs(mats[o + 2]);
         const reach = Math.max(-bb.min.x, bb.max.x, -bb.min.z, bb.max.z) * sx;
-        const cut = cleared[i] ? null : cutAt(px[i], pz[i], reach);
+        const cut = cleared[i] ? null : cutAt(mats[o + 5], mats[o + 7], reach);
         if (cut == null) continue;
         pruned[i] = 1;
-        if (lod[i] !== 255) dirtyCells.add(cellOf[i * LEVELS + lod[i]]);
+        if (lod[i] !== 255) dirtyCells.add(cellOf(i * LEVELS + lod[i]));
         if (cut > y + bb.max.y * sy - 1) continue; // (a shrub or a young tree wholly under the cut: cleared away, no stump left)
         const geo = prunedGeometry(type.geo, (cut - y) / sy);
         geo.setAttribute('aTreeData', new THREE.InstancedBufferAttribute(data.slice(i * 4, i * 4 + 4), 4));

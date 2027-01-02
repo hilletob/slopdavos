@@ -1,7 +1,7 @@
 import { upright } from './upright.js';
 import * as THREE from 'three/webgpu';
 import { attribute, float, vec3 } from 'three/tsl';
-import { TERRAIN, addStorey, clearFineGround, deckHeight, groundHeight, trodHeight } from './terrain.js';
+import { TERRAIN, addStorey, clearFineGround, deckHeight, groundHeight, liftColliders, trodHeight } from './terrain.js';
 import { drapeLikeTerrain } from './swissimage.js';
 import { wallMaterial } from './street-walls.js';
 import { KIND } from './street-walls-data.js';
@@ -266,22 +266,34 @@ export function subwayMaterials() {
   return (mats = { wall, wallLit: lit(wall, wall.colorNode), plain, plainLit: lit(plain, tone), floor: snowyStreet(floor, { cover: 0.8, top: true }), light });
 }
 
-/** Builds them all into `scene`: { group, colliders } at world heights */
-export function buildSubways(scene) {
+const SEEN = 900; // m: how far off they show on a phone (they lie in the ground)
+
+/** Builds them all into `scene`: { group, colliders } at world heights. `near` (js/near-parts.js, the phone): each only when the camera comes near */
+export function buildSubways(scene, near = null) {
   const root = new THREE.Group(), M = subwayMaterials(), colliders = [];
   root.name = 'Subways';
   root.userData.terrain = 'absolute';
-  for (const laid of LAID) {
-    const F = siteFaces(laid);
-    colliders.push(...F.colliders);
+  const build = (laid) => {
+    const F = siteFaces(laid), objects = [];
     for (const key of ['wall', 'wallLit', 'plain', 'plainLit', 'floor', 'light', 'bank']) {
       if (!F[key].p.length) continue;
       const mesh = new THREE.Mesh(F[key].geometry(key.startsWith('plain') || key === 'floor'), M[key]);
       mesh.name = `Subway ${laid.site.id} ${key}`;
       mesh.castShadow = key === 'wall' || key === 'plain'; mesh.receiveShadow = true;
       if (key === 'bank') drapeLikeTerrain(mesh);
-      root.add(mesh);
+      objects.push(mesh);
     }
+    return { objects, colliders: F.colliders };
+  };
+  for (const laid of LAID) {
+    if (near) {
+      const { minX, maxX, minZ, maxZ } = laid;
+      near.add({ name: `Subway ${laid.site.id}`, box: { minX, maxX, minZ, maxZ }, reach: SEEN, into: root, build: () => { const b = build(laid); liftColliders(b.colliders); return b; } });
+      continue;
+    }
+    const b = build(laid);
+    if (b.objects.length) root.add(...b.objects);
+    colliders.push(...b.colliders);
   }
   scene.add(root);
   return { group: root, colliders };

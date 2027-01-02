@@ -398,6 +398,17 @@ function quantizedNormal(attribute) {
 }
 
 /**
+ * Whether `material` never reads the texture coordinates: it says so itself (userData.noUv: its nodes go by the place in the world),
+ * or it is a plain one without a picture and without a node of its own. 18 MB of them lay in JavaScript on a phone for nothing.
+ */
+export function ignoresUv(material) {
+  if (material?.userData?.noUv) return true;
+  if (!material?.isMeshStandardNodeMaterial) return false;
+  for (const key in material) { const v = material[key]; if (v && (v.isTexture || (v.isNode && key !== 'envNode'))) return false; }
+  return true;
+}
+
+/**
  * Compacts the static meshes' vertex data under `roots` (indexGeometry, 8-bit normals), before anything is uploaded.
  * `index: false`: the non-indexed geometries stay as they are and only the normals shrink (the flat-draws profile: an
  * index would be written out again at the first draw, flattenDraws; what is indexed already stays so until then, a third
@@ -410,13 +421,14 @@ function quantizedNormal(attribute) {
 export function compactStaticGeometry(roots, { skip = () => false, flat = false, index = true } = {}) {
   const stats = { geometries: 0, before: 0, after: 0 };
   const users = new Map(); // attribute -> geometries using it
-  const meshes = [];
+  const meshes = [], pictured = new Set(); // (the geometries some material reads the texture coordinates of)
   const blocked = new Set(); // geometries some other kind of object draws as well
   const visit = (o) => {
     if (o.userData?.keepCpu || skip(o)) return;
     if (o.geometry && !(o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && !o.isBatchedMesh && !o.morphTargetInfluences)) blocked.add(o.geometry);
     if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && !o.isBatchedMesh && !o.morphTargetInfluences && o.geometry?.isBufferGeometry) {
       meshes.push(o);
+      if (Array.isArray(o.material) ? !o.material.every(ignoresUv) : !ignoresUv(o.material)) pictured.add(o.geometry);
       for (const a of Object.values(o.geometry.attributes)) {
         if (!users.has(a)) users.set(a, new Set());
         users.get(a).add(o.geometry);
@@ -436,6 +448,7 @@ export function compactStaticGeometry(roots, { skip = () => false, flat = false,
     const attrs = Object.values(g.attributes);
     if (g.userData.unfinished || attrs.some((a) => a.usage !== THREE.StaticDrawUsage || !a.array?.length)) continue;
     const before = bytesOf(g);
+    if (g.attributes.uv && !pictured.has(g)) g.deleteAttribute('uv');
     let out = g;
     if (flat) { if (g.index) out = flatGeometry(g); } // (disposes g, which nothing has uploaded yet)
     else if (index && attrs.every((a) => (users.get(a)?.size ?? 1) === 1)) out = indexGeometry(g) || g;

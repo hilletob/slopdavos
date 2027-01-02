@@ -8,7 +8,7 @@ const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 const run = (source, extra) => import(`data:text/javascript;charset=utf-8,${encodeURIComponent(source)}//${extra}`);
 
 test('the big tables hold the same as JSON', async () => {
-  for (const f of ['bergbahnen', 'davos-geo', 'ground-markings', 'shops', 'ski-pistes', 'streams', 'tlm-trees', 'tour-routes', 'traffic-signs', 'vbd'].map((n) => `${n === 'davos-geo' ? n : `${n}-`}data`)) {
+  for (const f of ['bergbahnen', 'davos-geo', 'ground-markings', 'shops', 'ski-pistes', 'streams', 'tour-routes', 'traffic-signs', 'vbd'].map((n) => `${n === 'davos-geo' ? n : `${n}-`}data`)) {
     const found = dataModule(read(`js/${f}.js`));
     assert.ok(found, f);
     const json = asciiJson(found.json);

@@ -912,6 +912,7 @@ export function buildTrafficSigns(scene, { network = null, night = null } = {}) 
     });
   }
 
+  cells.clear(); roadCells.clear(); // (only asked while the posts are set)
   const counts = {};
   for (const s of list) for (const p of s.plates) counts[p] = (counts[p] || 0) + 1;
   const stats = {

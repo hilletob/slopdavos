@@ -3,13 +3,14 @@ import { lv95ToWorld, clampToMap } from './davos-frame.js';
 import { isDrivableTunnel } from './tunnel-profile.js';
 import { streetCorners, inCornerCut } from './street-corners.js';
 import { inPointRing as pointInPoly } from './ring.js';
+import { CellLists } from './cell-lists.js';
+import { sharedPoints as toPts } from './flat-points.js';
 
 // Davos spatial adapter for mrdoob/slop-newyork's engine (via colorfield/slop-zurich and the irregular-city data path of
 // the Slop Berlin, Warsaw and Utrecht forks). Legacy export names are retained as API aliases; all visible geography is Davos.
 // 1 unit = 1 metre, x = LV95 east, z = LV95 south (grid north up), origin on the Promenade between Davos Platz and the
 // Kongresszentrum (js/davos-frame.js).
 const TOWN_DATA = GEO.town;
-const toPts = (flat) => { const out=[]; for(let i=0;i<flat.length;i+=2)out.push({x:flat[i],z:flat[i+1]});return out; };
 const [minX,minZ,maxX,maxZ] = TOWN_DATA.meta.bounds;
 const TOWN_BOUNDS = {minX,maxX,minZ,maxZ,sidewalkHeight:0.22,waterLevel:-2.2};
 const MAP_FRAME=GEO.mapFrame.map(toPts);
@@ -49,37 +50,36 @@ const BLOCKS=[...TOWN_DATA.buildings.filter(b=>!b.part).map((b,i)=>makeBlock(b,i
 const LANDMARK_SITES=GEO.landmarks;
 // Nearest-road index (labels, sidewalk tests): uniform grid of road segments
 const ROAD_CELL = 64;
-const ROAD_GRID = new Map();
-for (const r of ROADS) {
+// (a segment: its road's number * ROAD_PTS + the number of its first point)
+const ROAD_PTS = 65536;
+const ROAD_GRID = new CellLists((put) => ROADS.forEach((r, n) => {
   for (let i = 0; i + 1 < r.pts.length; i++) {
     const a = r.pts[i];
     const b = r.pts[i + 1];
-    const seg = { r, ax: a.x, az: a.z, bx: b.x, bz: b.z };
     const ix0 = Math.floor(Math.min(a.x, b.x) / ROAD_CELL), ix1 = Math.floor(Math.max(a.x, b.x) / ROAD_CELL);
     const iz0 = Math.floor(Math.min(a.z, b.z) / ROAD_CELL), iz1 = Math.floor(Math.max(a.z, b.z) / ROAD_CELL);
     for (let ix = ix0; ix <= ix1; ix++) for (let iz = iz0; iz <= iz1; iz++) {
-      const k = ix * 100000 + iz;
-      if (!ROAD_GRID.has(k)) ROAD_GRID.set(k, []);
-      ROAD_GRID.get(k).push(seg);
+      put(ix * 100000 + iz, n * ROAD_PTS + i);
     }
   }
-}
+}));
 /** Nearest roads to (x, z) within `radius`: [{ road, dist }] sorted by distance (one entry per road name) */
 function nearestRoads(x, z, radius = 60) {
   const best = new Map();
   const ix0 = Math.floor((x - radius) / ROAD_CELL), ix1 = Math.floor((x + radius) / ROAD_CELL);
   const iz0 = Math.floor((z - radius) / ROAD_CELL), iz1 = Math.floor((z + radius) / ROAD_CELL);
   for (let ix = ix0; ix <= ix1; ix++) for (let iz = iz0; iz <= iz1; iz++) {
-    const list = ROAD_GRID.get(ix * 100000 + iz);
-    if (!list) continue;
-    for (const s of list) {
-      const dx = s.bx - s.ax, dz = s.bz - s.az;
+    const list = ROAD_GRID.slot(ix * 100000 + iz);
+    if (list < 0) continue;
+    for (let k = ROAD_GRID.start[list], end = ROAD_GRID.start[list + 1]; k < end; k++) {
+      const s = ROAD_GRID.values[k], r = ROADS[Math.floor(s / ROAD_PTS)], i = s % ROAD_PTS, a = r.pts[i], b = r.pts[i + 1];
+      const dx = b.x - a.x, dz = b.z - a.z;
       const L2 = dx * dx + dz * dz || 1e-9;
-      const t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / L2));
-      const d = Math.hypot(s.ax + t * dx - x, s.az + t * dz - z);
+      const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / L2));
+      const d = Math.hypot(a.x + t * dx - x, a.z + t * dz - z);
       if (d > radius) continue;
-      const prev = best.get(s.r.name);
-      if (!prev || d < prev.dist) best.set(s.r.name, { road: s.r, dist: d, horizontal: Math.abs(dx) > Math.abs(dz) });
+      const prev = best.get(r.name);
+      if (!prev || d < prev.dist) best.set(r.name, { road: r, dist: d, horizontal: Math.abs(dx) > Math.abs(dz) });
     }
   }
   return [...best.values()].sort((a, b) => a.dist - b.dist);
@@ -94,14 +94,15 @@ function roadCloserThan(x, z, radius, margin) {
   const ix0 = Math.floor((x - radius) / ROAD_CELL), ix1 = Math.floor((x + radius) / ROAD_CELL);
   const iz0 = Math.floor((z - radius) / ROAD_CELL), iz1 = Math.floor((z + radius) / ROAD_CELL);
   for (let ix = ix0; ix <= ix1; ix++) for (let iz = iz0; iz <= iz1; iz++) {
-    const list = ROAD_GRID.get(ix * 100000 + iz);
-    if (!list) continue;
-    for (const s of list) {
-      const dx = s.bx - s.ax, dz = s.bz - s.az;
+    const list = ROAD_GRID.slot(ix * 100000 + iz);
+    if (list < 0) continue;
+    for (let k = ROAD_GRID.start[list], end = ROAD_GRID.start[list + 1]; k < end; k++) {
+      const s = ROAD_GRID.values[k], r = ROADS[Math.floor(s / ROAD_PTS)], i = s % ROAD_PTS, a = r.pts[i], b = r.pts[i + 1];
+      const dx = b.x - a.x, dz = b.z - a.z;
       const L2 = dx * dx + dz * dz || 1e-9;
-      const t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / L2));
-      const ex = s.ax + t * dx - x, ez = s.az + t * dz - z, d = Math.sqrt(ex * ex + ez * ez);
-      if (d - 1e-9 <= radius && d - 1e-9 < s.r.w / 2 + margin) return true; // (a hair generous: hypot vs sqrt)
+      const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / L2));
+      const ex = a.x + t * dx - x, ez = a.z + t * dz - z, d = Math.sqrt(ex * ex + ez * ez);
+      if (d - 1e-9 <= radius && d - 1e-9 < r.w / 2 + margin) return true; // (a hair generous: hypot vs sqrt)
     }
   }
   return false;
@@ -123,9 +124,10 @@ for (const b of BLOCKS) {
 // out): each a strip per piece of the way and side, the strips that touch joined into one sidewalk "block" (stable, with
 // an outline), so that the pedestrians' tracks (js/pedestrian-routes.js) keep to them and link up along them
 const RAISED_CELL = 16;
-const RAISED_GRID = new Map();
+let RAISED_GRID = null; // cell -> the numbers of the strips in it
+const RAISED_STRIPS = []; // { poly, block }
 {
-  const strips = [];
+  const strips = [], grid = new Map();
   for (const r of ROADS) {
     if (!r.sidewalk || r.bridge) continue;
     for (let i = 0; i + 1 < r.pts.length; i++) {
@@ -148,8 +150,8 @@ const RAISED_GRID = new Map();
     for (let ix = Math.floor(s.minX / RAISED_CELL); ix <= Math.floor(s.maxX / RAISED_CELL); ix++) {
       for (let iz = Math.floor(s.minZ / RAISED_CELL); iz <= Math.floor(s.maxZ / RAISED_CELL); iz++) {
         const k = ix * 100000 + iz;
-        if (!RAISED_GRID.has(k)) RAISED_GRID.set(k, []);
-        const list = RAISED_GRID.get(k);
+        if (!grid.has(k)) grid.set(k, []);
+        const list = grid.get(k);
         // (touching strips: a corner of one inside the other)
         for (const j of list) {
           const t = strips[j];
@@ -166,19 +168,20 @@ const RAISED_GRID = new Map();
     if (!blocks.has(root)) blocks.set(root, { id: `sidewalk:raised:${root}`, sidewalk: true, raised: true, park: 0, median: false, poly: [], holes: [], cx: s.poly[0].x, cz: s.poly[0].z, district: 'city' });
     const block = blocks.get(root);
     block.poly.push(...s.poly);
-    s.block = block;
+    RAISED_STRIPS.push({ poly: s.poly, block });
   }
   for (const block of blocks.values()) block.district = districtAt(block.cx, block.cz);
-  for (const [k, list] of RAISED_GRID) RAISED_GRID.set(k, list.map((i) => strips[i]));
+  RAISED_GRID = new CellLists((put) => { for (const [k, list] of grid) for (const i of list) put(k, i); });
 }
 // The rounded corners of the streets (js/street-corners.js): the asphalt reaches round them, the sidewalks end at their arcs
 const cornerCut = (x, z) => inCornerCut(streetCorners(TOWN_DATA.roads), x, z);
 /** The raised sidewalk block under (x, z), or null (never on a carriageway: junctions, driveways, rounded corners) */
 function raisedSidewalkAt(x, z) {
-  const list = RAISED_GRID.get(Math.floor(x / RAISED_CELL) * 100000 + Math.floor(z / RAISED_CELL));
-  if (!list) return null;
-  for (const s of list) {
-    if (x < s.minX || x > s.maxX || z < s.minZ || z > s.maxZ || !pointInPoly(s.poly, x, z)) continue;
+  const list = RAISED_GRID.slot(Math.floor(x / RAISED_CELL) * 100000 + Math.floor(z / RAISED_CELL));
+  if (list < 0) return null;
+  for (let k = RAISED_GRID.start[list], end = RAISED_GRID.start[list + 1]; k < end; k++) {
+    const s = RAISED_STRIPS[RAISED_GRID.values[k]];
+    if (!pointInPoly(s.poly, x, z)) continue;
     if (nearestRoads(x, z, 24).some((q) => !PEDESTRIAN_KINDS.has(q.road.kind) && q.dist < q.road.w / 2)) return null;
     if (cornerCut(x, z)) return null;
     return s.block;

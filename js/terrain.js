@@ -2,6 +2,7 @@ import { lakeFloor } from './davos-lake.js';
 import * as THREE from 'three/webgpu';
 import { heightAround } from './terrain-around.js';
 import { parseTerrain, cellOn, cellAt, gridHeight, gridHeightOn, gridNormal, subdivideTriangles, cutToGrid, splitAtCuts, cutOf, cutRegion, fillCuts, gridLevels, pickLevel, cutTriangles, fineSlot, fineIn, clearFine, lowerGround, plainHeight, plainHeightOn, sparseArray } from './terrain-grid.js';
+import { loadBinary } from './load-binary.js';
 import { unpack } from './packed-terrain.js';
 import { cutAtGrid } from './ground-geometry.js';
 import { DAVOS_DATA } from './davos-geodata.js';
@@ -84,25 +85,6 @@ export function sidewalkRise(x, z) {
 const ENGINE_SIDEWALK = 0.22;
 // Flat-world objects standing on the engine's sidewalks (their base at 0.15-0.3 m) stand on the terrain instead
 const sidewalkDrop = (base) => (base >= 0.15 && base <= 0.3 ? ENGINE_SIDEWALK - SIDEWALK_TOP : 0);
-
-async function loadBinary(url) {
-  if (url.protocol === 'file:') {
-    const { readFile } = await import('node:fs/promises');
-    const b = await readFile(url);
-    return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
-  }
-  // (a few retries: simple static servers drop a request now and then, and everything waits for the terrain)
-  for (let attempt = 1; ; attempt++) {
-    try {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`${url}: ${res.status}`);
-      return await res.arrayBuffer();
-    } catch (error) {
-      if (attempt >= 4) throw error;
-      await new Promise((r) => setTimeout(r, 400 * attempt));
-    }
-  }
-}
 
 // (parsed in a function of its own: the downloaded file, awaited in this module's top level, would stay alive with it)
 const loadTerrain = async () => {
@@ -1367,7 +1349,7 @@ function refineChunk(i0, j0, nc, nr, positions, normals, index, levels) {
     const rims = new Map();
     const wetCell = (cr, stretches) => {
       const c = cr % nc, r = (cr - c) / nc, o = cells.get(cr), F = o === undefined ? 1 : R, m = cell / F;
-      const quads = stretches.map((code) => stretchCorners(channels.list[Math.floor(code / 65536)], code % 65536));
+      const quads = Array.from(stretches, (code) => stretchCorners(channels.list[Math.floor(code / 65536)], code % 65536));
       const corner = (a, b) => {
         const v = o === undefined ? (r + b) * nc + c + a : vertex(c, r, a, b, o), e = (v - n0) * 6 + 1;
         return [minX + (i0 + c) * cell + a * m, minZ + (j0 + r) * cell + b * m, v < n0 ? positions[v * 3 + 1] : extra[e], v];

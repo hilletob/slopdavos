@@ -307,19 +307,29 @@ function viaductMaterial() {
   return shared = m;
 }
 
+const SEEN = 3500; // m: how far off they show on a phone, across their valley
+
 /** Builds the viaducts into `scene`. Returns { group, colliders } (the railings, at world heights: baseY set, so liftColliders
- *  leaves them be) */
-export function buildViaducts(scene) {
+ *  leaves them be). `near` (js/near-parts.js, the phone): each only when the camera comes near */
+export function buildViaducts(scene, near = null) {
   const group = new THREE.Group(), colliders = [];
   group.name = 'Viaducts';
   group.userData.terrain = 'absolute'; // their heights are surveyed (main.js placeOnTerrain leaves them be)
-  for (const V of VIADUCTS) {
-    const built = viaductGeometry(V, groundHeight);
-    if (!built) continue;
-    const mesh = new THREE.Mesh(built.geometry, viaductMaterial());
+  const build = (V) => {
+    const built = viaductGeometry(V, groundHeight), mesh = new THREE.Mesh(built.geometry, viaductMaterial());
     mesh.name = V.name;
     mesh.castShadow = mesh.receiveShadow = true;
-    group.add(mesh);
+    return { objects: [mesh], colliders: built.colliders };
+  };
+  for (const V of VIADUCTS) {
+    if (!V.LINE) continue;
+    if (near) {
+      const ring = V.footprintRing(5), xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]);
+      near.add({ name: V.name, box: { minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) }, reach: SEEN, into: group, build: () => build(V) });
+      continue;
+    }
+    const built = build(V);
+    group.add(...built.objects);
     colliders.push(...built.colliders);
   }
   scene.add(group);

@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { addStorey, deckHeight, groundHeight, TUNNEL_ROOF } from './terrain.js';
+import { addStorey, deckHeight, groundHeight, liftColliders, TUNNEL_ROOF } from './terrain.js';
 import { LOOKS, STATIONS } from './parsenn-rooms-data.js';
 import { groundCuts, layRooms, levelAt, openColliders } from './rooms.js';
 import { Room3D, buildRooms, carveRooms, plainGeometry, roomMaterials } from './room-builder.js';
@@ -188,13 +188,13 @@ function vaultWall(M, track, { dir, left, right, top }, roof) {
   face([left, t[1]], [right, t[1]], [right, H], [left, H]);
 }
 
-/** Builds them into `scene`: { group, colliders, update(dt, ctx), hide(on) } */
-export function buildParsennRooms(scene, { gaugeOf = () => 1.2 } = {}) {
+/** Builds them into `scene`: { group, colliders, update(dt, ctx), hide(on) }. `near` (js/near-parts.js, the phone): each only when the camera comes near */
+export function buildParsennRooms(scene, { gaugeOf = () => 1.2, near = null } = {}) {
   const root = new THREE.Group(), colliders = [], built = [];
   root.name = 'Parsenn rooms'; root.userData.terrain = 'absolute';
   const { rooms: material, lamps } = roomMaterials();
   let decals = null;
-  for (const { station, set } of ROOMS) {
+  const build = ({ station, set }) => {
     const R = new Room3D(), M = new Faces(), group = new THREE.Group(), turns = [], people = [...(station.people || [])];
     group.name = `Parsenn rooms ${station.id}`; group.visible = false;
     buildRooms(R, set, LOOKS, { lamps: station.lamps });
@@ -215,9 +215,19 @@ export function buildParsennRooms(scene, { gaugeOf = () => 1.2 } = {}) {
     if (M.p.length) add(M.geometry(), subwayMaterials().wall, 'vault', false);
     // the turnstiles' arms, each a mesh that turns as one goes through
     for (const t of turns) { const A = new Room3D(); for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; A.bar([0, 0, 0], [Math.cos(a) * 0.62, -0.28 * Math.sin(a + 0.6), Math.sin(a) * 0.62], 0.035, STEEL); } t.mesh = add(A.geometry(), material, 'turnstile', false); t.mesh.position.set(t.at[0], t.y, t.at[1]); }
-    colliders.push(...R.colliders);
-    root.add(group);
-    built.push({ station, set, group, turns, people, crowd: null });
+    const entry = { station, set, group, turns, people, crowd: null };
+    built.push(entry);
+    return { objects: [group], colliders: R.colliders, entry };
+  };
+  for (const room of ROOMS) {
+    if (near) {
+      near.add({ name: `Parsenn rooms ${room.station.id}`, box: room.set.box, reach: NEAR + 175, into: root, build: () => { const b = build(room); liftColliders(b.colliders); return b; },
+        gone: ({ entry }) => { if (entry.crowd) letGo(entry); built.splice(built.indexOf(entry), 1); } });
+      continue;
+    }
+    const b = build(room);
+    root.add(...b.objects);
+    colliders.push(...b.colliders);
   }
   scene.add(root);
 

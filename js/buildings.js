@@ -21,7 +21,6 @@ import {
 import {
   TOWN_BOUNDS,
   TOWN_DATA,
-  districtAt
 } from './city-config.js';
 import {
   createPreWarBuildingMaterial,
@@ -30,7 +29,8 @@ import {
   filteredPulse,
   WALL_KINDS
 } from './tsl-materials.js';
-import { mappedPoints, mappedBounds, mappedPolygonGeometry, nearestMappedRoad, mappedSpatialGroups, mappedGeometryGroups } from './mapped-geometry.js';
+import { sharedPoints } from './flat-points.js';
+import { mappedBounds, mappedPolygonGeometry, nearestMappedRoad, mappedSpatialGroups, mappedGeometryGroups } from './mapped-geometry.js';
 import { LANDMARK_EXCLUSIONS, LANDMARK_SOURCE_EXCLUSIONS, NO_BUILDING, SURVEYED_FOOTPRINTS } from './landmarks.js';
 import { UNSURVEYED_BUILDINGS } from './unsurveyed-buildings-data.js';
 import { surfaceHeight } from './terrain.js';
@@ -268,7 +268,7 @@ function buildCityBlocks(scene, { bag = false, covered } = {}) {
       if (NO_BUILDING.has(source.id)) continue;
       if ((LANDMARK_SOURCE_EXCLUSIONS.has(source.id) || LANDMARK_SOURCE_EXCLUSIONS.has(source.osmId))) continue;
       if (!source.ring || source.ring.length < 6) continue;
-      const poly = mappedPoints(source.ring), holes = (source.holes || []).map(mappedPoints);
+      const poly = sharedPoints(source.ring), holes = (source.holes || []).map(sharedPoints);
       const bounds = mappedBounds(poly);
       const cx = (bounds.minX + bounds.maxX) / 2, cz = (bounds.minZ + bounds.maxZ) / 2;
       if (cx < TOWN_BOUNDS.minX - 100 || cx > TOWN_BOUNDS.maxX + 100 || cz < TOWN_BOUNDS.minZ - 100 || cz > TOWN_BOUNDS.maxZ + 100) continue;
@@ -290,10 +290,7 @@ function buildCityBlocks(scene, { bag = false, covered } = {}) {
       const tone = rand();
       const modern = ['office', 'commercial', 'hotel', 'retail'].includes(source.kind) && (height > 30 || tone > 0.72);
       const matIndex = modern ? 3 + Math.floor(rand() * 3) : Math.floor(rand() * 3);
-      const detail = { id: source.id, name: source.name, cx, cz, ...bounds, district: districtAt(cx, cz), maxH: height,
-        cornices: [], hvacUnits: [],
-        footprints: [{ x0: bounds.minX, x1: bounds.maxX, z0: bounds.minZ, z1: bounds.maxZ, h: height, tone, pts: poly, holes }],
-        sourceHeight: source.h, sourceHeightKind: source.heightSource };
+      const detail = { cx, cz, cornices: [], hvacUnits: [] };
       // (a building rebuilt by hand on its survey: its walls' colliders on the surveyed outlines, js/landmarks.js; where
       // it gives outlines, they are its inside as well, not OpenStreetMap's footprint: a passage or an arcade under it,
       // or a yard the footprint reaches over, is not a room the player is set out of)
@@ -375,7 +372,8 @@ function buildCityBlocks(scene, { bag = false, covered } = {}) {
       if (drawn && !pitched && !holes.length && !source.part && height > 12 && rand() < 0.34) {
         detail.hvacUnits.push({ x: cx, z: cz, y: height, w: 2.2, h: 0.85, d: 3.0, ry: 0 });
       }
-      quadtree.insert(detail); allBlocks.push(detail); built++;
+      if (detail.cornices.length || detail.hvacUnits.length) quadtree.insert(detail);
+      allBlocks.push({ footprints: [{ h: height, pts: poly, holes }] }); built++; // (for js/town-map.js)
     }
     for (let materialIndex = 0; materialIndex < roofBuckets.length; materialIndex++) {
       let firstMesh;

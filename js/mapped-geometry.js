@@ -1,5 +1,7 @@
 import * as THREE from 'three/webgpu';
+import { CellLists } from './cell-lists.js';
 import { TOWN_DATA } from './city-config.js';
+import { pointsOf, sharedPoints } from './flat-points.js';
 
 // Geometry adapters only: rendering stays in the upstream WebGPU/TSL systems.
 export const MAPPED_RENDER_CELL = 750;
@@ -23,11 +25,7 @@ export function mappedGeometryGroups(geometries, cell = MAPPED_RENDER_CELL) {
   }, cell);
 }
 
-export function mappedPoints(flat) {
-  const points = [];
-  for (let i = 0; i < flat.length; i += 2) points.push({ x: flat[i], z: flat[i + 1] });
-  return points;
-}
+export const mappedPoints = pointsOf;
 
 export function mappedBounds(points) {
   const b = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
@@ -61,14 +59,14 @@ export function mappedStrip(a, b, halfWidth, y, offset = 0) {
 
 export const MAPPED_PEDESTRIAN_WAYS = new Set(['footway', 'pedestrian', 'path', 'steps', 'cycleway', 'bridleway']);
 let segments;
-let roadIndex;
+let roadIndex; // cell of 64 m -> the numbers of the streets' segments in it
+const roadCell = (gx, gz) => gx * 65536 + gz;
 export function mappedRoadSegments() {
   if (segments) return segments;
   segments = [];
-  roadIndex = new Map();
   for (const road of TOWN_DATA.roads || []) {
     if (road.tunnel || !road.pts) continue;
-    const points = mappedPoints(road.pts);
+    const points = sharedPoints(road.pts);
     // (a corner less than 0.8 m after the last one is left out, the way's two ends never: its pieces join on, without the
     // slot across the street that leaving out the short piece alone would leave)
     const kept = points.slice(0, 1), last = points[points.length - 1];
@@ -80,16 +78,14 @@ export function mappedRoadSegments() {
       const s = { a, b, len, road, width: road.width || 6, ux: (b.x - a.x) / len, uz: (b.z - a.z) / len,
         pedestrian: MAPPED_PEDESTRIAN_WAYS.has(road.kind), bridge: !!road.bridge };
       segments.push(s);
-      if (s.pedestrian) continue;
-      for (let x = Math.floor(Math.min(a.x, b.x) / 64); x <= Math.floor(Math.max(a.x, b.x) / 64); x++) {
-        for (let z = Math.floor(Math.min(a.z, b.z) / 64); z <= Math.floor(Math.max(a.z, b.z) / 64); z++) {
-          const key = `${x}/${z}`;
-          if (!roadIndex.has(key)) roadIndex.set(key, []);
-          roadIndex.get(key).push(s);
-        }
-      }
     }
   }
+  roadIndex = new CellLists((put) => segments.forEach(({ a, b, pedestrian }, n) => {
+    if (pedestrian) return;
+    for (let x = Math.floor(Math.min(a.x, b.x) / 64); x <= Math.floor(Math.max(a.x, b.x) / 64); x++) {
+      for (let z = Math.floor(Math.min(a.z, b.z) / 64); z <= Math.floor(Math.max(a.z, b.z) / 64); z++) put(roadCell(x, z), n);
+    }
+  }));
   return segments;
 }
 
@@ -104,7 +100,9 @@ export function mappedRoadAt(x, z, accept = () => true) {
   const pad = 12; // (the index holds the centrelines: half the widest street)
   for (let gx = Math.floor((x - pad) / 64); gx <= Math.floor((x + pad) / 64); gx++) {
     for (let gz = Math.floor((z - pad) / 64); gz <= Math.floor((z + pad) / 64); gz++) {
-      for (const s of roadIndex.get(`${gx}/${gz}`) || []) {
+      const list = roadIndex.slot(roadCell(gx, gz));
+      if (list >= 0) for (let k = roadIndex.start[list]; k < roadIndex.start[list + 1]; k++) {
+        const s = segments[roadIndex.values[k]];
         if (onSegment(s, x, z) && accept(s.road)) return s;
       }
     }
@@ -117,7 +115,9 @@ export function nearestMappedRoad(x, z, reach = 40) {
   let best = null, bestD = reach * reach;
   for (let gx = Math.floor((x - reach) / 64); gx <= Math.floor((x + reach) / 64); gx++) {
     for (let gz = Math.floor((z - reach) / 64); gz <= Math.floor((z + reach) / 64); gz++) {
-      for (const s of roadIndex.get(`${gx}/${gz}`) || []) {
+      const list = roadIndex.slot(roadCell(gx, gz));
+      if (list >= 0) for (let k = roadIndex.start[list]; k < roadIndex.start[list + 1]; k++) {
+        const s = segments[roadIndex.values[k]];
         const t = Math.max(0, Math.min(s.len, (x - s.a.x) * s.ux + (z - s.a.z) * s.uz));
         const px = s.a.x + s.ux * t, pz = s.a.z + s.uz * t;
         const d2 = (px - x) ** 2 + (pz - z) ** 2;

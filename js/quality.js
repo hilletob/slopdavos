@@ -63,6 +63,8 @@ const PROFILES = {
     atlasScale: 1, // the canvas atlases (shop signs, road signs)
     tidyEvery: 0, // s between two clear-ups of JavaScript's memory (js/tidy-memory.js; 0: the browser's own time)
     tidyLoading: 2, // s, the same while the town is being built
+    nearScenery: false, // the viaducts, underpasses and the Parsennbahn's rooms built only near the camera (js/near-parts.js)
+    extras: true, // what is small, far off and in nobody's way: the avalanche barriers, the hiking signposts, the sewage works' solar roof
     golfReach: 0, // m: the golf course is drawn this near to it (js/golf.js; 0: from everywhere)
     fitSlack: 0, // m: how far the streets may lie under the terrain's exact shape (an eighth of it over), to be cut into fewer pieces (js/terrain.js easeCuts)
     drapeScale: 1, // overlays draped on the terrain (golf, rails, trails) split down to edges this much longer (at most 8 m)
@@ -155,6 +157,8 @@ const PROFILES = {
     tidyEvery: 5, // (12 let it climb to 1650 MB as soon as somebody plays, 5 keeps it at 1350: Safari puts its own clearing up off while the page is touched)
     tidyLoading: 2,
     golfReach: 450,
+    nearScenery: true,
+    extras: false, // (11 MB of the page's memory, the user's choice, 2027-01-02)
     fitSlack: 0.04,
     drapeScale: 2,
     lazyWinter: true,

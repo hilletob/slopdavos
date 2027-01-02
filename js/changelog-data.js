@@ -11,8 +11,8 @@ export const CHANGELOG = [
         id: 'handy-speicher', fresh: 'text',
         title: { de: 'Weniger Speicher auf dem Handy', en: 'Less memory on the phone' },
         text: {
-          de: 'Auf dem iPhone konnte das Spiel beim Laden oder kurz danach abstürzen, weil es zu viel Speicher brauchte. Jetzt braucht es in dieser Zeit deutlich weniger. Am Aussehen ändert sich nichts.',
-          en: 'On the iPhone the game could crash while loading or shortly after, because it needed too much memory. It now needs clearly less during that time. Nothing looks different.'
+          de: 'Auf dem iPhone brach das Spiel beim Laden oder kurz danach ab, weil es zu viel Speicher brauchte. Viadukte, Unterführungen und die Räume der Parsennbahn werden dort jetzt erst gebaut, wenn man in ihre Nähe kommt. Lawinenverbauungen, Wanderwegweiser und Solardächer fehlen auf dem Handy, am Computer bleiben sie.',
+          en: 'On the iPhone the game broke off while loading or shortly after, because it needed too much memory. Viaducts, underpasses and the rooms of the Parsennbahn are now only built there once you come near them. Avalanche barriers, hiking signposts and solar roofs are left out on the phone; on the computer they stay.'
         }
       },
       {

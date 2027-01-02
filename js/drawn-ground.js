@@ -1,5 +1,6 @@
 import { surfaceHeight, groundHeight, trodWide, sidewalkRise, ROAD_TOP, trailFloor } from './terrain.js';
 import { snowLift, snowLifts } from './snow-surface.js';
+import { CellLists } from './cell-lists.js';
 import { mappedRoadAt, mappedRoadSegments, onSegment } from './mapped-geometry.js';
 import { inCornerCut, streetCorners, isCarriageway } from './street-corners.js';
 import { busBaySegments, streetBaySegments } from './bus-bays.js';
@@ -100,20 +101,18 @@ export function drawnLift(x, z) {
 let ways = null;
 function onWay(x, z) {
   if (!ways) {
-    ways = new Map();
-    for (const s of mappedRoadSegments()) {
-      if (isCarriageway(s.road)) continue;
+    ways = new CellLists((put) => mappedRoadSegments().forEach((s, n) => {
+      if (isCarriageway(s.road)) return;
       const pad = s.width / 2;
       for (let i = Math.floor((Math.min(s.a.x, s.b.x) - pad) / 32); i <= Math.floor((Math.max(s.a.x, s.b.x) + pad) / 32); i++) {
         for (let j = Math.floor((Math.min(s.a.z, s.b.z) - pad) / 32); j <= Math.floor((Math.max(s.a.z, s.b.z) + pad) / 32); j++) {
-          const k = i * 65536 + j, list = ways.get(k);
-          if (list) list.push(s); else ways.set(k, [s]);
+          put(i * 65536 + j, n);
         }
       }
-    }
+    }));
   }
-  const list = ways.get(Math.floor(x / 32) * 65536 + Math.floor(z / 32));
-  if (list) for (const s of list) if (onSegment(s, x, z)) return true;
+  const list = ways.slot(Math.floor(x / 32) * 65536 + Math.floor(z / 32)), segments = mappedRoadSegments();
+  if (list >= 0) for (let k = ways.start[list]; k < ways.start[list + 1]; k++) if (onSegment(segments[ways.values[k]], x, z)) return true;
   return false;
 }
 /** How far what one walks and drives on at (x, z) lies over `base` (js/terrain.js surfaceHeight there): the drawn ground, a path, in

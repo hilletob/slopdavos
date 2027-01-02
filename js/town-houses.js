@@ -5,6 +5,8 @@
 // and the sunny sides that carry the blocks' balconies (mirrored in the shader). The side valleys keep their own look
 // (js/rural-houses.js). Pure maths, no three.js (tests/town-houses.test.mjs).
 
+import { CellLists } from './cell-lists.js';
+
 // --- aStyle.z: the facade kind (js/gwr.js FACADE, 0–8) and flags ------------------------------------------------------
 // (RURAL_FLAG 16 is js/rural-houses.js'; the flat-roof flag marks a house whose roof is mostly flat: its walls end in a
 // parapet line)
@@ -199,25 +201,25 @@ export function entranceWall(walls, rx, rz) {
 export const ENTRANCE_ROADS = new Set(['residential', 'service', 'tertiary', 'secondary', 'primary', 'unclassified', 'living_street', 'pedestrian', 'footway', 'steps']);
 /** A nearest-point lookup over road polylines ([{ kind, pts: [x0, z0, x1, z1, ...] }]) on a grid of `cell` m */
 export function roadIndex(roads, cell = 40) {
-  const grid = new Map();
-  for (const r of roads) {
-    if (!ENTRANCE_ROADS.has(r.kind) || r.tunnel || !r.pts) continue;
+  const own = roads.filter((r) => ENTRANCE_ROADS.has(r.kind) && !r.tunnel && r.pts), PTS = 65536; // (a segment: its road's number * PTS + where in `pts` it begins)
+  const grid = new CellLists((put) => own.forEach((r, n) => {
     for (let i = 0; i + 3 < r.pts.length; i += 2) {
       const s = [r.pts[i], r.pts[i + 1], r.pts[i + 2], r.pts[i + 3]];
       const x0 = Math.floor(Math.min(s[0], s[2]) / cell), x1 = Math.floor(Math.max(s[0], s[2]) / cell);
       const z0 = Math.floor(Math.min(s[1], s[3]) / cell), z1 = Math.floor(Math.max(s[1], s[3]) / cell);
       for (let ix = x0; ix <= x1; ix++) for (let iz = z0; iz <= z1; iz++) {
-        const k = ix * 65536 + iz;
-        (grid.get(k) || grid.set(k, []).get(k)).push(s);
+        put(ix * 65536 + iz, n * PTS + i);
       }
     }
-  }
+  }));
   /** the nearest road point within `max` m of (x, z): [x, z, distance] or null */
   return (x, z, max = 80) => {
     let bx = 0, bz = 0, bd = max;
     const cx = Math.floor(x / cell), cz = Math.floor(z / cell), reach = Math.ceil(max / cell);
     for (let ix = cx - reach; ix <= cx + reach; ix++) for (let iz = cz - reach; iz <= cz + reach; iz++) {
-      for (const [ax, az, qx, qz] of grid.get(ix * 65536 + iz) || []) {
+      const list = grid.slot(ix * 65536 + iz);
+      if (list >= 0) for (let k = grid.start[list]; k < grid.start[list + 1]; k++) {
+        const s = grid.values[k], p = own[Math.floor(s / PTS)].pts, i = s % PTS, ax = p[i], az = p[i + 1], qx = p[i + 2], qz = p[i + 3];
         const dx = qx - ax, dz = qz - az, l = dx * dx + dz * dz;
         const t = l ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l)) : 0;
         const px = ax + t * dx, pz = az + t * dz, d = Math.hypot(x - px, z - pz);

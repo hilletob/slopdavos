@@ -35,6 +35,7 @@ export function wallMaterial() {
   const CONCRETE = vec3(0.34, 0.335, 0.315), RUBBLE = vec3(0.31, 0.295, 0.27), ROCK = vec3(0.4, 0.38, 0.34), COPING = vec3(0.42, 0.415, 0.395), STEEL = vec3(0.16, 0.17, 0.18);
   if (QUALITY.simpleMaterials) {
     m.colorNode = mix(mix(mix(mix(CONCRETE, RUBBLE, rubble), ROCK, rock), COPING, coping), STEEL, steel);
+    m.userData.noUv = true; // (js/gpu-memory.js ignoresUv)
     return m;
   }
   const U = uv().x, V = positionWorld.y;

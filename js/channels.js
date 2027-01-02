@@ -18,6 +18,8 @@
 //
 // Pure functions (no three.js), shared by the data tool, the browser and the tests.
 
+import { CellLists } from './cell-lists.js';
+
 export const MOUTH = 4, CULVERT_IN = 1, CULVERT_OUT = 2; // a channel's flags: its lower end open into another channel; its ends in a culvert
 export const WALL_L = 1, WALL_R = 2, SILL = 4, BRIDGED = 8; // a section's flags: a wall for a bank; a step in the bed; under a bridge
 
@@ -95,10 +97,10 @@ export function stretchCorners(c, i) {
   ];
 }
 
-/** The channels with the grid's cells they lie in: { list, mask (a bit per cell), cells: cell -> [channel * 65536 + section, …] ascending } */
+/** The channels with the grid's cells they lie in: { list, mask (a bit per cell), cells: cell -> [channel * 65536 + section, …] ascending, js/cell-lists.js } */
 export function indexChannels(grid, list) {
-  const { cols, rows, cell, minX, minZ } = grid, mask = new Uint8Array((cols * rows + 7) >> 3), cells = new Map();
-  list.forEach((c, o) => {
+  const { cols, rows, cell, minX, minZ } = grid, mask = new Uint8Array((cols * rows + 7) >> 3);
+  const cells = new CellLists((put) => list.forEach((c, o) => {
     for (let i = 0; i + 1 < c.n; i++) {
       const q = stretchCorners(c, i), xs = q.map((p) => p[0]), zs = q.map((p) => p[1]);
       const i0 = Math.max(0, Math.floor((Math.min(...xs) - minX) / cell)), i1 = Math.min(cols - 2, Math.floor((Math.max(...xs) - minX) / cell));
@@ -108,11 +110,10 @@ export function indexChannels(grid, list) {
         // (a cell the stretch's box touches but not the stretch: left out)
         if (!touches(q, minX + ci * cell, minZ + cj * cell, cell)) continue;
         mask[k >> 3] |= 1 << (k & 7);
-        const l = cells.get(k);
-        if (l) l.push(o * 65536 + i); else cells.set(k, [o * 65536 + i]);
+        put(k, o * 65536 + i);
       }
     }
-  });
+  }));
   return { list, mask, cells };
 }
 // (separating axes: the convex quad's edges against the square's corners)
@@ -136,10 +137,10 @@ const cellAt = (grid, x, z) => {
 
 const _at = { o: 0, i: 0, u: 0, d: 0 }; // (the last find: the channel, the stretch, how far along it, metres across it, + to the right)
 function find(C, k, x, z, below) {
-  const cell = C.cells.get(k);
-  if (!cell) return false;
-  for (let m = cell.length - 1; m >= 0; m--) {
-    const o = Math.floor(cell[m] / 65536), i = cell[m] % 65536;
+  const { start, values } = C.cells, s = C.cells.slot(k);
+  if (s < 0) return false;
+  for (let m = start[s + 1] - 1; m >= start[s]; m--) {
+    const o = Math.floor(values[m] / 65536), i = values[m] % 65536;
     if (o >= below) continue;
     const c = C.list[o], j = i + 1;
     // (how far along: by the distances from the two sections' lines, 0 on the one, 1 on the other, so that neighbouring

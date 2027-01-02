@@ -11,7 +11,7 @@ import { REGION_ALL } from './quality.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { bayRoads } from './bus-bays.js';
 import { signpostObstacles, signpostSpot, stakeObstacles, stakeSpot } from './signpost-sites.js';
-import { TLM_TREES } from './tlm-trees-data.js';
+import { allTrees } from './tlm-trees-data.js';
 import { clearable } from './course-clear.js';
 import { worldReady } from './world-ready.js';
 
@@ -134,7 +134,7 @@ function createTrailMaterial() {
 // Stakes (1.6 m above the snow, pink with a white reflector band) and signposts (a galvanised post with two pink arrow
 // signs pointing along the trail, a white location plate): sites along the trails
 export function markerSites(trails) {
-  const stakes = [], signs = [], obstacles = signpostObstacles({ ...DAVOS_DATA, roads: [...DAVOS_DATA.roads, ...bayRoads()], trees: [...TLM_TREES.trees, ...(TLM_TREES.shrubs || [])] });
+  const stakes = [], signs = [], obstacles = signpostObstacles({ ...DAVOS_DATA, roads: [...DAVOS_DATA.roads, ...bayRoads()], trees: allTrees });
   // (the stakes: off the streets with their sidewalks, where a trail crosses one, off the railway, the houses and the water)
   const streets = stakeObstacles(DAVOS_DATA, [...DAVOS_DATA.roads, ...bayRoads()]);
   let seed = 7;

@@ -7,6 +7,7 @@ import { cutTriangles } from './terrain-grid.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { createRoadPaintMaterial } from './tsl-materials.js';
 import { snowyGround, snowyStreet, streetSnow, winter } from './season.js';
+import { compactStaticGeometry } from './gpu-memory.js';
 import { QUALITY, worldRegion } from './quality.js';
 import { GROUND_KINDS, groundKindNodes } from './ground-kinds.js';
 import { strokePolyline, linePoints, ringDistance, ringBounds, chunkCoverage, tiledPolygon } from './ground-geometry.js';
@@ -391,6 +392,7 @@ export function streamGroundMarkings(scene, { radius = QUALITY.mobile ? 260 : 75
             if (!file || live.get(c.id) !== entry) { if (!file) live.set(c.id, { box: c.box, ground: { dispose() {} } }); return; }
             const site = decodeMarkingsCell(c.id, file);
             const ground = buildVectorGround(null, { layers: [{ layer: 'markings', sites: [site] }], region: ANY });
+            if (QUALITY.compactGeometry) compactStaticGeometry([ground.group], { index: !QUALITY.flatDraws });
             group.add(ground.group);
             entry.ground = ground; entry.loading = false;
             stats.cells++; stats.loads++;

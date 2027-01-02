@@ -3,7 +3,7 @@ import test from 'node:test';
 import { signpostObstacles, signpostSpot } from '../js/signpost-sites.js';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { TOUR_ROUTES } from '../js/tour-routes-data.js';
-import { TLM_TREES } from '../js/tlm-trees-data.js';
+import { allTrees } from '../js/tlm-trees-data.js';
 
 test('a signpost stands beside a crossing, not on it', () => {
   // two streets of 6 m crossing at the origin: the post goes into a quadrant, a verge off both carriageways
@@ -32,7 +32,7 @@ test('a signpost stands beside a crossing, not on it', () => {
 });
 
 test('every hiking signpost of Davos stands clear of the ways, within some metres of its junction', () => {
-  const o = signpostObstacles({ ...DAVOS_DATA, trees: [...TLM_TREES.trees, ...(TLM_TREES.shrubs || [])] });
+  const o = signpostObstacles({ ...DAVOS_DATA, trees: allTrees });
   for (const n of TOUR_ROUTES.nodes) {
     const p = signpostSpot(o, n.x, n.z, n.a);
     assert.ok(!o.blocked(p.x, p.z), `signpost at ${n.x}, ${n.z}`);

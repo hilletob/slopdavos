@@ -88,6 +88,7 @@ function cityMaterials() {
   paintMat.polygonOffset = true; paintMat.polygonOffsetFactor = -1; paintMat.polygonOffsetUnits = -4;
   // (the unsealed paths and tracks and every bench's fill slope; in winter under trodden snow from edge to edge)
   const trailMat = snowyStreet(createTrailMaterial(), { cover: 1, even: 0.9 });
+  for (const m of [roadMat, sidewalkMat, walkMat, curbMat, concreteMat, waterMat, lawnMat]) m.userData.noUv = true; // (js/gpu-memory.js ignoresUv: their patterns go by the place)
   return (cityMats = { roadMat, sidewalkMat, walkMat, curbMat, concreteMat, waterMat, lawnMat, pavingMat, paintMat, trailMat });
 }
 
