@@ -145,6 +145,7 @@ function simpleMaterials() {
   M.glass = lit([0.24, 0.28, 0.31], 0.08, 0.85, [1.0, 0.8, 0.58], 0.45);
   M.roofSolar = roof([0.1, 0.1, 0.11], 0.6, 0.2);
   M.roofGravel = roof([0.27, 0.26, 0.25], 0.92);
+  M.roofSoil = roof([0.23, 0.105, 0.055], 0.95);
   M.stadiumRoof = roof([0.12, 0.105, 0.097], 0.75, 0.05);
   M.copper = plain([0.42, 0.17, 0.08], 0.5, 0.6);
   M.arenaTrim = plain([0.025, 0.024, 0.023], 0.6, 0.3);
@@ -305,6 +306,7 @@ function materials() {
     const r2 = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
     r2.colorNode = snowyRoof(gravel, float(1));
     M.roofGravel = r2;
+    M.roofSoil = SIMPLE_SKINS.snowRoof([0.23, 0.105, 0.055], 0.95); // (the annex's planting soil)
     const r3 = new THREE.MeshStandardNodeMaterial({ roughness: 0.7, metalness: 0.1 });
     const seam = smoothstep(0.44, 0.5, abs(fract(U.div(0.55)).sub(0.5))).mul(fine);
     // (grey-brown shingles, the photograph of 2022; a course every 0.3 m, the shingles 0.55 m wide, staggered)
@@ -898,7 +900,7 @@ function buildKongress(B, colliders) {
 
   for (const part of parts) {
     const { pts, kind } = part, top = baseY + part.h;
-    const roofMat = kind === 'eau' || kind === 'canopy' ? 'roofGravel' : 'roofSolar';
+    const roofMat = part.roof || (kind === 'eau' || kind === 'canopy' ? 'roofGravel' : 'roofSolar');
     // (the hotel is js/kongress-hotel.js: only its walls' colliders here)
     if (kind === 'hotel') {
       pts.forEach((a, i) => { const b = pts[(i + 1) % pts.length]; wallCollider(colliders, a, b, Math.min(groundHeight(a[0], a[1]), groundHeight(b[0], b[1])) - 1, top + 0.35); });
@@ -955,45 +957,59 @@ function buildKongress(B, colliders) {
     B.wall('larch', slab[3][0], slab[3][1], slab[2][0], slab[2][1], y0, y0, top + 0.35, top + 0.35, n, 0, top, false);
     for (const [p, q] of [[slab[0], slab[3]], [slab[2], slab[1]]]) B.wall('larch', p[0], p[1], q[0], q[1], y0, y0, top + 0.35, top + 0.35, outward(slab, p, q), 0, top, false);
   }
-  // The outdoor pool: water in an oval basin with its stone surround, the whirlpool
+  // The outdoor pool: its basin as surveyed with a stone surround, the water over the ground's highest point in it
   {
-    const P = K.pool, cs = Math.cos(P.yaw), sn = Math.sin(P.yaw), N = 40;
-    const oval = (ra, rb) => Array.from({ length: N }, (_, i) => { const t = (i / N) * Math.PI * 2, lx = Math.cos(t) * ra, lz = Math.sin(t) * rb; return [P.x + lx * cs + lz * sn, P.z - lx * sn + lz * cs]; });
-    const water = oval(P.a, P.b), rim = oval(P.a + 1.0, P.b + 1.0);
-    const y = Math.max(...rim.map(([x, z]) => groundHeight(x, z))) + 0.12;
-    B.cap('water', water, y - 0.15);
+    const water = ringPoints(K.pool), N = water.length, over = [...water, ...water.map(([x, z]) => [(x + 92.3) / 2, (z - 522.8) / 2]), [92.3, -522.8]];
+    const rim = water.map((p, i) => {
+      const a = water[(i + N - 1) % N], b = water[(i + 1) % N], n = outward(water, a, b);
+      return [p[0] + n[0] * 0.9, p[1] + n[1] * 0.9];
+    });
+    const y = Math.max(...[...over, ...rim].map(([x, z]) => groundHeight(x, z))) + 0.22;
+    B.cap('water', water, y - 0.1);
     for (let i = 0; i < N; i++) {
       const j = (i + 1) % N;
       B.quad('concrete', [water[i][0], y, water[i][1]], [rim[i][0], y, rim[i][1]], [rim[j][0], y, rim[j][1]], [water[j][0], y, water[j][1]], [0, -1000], [0, -1000], [1, -1000], [1, -1000], [0, 1, 0]);
-      const n = outward(rim, rim[i], rim[j]);
+      const n = outward(water, water[i], water[j]);
       B.wall('concrete', rim[i][0], rim[i][1], rim[j][0], rim[j][1], y - 1.2, y - 1.2, y, y, n, i, y, false);
-      const ni = outward(water, water[i], water[j]);
-      B.wall('concrete', water[i][0], water[i][1], water[j][0], water[j][1], y - 0.15, y - 0.15, y, y, [-ni[0], -ni[1]], i, y, false);
+      B.wall('concrete', water[i][0], water[i][1], water[j][0], water[j][1], y - 0.1, y - 0.1, y, y, [-n[0], -n[1]], i, y, false);
     }
+    // the whirlpool on the roof terrace
     const W = K.whirlpool, ring = Array.from({ length: 16 }, (_, i) => [W.x + Math.cos(i / 16 * Math.PI * 2) * W.r, W.z + Math.sin(i / 16 * Math.PI * 2) * W.r]);
-    const wy = Math.max(...ring.map(([x, z]) => groundHeight(x, z))) + 0.45;
+    const wy = baseY + Math.max(...parts.filter((p) => ring.some(([x, z]) => pointInRing(p.pts, x, z))).map((p) => p.h)) + 0.6;
     B.cap('water', ring, wy - 0.1);
     for (let i = 0; i < 16; i++) { const a = ring[i], b = ring[(i + 1) % 16]; B.wall('concrete', a[0], a[1], b[0], b[1], wy - 1, wy - 1, wy, wy, outward(ring, a, b), i, wy, false); }
   }
-  // The slide: a tube winding down round its steel column from the pool hall's roof
+  // The slabs on the annex's roof
   {
-    const S = K.slide, g = groundHeight(S.x, S.z);
-    const pts = [];
-    const steps = Math.ceil(S.turns * 24);
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps, a = t * S.turns * Math.PI * 2;
-      pts.push(new THREE.Vector3(S.x + Math.cos(a) * S.r, g + S.top + (S.bottom - S.top) * t, S.z + Math.sin(a) * S.r));
+    const annex = parts.find((p) => p.roof), [a, b] = annex.pts, L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, [cx, cz] = K.slabs.at;
+    K.slabs.arms.forEach(([p, q], i) => B.cap('roofGravel', [[-p, -q], [p, -q], [p, q], [-p, q]].map(([s, t]) => [cx + s * ux - t * uz, cz + s * uz + t * ux]), baseY + annex.h + 0.05 + i * 0.01));
+  }
+  // The slide: a tube out of the hall's wall, one and a half times round each bend's steel column, the other way round
+  // the second (the bends touch: the tube goes over from one to the other there)
+  {
+    const S = K.slide, [p, q] = S.bends, g = Math.max(groundHeight(p.x, p.z), groundHeight(q.x, q.z)), over = Math.atan2(q.z - p.z, q.x - p.x), TAU = Math.PI * 2;
+    const arcs = [[p, -Math.PI / 2, over + TAU], [q, over + Math.PI, over + Math.PI - TAU * 1.4]], total = arcs.reduce((n, [, a, b]) => n + Math.abs(b - a), 0);
+    const pts = [new THREE.Vector3(S.from[0], g + S.top + 0.3, S.from[1])];
+    let gone = 0;
+    for (const [c, a, b] of arcs) {
+      const n = Math.ceil(Math.abs(b - a) / (Math.PI / 12));
+      for (let i = pts.length > 1 ? 1 : 0; i <= n; i++) {
+        const t = a + ((b - a) * i) / n, done = (gone + (Math.abs(b - a) * i) / n) / total;
+        pts.push(new THREE.Vector3(c.x + Math.cos(t) * S.r, g + S.top + (S.bottom - S.top) * done, c.z + Math.sin(t) * S.r));
+      }
+      gone += Math.abs(b - a);
     }
-    const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), steps * 2, S.tube, 10, false);
-    B.add('slide', tube);
-    const col = new THREE.CylinderGeometry(0.35, 0.35, S.top + 1, 8);
-    col.translate(S.x, g + (S.top + 1) / 2 - 0.5, S.z);
-    B.add('metal', col);
-    for (let y = 2; y < S.top; y += 3) {
-      const arm = new THREE.BoxGeometry(S.r * 2, 0.15, 0.15);
-      arm.rotateY((y * 0.9) % Math.PI);
-      arm.translate(S.x, g + y, S.z);
-      B.add('metal', arm);
+    B.add('slide', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), pts.length * 2, S.tube, 10, false));
+    for (const [c, y0, y1] of [[p, 5, S.top], [q, 2, 4.5]]) {
+      const foot = groundHeight(c.x, c.z) - 0.5, col = new THREE.CylinderGeometry(0.3, 0.3, g + y1 + 0.5 - foot, 8);
+      col.translate(c.x, (g + y1 + 0.5 + foot) / 2, c.z);
+      B.add('metal', col);
+      for (const y of [y0, y1 - 0.9]) {
+        const arm = new THREE.BoxGeometry(S.r * 2, 0.15, 0.15);
+        arm.rotateY((y * 0.9) % Math.PI);
+        arm.translate(c.x, g + y - 0.7, c.z);
+        B.add('metal', arm);
+      }
     }
   }
 }

@@ -72,13 +72,13 @@ test('the Kongresszentrum: surveyed parts with a kind each, the hall, the hotel 
   assert.ok(pointInRing(hotel, 182, -615));
   // the pool and the slide stand outside every part
   const all = K.parts.map((p) => ringPoints(p.ring));
-  const P = K.pool;
-  for (let i = 0; i < 24; i++) {
-    const t = i / 24 * Math.PI * 2, lx = Math.cos(t) * (P.a + 1), lz = Math.sin(t) * (P.b + 1);
-    const x = P.x + lx * Math.cos(P.yaw) + lz * Math.sin(P.yaw), z = P.z - lx * Math.sin(P.yaw) + lz * Math.cos(P.yaw);
-    assert.ok(!all.some((r) => pointInRing(r, x, z)), `pool rim (${x.toFixed(1)}, ${z.toFixed(1)})`);
+  // (but for the channel one swims out of the hall through)
+  const pool = ringPoints(K.pool), inside = pool.filter(([x, z]) => all.some((r) => pointInRing(r, x, z)));
+  assert.ok(inside.length <= 3 && inside.every(([x, z]) => Math.hypot(x - 98.8, z + 526.8) < 4), `in the hall: ${inside.join(' ')}`);
+  for (const b of K.slide.bends) for (let i = 0; i < 12; i++) {
+    const t = (i / 12) * Math.PI * 2, x = b.x + Math.cos(t) * K.slide.r, z = b.z + Math.sin(t) * K.slide.r;
+    assert.ok(!all.some((r) => pointInRing(r, x, z)), `the slide at ${x.toFixed(1)}, ${z.toFixed(1)} in a wall`);
   }
-  assert.ok(!all.some((r) => pointInRing(r, K.slide.x, K.slide.z)), 'the slide column');
   // the teleport target "Kongress" (2782631 / 1186090) by the complex
   const k = lv95ToWorld(2782631, 1186090);
   assert.ok(Math.hypot(k.x - 115, k.z + 566) < 40);

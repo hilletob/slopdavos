@@ -8,6 +8,14 @@ export const CHANGELOG = [
     date: '2027-01-02',
     models: [
       {
+        id: 'eau-la-la-anbau', shots: ['eau-la-la-anbau-park'],
+        title: { de: 'Eau-là-là', en: 'Eau-là-là' },
+        text: {
+          de: 'Der Anbau zum Parkplatz steht jetzt da, das Aussenbecken hat seine vermessene Form, und es ragt kein Boden mehr aus dem Wasser. Die Rutsche läuft in zwei Windungen durch den Hof zwischen Halle und Anbau, der Whirlpool liegt auf der Dachterrasse. Nach dem Vermessungsplan und dem Luftbild von 2025, Höhe und Fassade des Anbaus sind geschätzt.',
+          en: 'The annex towards the car park now stands, the outdoor pool has its surveyed shape and no ground rises out of its water any more. The slide runs in two bends through the court between hall and annex, and the whirlpool lies on the roof terrace. After the cadastral survey and the aerial picture of 2025; the height and the front of the annex are estimated.'
+        }
+      },
+      {
         id: 'rasendaecher', shots: ['rasendaecher-west'],
         title: { de: 'Rasen auf Garagen und Anbauten', en: 'Lawns on garages and low wings' },
         text: {

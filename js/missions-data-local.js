@@ -592,7 +592,7 @@ export const TENNIS_MISSION = {
 // bottom, + up the outer wall of a bend): the bend pushes him up the wall to θeq = atan(v²κ/g); leaning (steer) holds
 // him lower (a shorter line) or lets him climb. Too high on the wall rubs and brakes; flat across a bend is a jolt.
 // (the start on the pool terrace, the slide's entrance by the pool: both clear of the hall's walls)
-export const EAU = { stairs: { x: 103, z: -514, r: 2.6 }, start: { x: 95, z: -507, heading: 2.29 }, slide: { x: 119.5, z: -515.5 } };
+export const EAU = { stairs: { x: 103, z: -514, r: 2.6 }, start: { x: 95, z: -507, heading: 2.29 }, slide: { x: 125.2, z: -519 } };
 export const SLIDE = {
   tube: 0.65, g: 9.81, mu: 0.035, drag: 0.012,
   lean: 0.35, // rad the rider's lean shifts θ (a key held: all of it)
