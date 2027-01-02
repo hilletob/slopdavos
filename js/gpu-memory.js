@@ -246,6 +246,11 @@ export function indexGeometry(geometry, { force = false } = {}) {
   return out;
 }
 
+// (positions and normals, nearly all there is to write out: a terrain chunk's 200 000 corners took 25 ms in the general loop)
+function writeOut3(dst, src, indices) {
+  for (let i = 0, o = 0, n = indices.length; i < n; i++, o += 3) { const f = indices[i] * 3; dst[o] = src[f]; dst[o + 1] = src[f + 1]; dst[o + 2] = src[f + 2]; }
+}
+
 /**
  * A non-indexed copy of `geometry` drawing the same primitives: every corner written out in index order (bounds, draw
  * range, groups, morph targets, LOD levels and the rest of the user data kept; instanced attributes shared, not
@@ -265,7 +270,8 @@ export function flatGeometry(geometry, shared = null) {
     if (before) return before;
     const s = a.itemSize, src = a.array, dst = new src.constructor(indices.length * s);
     const stride = a.isInterleavedBufferAttribute ? a.data.stride : s, offset = a.isInterleavedBufferAttribute ? a.offset : 0;
-    for (let i = 0, o = 0; i < indices.length; i++) { const f = indices[i] * stride + offset; for (let c = 0; c < s; c++) dst[o++] = src[f + c]; }
+    if (s === 3 && stride === 3) writeOut3(dst, src, indices);
+    else for (let i = 0, o = 0; i < indices.length; i++) { const f = indices[i] * stride + offset; for (let c = 0; c < s; c++) dst[o++] = src[f + c]; }
     const b = new THREE.BufferAttribute(dst, s, a.normalized);
     b.name = a.name; b.usage = a.usage;
     if (a.gpuType !== undefined) b.gpuType = a.gpuType;

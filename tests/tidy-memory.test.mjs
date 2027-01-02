@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { IntMap } from '../js/int-map.js';
-import { tidies, tidyBetween, tidyMemory, tidyStats } from '../js/tidy-memory.js';
+import { tidies, tidyBetween, tidyIfDue, tidyMemory, tidyStats } from '../js/tidy-memory.js';
 
 test('IntMap holds what a Map holds, through growth and deletions', () => {
   const a = new IntMap(), b = new Map();
@@ -28,6 +28,14 @@ test('the clear-up allocates until an old object has gone, once at a time, and g
   assert.equal(await tidyMemory({ ...o, watch: () => () => false }), false);
   assert.equal(await tidyMemory({ ...o, make: () => { throw new RangeError('no room'); } }), false);
   assert.deepEqual([tidyStats().runs, tidyStats().done], [3, 1]);
+});
+
+test('while one plays nothing is cleared up that has just been', async () => {
+  const asked = [], o = { clock: () => 9000, tidy: (how) => { asked.push(how); return Promise.resolve(true); } };
+  assert.equal(await tidyIfDue(5, { ...o, last: () => 4500 }), false);
+  assert.equal(asked.length, 0);
+  assert.equal(await tidyIfDue(5, { ...o, last: () => 4000 }), true);
+  assert.deepEqual(asked, [{ each: 1 }]); // (few buffers at once: the picture goes on meanwhile)
 });
 
 test('a builder\'s own calls bring the clear-up about, now and then, until it is stopped', () => {

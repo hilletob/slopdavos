@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { wellInMap } from '../js/davos-frame.js';
 import { TERRAIN, deckHeight, groundHeight } from '../js/terrain.js';
-import { buildTrackBed } from '../js/trams.js';
+import { buildTrackBed, buildTrackBedCalmly } from '../js/trams.js';
+import { rectRegion } from '../js/quality.js';
 
 const inside = (x, z, by = 16) => wellInMap(x, z, by);
 
@@ -42,4 +43,13 @@ test('no ground comes up through the ballast or over the rails', () => {
     }
   });
   assert.ok(covered < 2, `${covered.toFixed(1)} m2 of ground over the track (370 m2 before)`);
+});
+
+test('the track bed of a cell built a few pieces at a time is the one built at once', async () => {
+  const region = rectRegion(0, 500, -500, 0); // (a straight of 884 m among them, one piece in the data)
+  const shape = (roots) => { const out = []; for (const root of roots) root.traverse((o) => { if (o.isMesh) out.push([...o.geometry.attributes.position.array]); }); return out; };
+  let waits = 0;
+  const calm = await buildTrackBedCalmly(region, async () => { waits++; }, 0);
+  assert.ok(waits > 20, `${waits} breaks`);
+  assert.deepEqual(shape(calm), shape(buildTrackBed(region)));
 });

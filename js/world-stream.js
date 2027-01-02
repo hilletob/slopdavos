@@ -4,7 +4,7 @@ import { releaseRenderState } from './gpu-memory.js';
 import { WORLD_CELL, cellKey, cellDistance, cellsAround, cellsToDrop } from './world-cells.js';
 import { buildGroundLayers } from './city-grid.js';
 import { buildRoadPaint } from './road-paint.js';
-import { buildTrackBed } from './trams.js';
+import { buildTrackBedCalmly } from './trams.js';
 import { buildParking } from './parking.js';
 import { buildVectorGround } from './vector-ground.js';
 import { loipeSurfaces } from './loipen.js';
@@ -30,6 +30,8 @@ import { carveRoads, addRaisedSidewalk, removeRaisedSidewalks, drapeOverlay, lif
 const yieldNow = () => new Promise((resolve) => setTimeout(resolve, 0));
 // (the mobile profile: a breath after every part built, in which Safari's idle-time garbage collection can free the
 // part's temporary arrays before the next piles more on top; js/city-grid.js buildPause does the same within)
+// (within a part, once one plays: what a frame has room for, then the frame)
+const calmly = () => new Promise((resolve) => setTimeout(resolve, worldReady() ? 12 : 0));
 const breathe = () => new Promise((resolve) => setTimeout(resolve, QUALITY.mobile ? 30 : 0));
 
 export class WorldStreamer {
@@ -234,7 +236,7 @@ export function trackBuilder() {
     name: 'track',
     async build(region) {
       await yieldNow();
-      return { objects: buildTrackBed(region) };
+      return { objects: await buildTrackBedCalmly(region, calmly) };
     }
   };
 }

@@ -803,8 +803,12 @@ export function pickLevel(levels, box, camera, height, tolerance = 1) {
  * is kept. Returns { positions, normals, index } with the new vertices appended, of the same array types.
  */
 export function cutTriangles(positions, normals, index, start, count, rects) {
-  const extra = [], tris = [];
-  let next = positions.length / 3;
+  const extra = [];
+  let next = positions.length / 3, tris = new Uint32Array(count + 3000), nt = 0;
+  const put = (a, b, c) => {
+    if (nt + 3 > tris.length) { const grown = new Uint32Array(tris.length * 2); grown.set(tris); tris = grown; }
+    tris[nt] = a; tris[nt + 1] = b; tris[nt + 2] = c; nt += 3;
+  };
   const vertex = (a) => [positions[a * 3], positions[a * 3 + 1], positions[a * 3 + 2], normals[a * 3], normals[a * 3 + 1], normals[a * 3 + 2], a];
   // The part of a polygon where f(x, z) >= 0 (Sutherland–Hodgman)
   const clip = (poly, f) => {
@@ -832,10 +836,13 @@ export function cutTriangles(positions, normals, index, start, count, rects) {
     }
     const dx = r.bx - r.ax, dz = r.bz - r.az, len = Math.hypot(dx, dz) || 1, ux = dx / len, uz = dz / len;
     const along = (p) => (p[0] - r.ax) * ux + (p[2] - r.az) * uz, across = (p) => (p[0] - r.ax) * -uz + (p[2] - r.az) * ux;
-    const reach = len + r.half + 1;
-    return { minX: Math.min(r.ax, r.bx) - reach, maxX: Math.max(r.ax, r.bx) + reach, minZ: Math.min(r.az, r.bz) - reach, maxZ: Math.max(r.az, r.bz) + reach,
+    // (the box round the rectangle itself: one as wide as it is long had every triangle beside a slanting line of them cut up)
+    const wx = Math.abs(uz) * r.half + 0.01, wz = Math.abs(ux) * r.half + 0.01;
+    return { minX: Math.min(r.ax, r.bx) - wx, maxX: Math.max(r.ax, r.bx) + wx, minZ: Math.min(r.az, r.bz) - wz, maxZ: Math.max(r.az, r.bz) + wz,
       outside: [(p) => -along(p), (p) => along(p) - len, (p) => -across(p) - r.half, (p) => across(p) - r.half] };
   });
+  let allX0 = Infinity, allX1 = -Infinity, allZ0 = Infinity, allZ1 = -Infinity; // (the box round them all)
+  for (const r of planes) { allX0 = Math.min(allX0, r.minX); allX1 = Math.max(allX1, r.maxX); allZ0 = Math.min(allZ0, r.minZ); allZ1 = Math.max(allZ1, r.maxZ); }
   const id = (v) => {
     if (v[6] >= 0) return v[6];
     extra.push(v);
@@ -843,12 +850,14 @@ export function cutTriangles(positions, normals, index, start, count, rects) {
     return v[6];
   };
   for (let t = start; t < start + count; t += 3) {
-    const tri = [vertex(index[t]), vertex(index[t + 1]), vertex(index[t + 2])];
-    const minX = Math.min(tri[0][0], tri[1][0], tri[2][0]), maxX = Math.max(tri[0][0], tri[1][0], tri[2][0]);
-    const minZ = Math.min(tri[0][2], tri[1][2], tri[2][2]), maxZ = Math.max(tri[0][2], tri[1][2], tri[2][2]);
-    let pieces = [tri];
+    const a = index[t] * 3, b = index[t + 1] * 3, c = index[t + 2] * 3;
+    const minX = Math.min(positions[a], positions[b], positions[c]), maxX = Math.max(positions[a], positions[b], positions[c]);
+    const minZ = Math.min(positions[a + 2], positions[b + 2], positions[c + 2]), maxZ = Math.max(positions[a + 2], positions[b + 2], positions[c + 2]);
+    if (maxX < allX0 || minX > allX1 || maxZ < allZ0 || minZ > allZ1) { put(index[t], index[t + 1], index[t + 2]); continue; }
+    let pieces = null; // (most triangles lie clear of every rectangle and stay as they are)
     for (const r of planes) {
       if (maxX < r.minX || minX > r.maxX || maxZ < r.minZ || minZ > r.maxZ) continue;
+      pieces ??= [[vertex(index[t]), vertex(index[t + 1]), vertex(index[t + 2])]];
       const kept = [];
       for (const piece of pieces) {
         let rest = piece; // (peeled plane by plane: what lies outside one is kept, what is left at the end is inside)
@@ -861,7 +870,8 @@ export function cutTriangles(positions, normals, index, start, count, rects) {
       }
       pieces = kept;
     }
-    for (const poly of pieces) for (let k = 1; k + 1 < poly.length; k++) tris.push(id(poly[0]), id(poly[k]), id(poly[k + 1]));
+    if (!pieces) { put(index[t], index[t + 1], index[t + 2]); continue; }
+    for (const poly of pieces) for (let k = 1; k + 1 < poly.length; k++) put(id(poly[0]), id(poly[k]), id(poly[k + 1]));
   }
   const total = positions.length + extra.length * 3;
   const outPos = new positions.constructor(total), outNor = new normals.constructor(total);
@@ -871,5 +881,5 @@ export function cutTriangles(positions, normals, index, start, count, rects) {
     outPos[a] = v[0]; outPos[a + 1] = v[1]; outPos[a + 2] = v[2];
     outNor[a] = Math.round(v[3]); outNor[a + 1] = Math.round(v[4]); outNor[a + 2] = Math.round(v[5]);
   });
-  return { positions: outPos, normals: outNor, index: Uint32Array.from(tris) };
+  return { positions: outPos, normals: outNor, index: tris.slice(0, nt) };
 }

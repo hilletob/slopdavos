@@ -8,6 +8,14 @@ export const CHANGELOG = [
     date: '2027-01-02',
     models: [
       {
+        id: 'handy-fluessig', fresh: 'text',
+        title: { de: 'Flüssiger auf dem Handy', en: 'Smoother on the phone' },
+        text: {
+          de: 'Auf dem iPhone ruckelte das Bild beim Fahren durch den Ort. Gleise, Bäche und Gelände entstehen jetzt in kleinen Schritten statt auf einmal, und der Speicher wird seltener aufgeräumt. Auf einer Testfahrt durch Davos Platz, am Computer mit den Einstellungen des Handys, stand das Bild vorher gut vier Sekunden von 26 still, jetzt weniger als eine.',
+          en: 'On the iPhone the picture stuttered on a drive through the town. Tracks, streams and ground are now built in small steps instead of all at once, and the memory is cleared up less often. On a test drive through Davos Platz, on a computer with the phone\'s settings, the picture used to stand still for a good four seconds of 26, now for less than one.'
+        }
+      },
+      {
         id: 'handy-speicher', fresh: 'text',
         title: { de: 'Weniger Speicher auf dem Handy', en: 'Less memory on the phone' },
         text: {

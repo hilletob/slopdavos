@@ -15,12 +15,12 @@ export const tidies = (env = globalThis) => /^Apple/.test(env.navigator?.vendor 
 
 const stats = { runs: 0, done: 0, ms: 0 };
 export const tidyStats = () => ({ ...stats });
-let running = null;
+let running = null, clearedAt = -Infinity; // (when all of it was cleared up last, by the browser itself or for us)
 // Whether it has been done is told by objects from the time before (a small collection takes only what is new, those have
 // outlived such). The browser says when they are gone; asking for them (WeakRef) while it collects would keep them.
 let round = 0, latest = -1, registry = null, kept = null;
 const mark = () => {
-  registry ??= new FinalizationRegistry((n) => { latest = Math.max(latest, n); });
+  registry ??= new FinalizationRegistry((n) => { if (n > latest) { latest = n; clearedAt = performance.now(); } });
   kept = Array.from({ length: MARKS }, () => ({ round }));
   for (const o of kept) registry.register(o, round);
 };
@@ -32,15 +32,18 @@ function watchOld() {
   return () => latest >= from;
 }
 
-/** Has the garbage collected; resolves to whether it was. One at a time. */
-export function tidyMemory({ watch = watchOld, wait = task, make = (n) => new ArrayBuffer(n) } = {}) {
+/**
+ * Has the garbage collected; resolves to whether it was. One at a time. `each`: how many buffers at once. While one plays few: what
+ * is made while the browser is clearing up already has it stop the page for it, and the picture with it.
+ */
+export function tidyMemory({ each = EACH, watch = watchOld, wait = task, make = (n) => new ArrayBuffer(n) } = {}) {
   return running ??= (async () => {
     const from = performance.now(), done = watch();
     let gone = false;
     try {
       await wait(0);
-      for (let n = 0; n < TRIES && !gone; n++) {
-        for (let i = 0; i < EACH; i++) letGo(make(SIZE));
+      for (let n = 0; n < (TRIES * EACH) / each && !gone; n++) {
+        for (let i = 0; i < each; i++) letGo(make(SIZE));
         await wait(GAP);
         gone = done();
       }
@@ -72,7 +75,15 @@ export function tidyBetween(proto, method, { gap = NUDGE_GAP, clock = () => perf
   return { nudge, stop() { on = false; if (proto[method] === wrapped) proto[method] = own; } };
 }
 
-/** Every `every` s from now on, while the page is seen */
-export function keepTidy(every) {
-  return setInterval(() => { if (!document.hidden) tidyMemory(); }, every * 1000);
+/**
+ * The same while one plays: nothing where all was cleared up within the last `every` s (a part of the scenery built asked for it each
+ * time, four times a second on a drive through the town, and the picture stood still a fifth of the time: 2027-01-02).
+ */
+export function tidyIfDue(every, { clock = () => performance.now(), last = () => clearedAt, tidy = tidyMemory } = {}) {
+  return clock() - last() < every * 1000 ? Promise.resolve(false) : tidy({ each: 1 });
+}
+
+/** Every `every` s from now on, while the page is seen; `playing`: as tidyIfDue */
+export function keepTidy(every, { playing = false } = {}) {
+  return setInterval(() => { if (!document.hidden) playing ? tidyIfDue(every) : tidyMemory(); }, playing ? 1000 : every * 1000);
 }

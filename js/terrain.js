@@ -1091,6 +1091,12 @@ function levelHole(i0, j0, nc, nr, ys) {
 }
 // One chunk's geometry: every node (`steps` null) or only those the given coarse levels use, renumbered
 function chunkGeometry(i0, j0, nc, nr, steps = null) {
+  const work = chunkSteps(i0, j0, nc, nr, steps);
+  for (;;) { const { done, value } = work.next(); if (done) return value; }
+}
+// The same in steps of a few ms (yield): in full a chunk of the town, with its house fronts, streams and underpasses, takes
+// longer than a frame has (streamTerrain)
+function* chunkSteps(i0, j0, nc, nr, steps = null) {
   if (steps) return coarseGeometry(i0, j0, nc, nr, steps);
   const { cols, rows, cell, minX, minZ, heights } = TERRAIN;
   const n = _n;
@@ -1118,7 +1124,7 @@ function chunkGeometry(i0, j0, nc, nr, steps = null) {
   let { index, levels } = gridLevels(nc - 1, nr - 1, SINGLE_LEVEL ? null : ys, SINGLE_LEVEL ? [1] : LOD_STEPS, { hole });
   let pos = positions, nor = normals;
   // The fine level's cells (terrain-grid.js grid.fine: the house fronts in town) drawn finer at full detail
-  if (TERRAIN.fine || TERRAIN.channels) ({ positions: pos, normals: nor, index, levels } = refineChunk(i0, j0, nc, nr, positions, normals, index, levels));
+  if (TERRAIN.fine || TERRAIN.channels) { yield; ({ positions: pos, normals: nor, index, levels } = yield* refineChunk(i0, j0, nc, nr, positions, normals, index, levels)); }
   const g = new THREE.BufferGeometry();
   const box = new THREE.Box3().setFromArray(pos), sphere = box.getBoundingSphere(new THREE.Sphere());
   // A tunnel's mouth in this chunk: the surface is cut open there, in full detail at every distance (only the coarse
@@ -1126,6 +1132,7 @@ function chunkGeometry(i0, j0, nc, nr, steps = null) {
   const x0 = minX + i0 * cell, z0 = minZ + j0 * cell, x1 = x0 + (nc - 1) * cell, z1 = z0 + (nr - 1) * cell;
   const cuts = [...tunnelCuts(), ...storeyCuts(x0, z0, x1, z1)].filter((r) => Math.max(r.ax, r.bx) + r.half >= x0 && Math.min(r.ax, r.bx) - r.half <= x1 && Math.max(r.az, r.bz) + r.half >= z0 && Math.min(r.az, r.bz) - r.half <= z1);
   if (cuts.length) {
+    yield;
     const cut = cutTriangles(pos, nor, index, levels[0].start, levels[0].count, cuts);
     pos = cut.positions; nor = cut.normals; index = cut.index;
     levels = [{ ...levels[0], start: 0, count: index.length }];
@@ -1228,7 +1235,8 @@ function sinkChannels(i0, j0, nc, nr, ys, step) {
  * The streams' channels too (js/channels.js): the triangles of the cells they run through cut along their rims, and
  * their beds and banks put in.
  */
-function refineChunk(i0, j0, nc, nr, positions, normals, index, levels) {
+const CELLS_AT_ONCE = 60;
+function* refineChunk(i0, j0, nc, nr, positions, normals, index, levels) {
   const { cols, cell, minX, minZ, fine, channels } = TERRAIN, R = fine ? fine.R : 1, V = R + 1, step = cell / R;
   const wet = new Map(); // (c, r in the chunk) -> the channels' stretches in the cell
   if (channels) for (let r = 0; r < nr - 1; r++) for (let c = 0; c < nc - 1; c++) { const k = (j0 + r) * cols + i0 + c; if (channels.mask[k >> 3] & (1 << (k & 7))) wet.set(r * nc + c, channels.cells.get(k)); }
@@ -1371,7 +1379,9 @@ function refineChunk(i0, j0, nc, nr, positions, normals, index, levels) {
         put([[p00, p11, p10], [p00, p01, p11]]);
       }
     };
-    for (const [cr, stretches] of wet) wetCell(cr, stretches);
+    let n = 0;
+    for (const [cr, stretches] of wet) { wetCell(cr, stretches); if (++n % 12 === 0) yield; }
+    yield;
     // (the drawn surface at a point: the ground's, sunk under the streets as the nodes are)
     const drawn = (x, z) => {
       const u = (x - minX) / cell, v = (z - minZ) / cell, i = Math.floor(u), j = Math.floor(v), k = j * cols + i, fu = u - i, fv = v - j;
@@ -1389,9 +1399,12 @@ function refineChunk(i0, j0, nc, nr, positions, normals, index, levels) {
       for (let q = 2; q < ids.length; q++) tris.push(ids[0], ids[q - 1], ids[q]);
     });
     most = Math.max(most, 2);
+    yield;
   }
+  let done = 0;
   for (const [cr, o] of cells) {
     if (wet.has(cr)) continue;
+    if (++done % CELLS_AT_ONCE === 0) yield;
     const c = cr % nc, r = (cr - c) / nc;
     const cut = cutOf(TERRAIN, (j0 + r) * cols + i0 + c);
     if (cut) { cutCell(c, r, o, cut); continue; }
@@ -1460,7 +1473,7 @@ export function buildTerrainMeshes(material, { chunk = CHUNK, carve = null, dept
     const c = coarse.boundingSphere.center;
     const record = {
       mesh, level: LATE_CHUNKS ? 'none' : 'far', x: c.x, z: c.z,
-      build: (level) => chunkGeometry(i0, j0, nc, nr, level === 'full' ? null : level === 'mid' ? STEPS_MID : STEPS_FAR)
+      steps: (level) => chunkSteps(i0, j0, nc, nr, level === 'full' ? null : level === 'mid' ? STEPS_MID : STEPS_FAR)
     };
     terrainChunks.push(record);
     chunkByKey.set(`${i0}/${j0}`, record);
@@ -1532,7 +1545,7 @@ export function refreshTerrainChunks({ all = false, until = Infinity, position =
     dirtyChunks.delete(key);
     const t = chunkByKey.get(key);
     if (!t || t.level === 'none') continue;
-    setChunkGeometry(t, t.level);
+    if (!setChunkGeometry(t, t.level, until)) break;
     n++;
   }
   return n;
@@ -1540,8 +1553,24 @@ export function refreshTerrainChunks({ all = false, until = Infinity, position =
 /** How many terrain chunks still wait to be rebuilt after a change of carving (for the tests and the probes) */
 export const dirtyTerrainChunks = () => dirtyChunks.size;
 
-function setChunkGeometry(t, level) {
-  const next = t.build(level);
+let working = null; // (the chunk being built over several frames: { t, level, steps })
+/** Gives chunk `t` its geometry at `level`; false: not done by `until`, and carried on by streamTerrain in the next frames */
+function setChunkGeometry(t, level, until = Infinity) {
+  if (working?.t === t) working = null; // (begun before: its ground has changed since, or it is wanted at another level)
+  const steps = t.steps(level);
+  if (until === Infinity) { for (;;) { const { done, value } = steps.next(); if (done) { putChunkGeometry(t, level, value); return true; } } }
+  working = { t, level, steps };
+  return workOn(until);
+}
+function workOn(until) {
+  const { t, level, steps } = working;
+  do {
+    const { done, value } = steps.next();
+    if (done) { working = null; putChunkGeometry(t, level, value); return true; }
+  } while (performance.now() < until);
+  return false;
+}
+function putChunkGeometry(t, level, next) {
   // flattenDraws can replace the original geometry on first use. Dispose the
   // geometry actually holding the GPU buffers, including on a road re-carve.
   t.mesh.geometry.dispose();
@@ -1565,14 +1594,15 @@ export function streamTerrain(position, { all = false } = {}) {
       if (t.level === 'none' && t.mesh.userData.hidden) continue; // (its block is what is seen; built from BLOCK_SOON on, before it shows)
       const d = Math.hypot(t.x - position.x, t.z - position.z);
       const level = terrainDetail(d, t.level);
-      if (level !== t.level) pending.push({ t, d, level });
+      if (level !== t.level && !(working?.t === t && working.level === level)) pending.push({ t, d, level });
     }
     pending.sort((a, b) => b.d - a.d); // (nearest last: popped first)
   }
   const until = all ? Infinity : now + 4;
+  if (working && !workOn(until)) return;
   while (pending.length && performance.now() < until) {
     const { t, level } = pending.pop();
-    setChunkGeometry(t, level);
+    if (!setChunkGeometry(t, level, until)) return;
   }
   // (and the chunks whose carving changed, js/world-stream.js, in what is left of the budget)
   if (dirtyChunks.size) refreshTerrainChunks({ all, until, position });

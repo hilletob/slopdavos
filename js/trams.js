@@ -113,12 +113,28 @@ const SLAB_STEP = 1; // m: a plain track's pieces near a slab, classed one by on
 const DECK_STEP = 2; // m: a track's pieces on a deck, each laid at the rails' own height
 const LIFT = 0.05; // m (drapeOverlay's)
 
-function strips(list, offsets, width, y, region) {
+const PIECES_AT_ONCE = 48, METRES_AT_ONCE = 60, LONGEST = 40; // quads, and metres of the way, laid on the ground in one go (stripSteps); m of a straight's parts
+/** The strips' geometry (the generator's result), with a pause offered (yield) after every few pieces laid on the ground */
+function* stripSteps(list, offsets, width, y, region) {
   const geometries = [];
   for (const r of list) {
     // uv: u across the strip (0 left edge, 1 right edge), v the distance along the way in metres (sleepers)
     const sets = {}; // 'deck', 'ground'
-    let along = 0;
+    let along = 0, metres = 0;
+    const lay = (lies) => {
+      const { positions, uvs } = sets[lies];
+      delete sets[lies];
+      if (!positions.length) return;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(positions.length).fill(0).map((_, k) => (k % 3 === 1 ? 1 : 0)), 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      // (on a deck: laid already, below; on the ground cut along the terrain's own triangles, or the ground came up
+      // through the ballast and the rails wherever it bends between two of their corners)
+      if (lies === 'deck') { geometries.push(g); return; }
+      geometries.push(drapeOverlay(g, { surface: 'rail', fit: true, slack: QUALITY.fitSlack }));
+      g.dispose();
+    };
     const pieces = [];
     for (let i = 2; i < r.pts.length; i += 2) {
       const ax = r.pts[i - 2], az = r.pts[i - 1], bx = r.pts[i], bz = r.pts[i + 1];
@@ -134,38 +150,33 @@ function strips(list, offsets, width, y, region) {
         pieces.push([x0, z0, x1, z1, !!r.bridge || (near && overSlab((x0 + x1) / 2, (z0 + z1) / 2))]);
       }
     }
-    for (const [ax, az, bx, bz, deck] of pieces) {
-      const set = (sets[deck ? 'deck' : 'ground'] ||= { positions: [], uvs: [] }), positions = set.positions, uvs = set.uvs;
-      const L = Math.hypot(bx - ax, bz - az);
-      if (L < 0.05) continue;
+    for (const [x0, z0, x1, z1, deck] of pieces) {
+      const whole = Math.hypot(x1 - x0, z1 - z0);
+      if (whole < 0.05) continue;
       // (the mobile profile, js/quality.js worldRadius: the track bed cell by cell round the player, js/world-stream.js)
-      if (!region.ownsSegment(ax, az, bx, bz)) { along += L; continue; }
-      const nx = -(bz - az) / L, nz = (bx - ax) / L;
-      // (on a deck the strip lies level across at the height of the track's centre line: its edges, 1.4 m out for the
-      // ballast, may lie off the deck's footprint where a track crosses a street aslant, and would hang down into the
-      // street's cut under the slab)
-      const ya = deck ? railSurfaceHeight(ax, az) + y + LIFT : y, yb = deck ? railSurfaceHeight(bx, bz) + y + LIFT : y;
-      for (const o of offsets) {
-        const p = (s, side) => [(s ? bx : ax) + nx * (o + side * width / 2), s ? yb : ya, (s ? bz : az) + nz * (o + side * width / 2)];
-        const t = (s, side) => [(side + 1) / 2, along + (s ? L : 0)];
-        // (counter-clockwise seen from above, so that the strips face up)
-        positions.push(...p(0, -1), ...p(1, 1), ...p(1, -1), ...p(0, -1), ...p(0, 1), ...p(1, 1));
-        uvs.push(...t(0, -1), ...t(1, 1), ...t(1, -1), ...t(0, -1), ...t(0, 1), ...t(1, 1));
+      if (!region.ownsSegment(x0, z0, x1, z1)) { along += whole; continue; }
+      const nx = -(z1 - z0) / whole, nz = (x1 - x0) / whole;
+      // (on the ground a long straight, up to 900 m, in parts: laid in one go it held the picture up for 50 ms)
+      const parts = deck ? 1 : Math.ceil(whole / LONGEST), L = whole / parts;
+      for (let i = 0; i < parts; i++) {
+        const ax = x0 + ((x1 - x0) * i) / parts, az = z0 + ((z1 - z0) * i) / parts, bx = x0 + ((x1 - x0) * (i + 1)) / parts, bz = z0 + ((z1 - z0) * (i + 1)) / parts;
+        const set = (sets[deck ? 'deck' : 'ground'] ||= { positions: [], uvs: [] }), positions = set.positions, uvs = set.uvs;
+        // (on a deck the strip lies level across at the height of the track's centre line: its edges, 1.4 m out for the
+        // ballast, may lie off the deck's footprint where a track crosses a street aslant, and would hang down into the
+        // street's cut under the slab)
+        const ya = deck ? railSurfaceHeight(ax, az) + y + LIFT : y, yb = deck ? railSurfaceHeight(bx, bz) + y + LIFT : y;
+        for (const o of offsets) {
+          const p = (s, side) => [(s ? bx : ax) + nx * (o + side * width / 2), s ? yb : ya, (s ? bz : az) + nz * (o + side * width / 2)];
+          const t = (s, side) => [(side + 1) / 2, along + (s ? L : 0)];
+          // (counter-clockwise seen from above, so that the strips face up)
+          positions.push(...p(0, -1), ...p(1, 1), ...p(1, -1), ...p(0, -1), ...p(0, 1), ...p(1, 1));
+          uvs.push(...t(0, -1), ...t(1, 1), ...t(1, -1), ...t(0, -1), ...t(0, 1), ...t(1, 1));
+        }
+        along += L;
+        if (!deck && ((metres += L) >= METRES_AT_ONCE || positions.length >= PIECES_AT_ONCE * 18)) { lay('ground'); metres = 0; yield; }
       }
-      along += L;
     }
-    for (const [lies, { positions, uvs }] of Object.entries(sets)) {
-      if (!positions.length) continue;
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-      g.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(positions.length).fill(0).map((_, k) => (k % 3 === 1 ? 1 : 0)), 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-      // (on a deck: laid already, above; on the ground cut along the terrain's own triangles, or the ground came up
-      // through the ballast and the rails wherever it bends between two of their corners)
-      if (lies === 'deck') { geometries.push(g); continue; }
-      geometries.push(drapeOverlay(g, { surface: 'rail', fit: true, slack: QUALITY.fitSlack }));
-      g.dispose();
-    }
+    for (const lies of Object.keys(sets)) { lay(lies); yield; }
   }
   return geometries.length ? mergeGeometries(geometries, false) : null;
 }
@@ -204,6 +215,19 @@ let trackMats = null; // (one set of materials for every cell's track bed)
  * the whole valley's on the desktop profile; on the mobile one js/world-stream.js asks for its cells round the player.
  */
 export function buildTrackBed(region = worldRegion()) {
+  const steps = trackBedSteps(region);
+  for (;;) { const { done, value } = steps.next(); if (done) return value; }
+}
+/** The same in small steps: `pause()` (a promise) is awaited whenever one has taken more than `ms` */
+export async function buildTrackBedCalmly(region, pause, ms = 4) {
+  const steps = trackBedSteps(region);
+  for (let from = performance.now(); ;) {
+    const { done, value } = steps.next();
+    if (done) return value;
+    if (performance.now() - from > ms) { await pause(); from = performance.now(); }
+  }
+}
+function* trackBedSteps(region) {
   if (!trackMats) {
     trackMats = {
       steel: new THREE.MeshStandardNodeMaterial({ color: 0xa9adb2, roughness: 0.28, metalness: 0.9 }),
@@ -217,10 +241,10 @@ export function buildTrackBed(region = worldRegion()) {
   // (cut into cells for frustum culling; the thin rails only near the camera: beyond ~350 m they are under a pixel
   // wide, and the ballast's rust lines carry them on)
   const parts = [
-    [strips(rail, [0], 2.8, 0.03, region), ballast, Infinity],
-    [strips(rail, [-0.5, 0.5], 0.16, 0.07, region), railWeb, 350], // the rusty web and foot of the rails, under their heads
-    [strips(rail, [-0.5, 0.5], 0.07, 0.11, region), steel, 350], // RhB metre gauge: the polished heads
-    [strips(tram, [-0.5, 0.5], 0.075, 0.075, region), steel, 350] // metre gauge, flush with the road
+    [yield* stripSteps(rail, [0], 2.8, 0.03, region), ballast, Infinity],
+    [yield* stripSteps(rail, [-0.5, 0.5], 0.16, 0.07, region), railWeb, 350], // the rusty web and foot of the rails, under their heads
+    [yield* stripSteps(rail, [-0.5, 0.5], 0.07, 0.11, region), steel, 350], // RhB metre gauge: the polished heads
+    [yield* stripSteps(tram, [-0.5, 0.5], 0.075, 0.075, region), steel, 350] // metre gauge, flush with the road
   ];
   const meshes = [];
   for (const [geometry, material, maxDistance] of parts) {

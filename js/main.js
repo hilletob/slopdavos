@@ -1,4 +1,4 @@
-import { keepTidy, tidies, tidyBetween, tidyMemory } from './tidy-memory.js';
+import { keepTidy, tidies, tidyBetween, tidyIfDue, tidyMemory } from './tidy-memory.js';
 import { getLanguage, setLocalizedText, setTextDress, t } from './i18n.js';
 import * as THREE from 'three/webgpu';
 import './fast-bounds.js';
@@ -434,6 +434,8 @@ async function initApp() {
   // (on a phone with Safari's engine: JavaScript's memory cleared up in good time, while loading too, js/tidy-memory.js)
   const tidying = QUALITY.tidyEvery > 0 && tidies();
   let calmAt = Infinity; // (a while after the start most of what is built later stands)
+  // (all the time while loading, in moderation while one plays)
+  const tidyUp = () => (calmAt === Infinity ? tidyMemory() : tidyIfDue(QUALITY.tidyEvery));
   let tidier = tidying ? keepTidy(QUALITY.tidyLoading) : 0;
   const between = tidying ? tidyBetween(THREE.BufferGeometry.prototype, 'setAttribute') : null; // (inside the long steps too)
   const container = document.getElementById('canvas-container');
@@ -658,7 +660,7 @@ async function initApp() {
   // (the mobile profile, js/quality.js: the golf course and the streams are built a few seconds after the first frame,
   // one at a time: their build allocates ~1.5 GB of short-lived arrays, which then never adds to the start's peak)
   let golfCourse = null; // (js/golf.js, for its reach on the phone)
-  const scenery = QUALITY.name === 'mobile' ? createSceneryQueue({ tidy: tidying ? () => { releaseStatic(); return tidyMemory(); } : null, every: () => (performance.now() < calmAt ? 4 : 40) }) : null;
+  const scenery = QUALITY.name === 'mobile' ? createSceneryQueue({ tidy: tidying ? () => { releaseStatic(); return tidyUp(); } : null, every: () => (performance.now() < calmAt ? 4 : 40) }) : null;
   const deferred = [];
   const buildLater = (name, build, wanted = null) => (QUALITY.deferScenery ? deferred.push({ name, build, wanted }) : build()); // (`wanted()`: not before it holds)
   // (not under the snow, nor from afar: that build was the phone's peak of memory after every start)
@@ -673,7 +675,8 @@ async function initApp() {
   // the road paint and the yards traced from the aerial photo, cell by cell near the camera (js/vector-ground.js)
   const groundMarkings = skipped('ground') ? { update: NOOP } : streamGroundMarkings(scene);
   const winterSports = skipped('winter') ? { update: NOOP } : buildWinterSports(scene); // skiers and snowboarders on the runs near the camera, in winter
-  if (!skipped('streams')) buildLater('streams', () => (scenery ? buildStreamsCalmly(scene, async () => { await scenery.wait(); if (tidying) await tidyMemory(); }) : buildStreams(scene))); // the Landwasser's open stretches, the Dischmabach and the side creeks
+  let creekTurns = 0; // (their build leaves ~2 GB behind in all, some 10 MB a turn: with the clearing up left to tidyIfDue the page once stood at 1470 MB)
+  if (!skipped('streams')) buildLater('streams', () => (scenery ? buildStreamsCalmly(scene, async () => { await scenery.wait(); if (tidying && ++creekTurns % 10 === 0) await tidyMemory({ each: 1 }); }) : buildStreams(scene))); // the Landwasser's open stretches, the Dischmabach and the side creeks
   const shops = skipped('shops') ? { refine: NOOP } : buildShops(scene); // the businesses' signs (js/shops-data.js)
   const parking = skipped('parking') || world ? { colliders: [], update: NOOP } : buildParking(scene); // the car parks' bays and parked cars (js/parking-data.js)
   if (world && !skipped('parking')) world.addBuilder(parkingBuilder()); // (cell by cell round the player instead)
@@ -2243,7 +2246,7 @@ async function initApp() {
         if (sweepFar) setInterval(() => sweepFar(scene, cameraSystem.camera), 5000);
         setTimeout(buildDeferred, 2000);
         setTimeout(() => winterScenery?.later().catch((error) => console.warn('[winter]', error)), 1500);
-        if (tidying) { clearInterval(tidier); tidyMemory(); tidier = keepTidy(QUALITY.tidyLoading); calmAt = performance.now() + 40000; setTimeout(() => { clearInterval(tidier); between.stop(); tidier = keepTidy(QUALITY.tidyEvery); }, 40000); }
+        if (tidying) { clearInterval(tidier); between.stop(); tidyMemory(); tidier = keepTidy(QUALITY.tidyEvery, { playing: true }); calmAt = performance.now() + 40000; }
         loading.progress(1);
         memHud?.startMemHud({ renderer, scene, state: () => ({ season: gameClock.season, winterScenery: winterSceneryPending() ? 'not built' : 'built' }) });
       }, (error) => {

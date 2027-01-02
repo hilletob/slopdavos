@@ -59,7 +59,7 @@ function addTriangle(out, a, b, c, size) {
 // --- The channels' water and stones --------------------------------------------------------------------------------------
 // Water: uv (0 … 1 from edge to edge at the waterline, m along), aFlow (slope, m wide). Stones: normal, uv (m up the bank from its foot,
 // m along), aSide (1 a wall, 0 loose stones; 0 … 1 fading out into the grass; m over the water)
-function channelWater(o, water, stones) {
+function* channelWater(o, water, stones) {
   const c = TERRAIN.channels.list[o], points = [];
   for (let i = 0, s = 0; i < c.n; i++) { if (i) s += Math.hypot(c.x[i] - c.x[i - 1], c.z[i] - c.z[i - 1]); points.push({ s, y: c.bed[i] + c.depth[i] }); }
   slopes(points, 12);
@@ -84,6 +84,7 @@ function channelWater(o, water, stones) {
   };
   let a = null;
   for (let i = 0; i + 1 < c.n; i++) {
+    if (i % 24 === 23) yield; // (the Landwasser has hundreds of sections)
     const dressed = segmentInWorld(c.x[i], c.z[i], c.x[i + 1], c.z[i + 1], STONES_BEYOND);
     a = a || row(i);
     const b = row(i + 1), above = quadsAbove(TERRAIN, o, i);
@@ -350,7 +351,7 @@ function createBankMaterial({ small = false } = {}) {
 
 // The triangles cut into square cells, each cell a mesh culled by the view and hidden beyond the distance at which its
 // widest strip (`size`) shrinks under a pixel
-function cellMeshes({ names, corners, index, size }, material, name) {
+function* cellMeshes({ names, corners, index, size }, material, name) {
   const cells = new Map(), meshes = [], own = new Int32Array(corners.length);
   for (let t = 0; t < size.length; t++) {
     const [a, b, c] = [corners[index[t * 3]], corners[index[t * 3 + 1]], corners[index[t * 3 + 2]]];
@@ -358,6 +359,7 @@ function cellMeshes({ names, corners, index, size }, material, name) {
     if (list) list.push(t); else cells.set(key, [t]);
   }
   for (const tris of cells.values()) {
+    yield;
     own.fill(-1);
     const used = [], order = new Uint32Array(tris.length * 3);
     tris.forEach((t, k) => { for (let i = 0; i < 3; i++) { const v = index[t * 3 + i]; if (own[v] < 0) { own[v] = used.length; used.push(corners[v]); } order[k * 3 + i] = own[v]; } });
@@ -402,12 +404,16 @@ export function buildStreams(scene) {
   while (!step.done) step = steps.next();
   return step.value;
 }
-/** The same a few creeks at a time, `wait()` (a promise) between them: all at once it left ~200 MB behind on a phone */
-export async function buildStreamsCalmly(scene, wait) {
+/** The same for `ms` at a time, `wait()` (a promise) in between: all at once it held the picture up and left ~200 MB behind on a phone */
+export async function buildStreamsCalmly(scene, wait, ms = 5) {
   const steps = streamSteps(scene);
-  let step = steps.next();
-  while (!step.done) { await wait(); step = steps.next(); }
-  return step.value;
+  for (;;) {
+    const until = performance.now() + ms;
+    let step;
+    do step = steps.next(); while (!step.done && performance.now() < until);
+    if (step.done) return step.value;
+    await wait();
+  }
 }
 function* streamSteps(scene) {
   const group = new THREE.Group();
@@ -417,7 +423,7 @@ function* streamSteps(scene) {
   const WATER = { uv: 2, aFlow: 2 };
   // (two sets of water and banks: the small creeks, snowed under in winter, and the larger streams that stay open)
   const sets = [false, true].map((small) => ({ small, water: list(WATER), bank: list({ uv: 2 }) })), stones = list({ normal: 3, uv: 2, aSide: 3 });
-  if (TERRAIN.channels) for (let o = 0; o < TERRAIN.channels.list.length; o++) { yield; channelWater(o, sets[0].water, stones); }
+  if (TERRAIN.channels) for (let o = 0; o < TERRAIN.channels.list.length; o++) { yield; yield* channelWater(o, sets[0].water, stones); }
   // (the mobile profile, js/quality.js worldRadius: only the stretches near the start)
   const near = [];
   for (const s of streams) {
@@ -432,24 +438,24 @@ function* streamSteps(scene) {
   }
   let points = 0;
   for (const s of near) {
-    if ((points += s.pts.length) > 600) { points = 0; yield; }
+    if ((points += s.pts.length) > 150) { points = 0; yield; }
     const set = sets[s.width < SMALL ? 1 : 0];
-    for (const line of openStretches(s)) creek(line, s.width, set.water, s.kind !== 'ditch' && s.kind !== 'drain' ? set.bank : null);
+    for (const line of openStretches(s)) { creek(line, s.width, set.water, s.kind !== 'ditch' && s.kind !== 'drain' ? set.bank : null); yield; }
   }
   let triangles = 0;
   const cells = [];
-  const add = (attrs, material, name, order, small = false) => {
+  const add = function* (attrs, material, name, order, small = false) {
     if (!attrs.size.length) return;
-    for (const mesh of cellMeshes(attrs, material, name)) { mesh.renderOrder = order; mesh.userData.small = small; cells.push(mesh); }
+    for (const mesh of yield* cellMeshes(attrs, material, name)) { mesh.renderOrder = order; mesh.userData.small = small; cells.push(mesh); }
     triangles += attrs.size.length;
   };
   for (const { small, water, bank } of sets) {
     yield;
-    add(water, createStreamMaterial({ small }), 'Stream water', 3, small);
-    add(bank, createBankMaterial({ small }), 'Stream banks', 2, small);
+    yield* add(water, createStreamMaterial({ small }), 'Stream water', 3, small);
+    yield* add(bank, createBankMaterial({ small }), 'Stream banks', 2, small);
   }
   yield;
-  add(stones, createStoneMaterial(), 'Stream stones', 2);
+  yield* add(stones, createStoneMaterial(), 'Stream stones', 2);
   const planks = [];
   footbridges(planks);
   if (planks.length) group.add(solidMesh(planks, new THREE.MeshStandardMaterial({ color: 0x5a4632, roughness: 0.9 }), 'Footbridges'));
