@@ -385,7 +385,7 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
 
   // --- What the player can do here -------------------------------------------------------------------------------
   let ride = null; // { train, lastStation }: riding the RhB as a passenger
-  // What else is at hand for the pedestrian: (p) => { distance, label, sub, tap (the touch button's word), run() } | null
+  // What else is at hand for the pedestrian: (p) => { distance, label, sub, tap (the touch button's word), passing, run() } | null
   const offers = [(p) => damage.towOffer(p)];
   function offerAt(p) {
     let best = null;
@@ -430,8 +430,9 @@ export function buildGta({ scene, controllerManager: cm, touchControls, actions 
     }
     if (mode === 'person') {
       const vehicle = findEnterable({ x: p.x, y: p.y, z: p.z }, enterCandidates().filter((c) => missionAllows(c.type)));
-      // (a door at hand, nearer than any vehicle; not during a mission. A lift stands back behind whatever is right here)
-      const door = missionRun() || !offers.length ? null : offerAt(p), offer = ascent && !(door && door.distance < 3) ? ascent : door;
+      // (a door at hand, nearer than any vehicle; not during a mission. A lift stands back behind whatever is right here,
+      // but not behind somebody who only comes past: `passing`, the skiers of js/ski-theft.js)
+      const door = missionRun() || !offers.length ? null : offerAt(p), offer = ascent && !(door && !door.passing && door.distance < 3) ? ascent : door;
       if (offer === ascent && ascent && !(vehicle && vehicle.distance < 3)) return ascent;
       const nearer = (o) => !!o && !!offer && offer.distance < o.distance;
       const train = missionAllows('rhb') && !missionRun() ? rhb?.boardable?.(p.x, p.z, BOARD_RADIUS) : null;

@@ -214,7 +214,7 @@ export function buildSkiTheft({ scene, controllerManager: cm, actions = null, mi
     }
     if (!found) return null;
     const { who, act, distance } = found;
-    return { distance, label: TEXT[who.kind][act](), tap: TAP[act](), run: () => (act === 'stop' ? who.halt() : steal(who)) };
+    return { distance, passing: true, label: TEXT[who.kind][act](), tap: TAP[act](), run: () => (act === 'stop' ? who.halt() : steal(who)) };
   });
 
   function steal(who) {
