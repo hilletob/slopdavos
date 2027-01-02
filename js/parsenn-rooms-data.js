@@ -12,6 +12,7 @@
 import { BERGBAHNEN } from './bergbahnen-data.js';
 import { funicularTrack } from './funicular-track.js';
 import { onWall, wallFrame } from './spital-data.js';
+import { DECK, FLOOR, HOEHENWEG } from './hoehenweg-data.js';
 import { PARSENNBAHN_TAL } from './parsennbahn-tal-data.js';
 
 export const LOWER = 'Parsennbahn|2200', UPPER = 'Parsennbahn|1160';
@@ -42,10 +43,10 @@ export const LOOKS = {
 const EDGE = 1.5, PLAT = 0.95, HALL = 6; // m: the platforms' edge from the track's middle; over the rails; the hall's ceiling over them
 
 /** The platforms on both sides of a train, and the pit between them */
-function trainHall(id, track, { left, right, top, open }) { // (`open`: the end where the track runs on)
-  const base = { clear: HALL - PLAT, up: PLAT, steps: true, look: 'hall', top, hall: id, open: [open], platform: true };
+function trainHall(id, track, { left, right, top, open, high = HALL }) { // (`open`: the end where the track runs on)
+  const base = { clear: high - PLAT, up: PLAT, steps: true, look: 'hall', top, hall: id, open: [open], platform: true };
   return [
-    { id: `${id}-pit`, path: track, side: [-EDGE, EDGE], up: -0.25, clear: HALL + 0.25, top, look: 'pit', pit: true, open: [open], hall: id },
+    { id: `${id}-pit`, path: track, side: [-EDGE, EDGE], up: -0.25, clear: high + 0.25, top, look: 'pit', pit: true, open: [open], hall: id },
     { id: `${id}-right`, path: track, side: [EDGE, right], ...base },
     { id: `${id}-left`, path: track, side: [left, -EDGE], ...base }
   ];
@@ -93,24 +94,24 @@ function davosDorf() {
 // --- Höhenweg -----------------------------------------------------------------------------------------------------------
 function hoehenweg() {
   const lower = trackOf(LOWER), upper = trackOf(UPPER), L = cumOf(lower).at(-1);
-  const A = stretch(lower, L - 27.5, L), B = stretch(upper, 0, 25.4), U = frameAt(upper[0], upper[1]), G = (along, right) => U(-along, -right); // (along the upper track from its foot, right of it uphill)
-  const y = 660.3, dine = 665.4, foot = upper[0][2] + PLAT, mid = upper[0][2] + 0.153 * 2.3 + PLAT;
+  const A = stretch(lower, L - HOEHENWEG.mouth.hall, L), B = stretch(upper, 0, 25.4), U = frameAt(upper[0], upper[1]), G = (along, right) => U(-along, -right); // (along the upper track from its foot, right of it uphill)
+  const y = 660.3, dine = FLOOR, over = 665.05, high = 4.9, foot = upper[0][2] + PLAT, mid = upper[0][2] + 0.153 * 2.3 + PLAT;
   const p = (along, right, h) => [...G(along, right), h];
   return {
-    id: 'hoehenweg', name: 'Höhenweg', ends: [{ line: LOWER, pts: A, left: -2.6, right: 5.3 }, { line: UPPER, pts: B, left: -3.0, right: 5.2 }],
+    id: 'hoehenweg', name: 'Höhenweg', ends: [{ line: LOWER, pts: A, left: -2.6, right: 3.5 }, { line: UPPER, pts: B, left: -3.0, right: 5.2 }],
     rooms: [
-      ...trainHall(LOWER + '|top', A, { left: -2.6, right: 5.3, open: 0 }),
-      ...trainHall(UPPER, B, { left: -3.0, right: 5.2, open: 1 }),
+      ...trainHall(LOWER + '|top', A, { left: -2.6, right: 3.5, open: 0, high }),
+      ...trainHall(UPPER, B, { left: -3.0, right: 5.2, open: 1, high }),
       // the lower train's end, and from there across to the upper train's platform
       { id: 'change', ring: [G(17.0, 5.2), G(24.2, 5.2), G(24.2, 15.2), G(15.95, 15.2), G(15.95, 7.3), G(17.0, 7.3)], y, top: 664.9, look: 'hall' },
-      { id: 'foot-upper', path: [p(-2.4, 0, foot), p(0.05, 0, foot)], side: [-3.0, 5.2], clear: 5, look: 'hall' },
+      { id: 'foot-upper', path: [p(-2.4, 0, foot), p(0.05, 0, foot)], side: [-3.0, 5.2], clear: 4, look: 'hall' },
       // out to the north, through the lean-to
       { id: 'door-north', path: [p(24.1, 10.4, y), p(25.4, 10.4, y), p(28.9, 10.4, 660.75)], side: [-1.3, 1.3], clear: 2.5, look: 'passage', open: [1], gate: 'red' },
       // up to the restaurant: from the left platform at the upper train's foot, along the track's wall
       { id: 'stair-door', path: [p(2.3, -2.95, mid), p(2.3, -3.45, mid)], side: [-1.15, 1.15], clear: 2.4, look: 'hall' },
-      { id: 'stair', path: [p(0.9, -4.8, mid), p(4.0, -4.8, mid), p(16.6, -4.8, dine), p(19.4, -4.8, dine)], side: [-1.45, 1.45], clear: 2.9, top: 668.7, steps: true, look: 'dining' },
-      { id: 'dining', ring: [G(-5.6, -14.6), G(26.6, -14.6), G(26.6, -6.25), G(-5.6, -6.25)], y: dine, top: 668.7, look: 'dining', windows: { sill: 0.9, head: 2.75, every: 2.6, half: 0.95, sides: [0] } },
-      { id: 'door-deck', path: [p(19.0, -14.5, dine), p(19.0, -15.2, dine), p(19.0, -17.0, 664.55)], side: [-0.75, 0.75], clear: 2.3, steps: true, look: 'dining', open: [1], gate: 'wood' }
+      { id: 'stair', path: [p(0.9, -4.8, mid), p(4.0, -4.8, mid), p(16.6, -4.8, dine), p(19.4, -4.8, dine)], side: [-1.45, 1.45], clear: 2.9, top: over, steps: true, look: 'dining' },
+      { id: 'dining', ring: [G(-5.6, -14.6), G(26.6, -14.6), G(26.6, -6.25), G(-5.6, -6.25)], y: dine, top: over, look: 'dining', windows: { sill: 0.9, head: 2.75, every: 2.6, half: 0.95, sides: [0] } },
+      { id: 'door-deck', path: [p(19.0, -14.5, dine), p(19.0, -15.2, dine), p(19.0, -17.0, DECK + 0.02)], side: [-0.75, 0.75], clear: 2.3, steps: true, look: 'dining', open: [1], gate: 'wood' }
     ],
     signs: [
       { cell: 'hoehenweg', at: [...G(24.12, 7.4), 662.9], n: dirTo(G(24, 9), G(17, 9)), w: 3.8, h: 0.48 },

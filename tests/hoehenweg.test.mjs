@@ -30,21 +30,21 @@ test('the volumes: outlines of some size, the walls facing out, the roofs over t
       if (!pointInRing(p.ring, ...onWall(F, F.len / 2, 0.2))) out++;
     }
     assert.equal(out, walls, `${p.id}: ${out} of ${walls} walls face out`);
-    for (const q of p.ring) assert.ok((q.length > 2 ? q[2] : p.top) > 655, `${p.id}: a roof over the ground`);
+    for (const q of p.ring) assert.ok((q.length > 2 ? q[2] : p.top) > 654, `${p.id}: a roof over the ground`);
   }
   // the restaurant one storey over the deck, its floor five steps up
   assert.ok(partById('restaurant').top - DECK > 4 && FLOOR - DECK > 0.7 && FLOOR - DECK < 1.0);
   assert.equal(partById('deck').top, DECK);
 });
 
-test('the halls: one for each section, carved as js/bergbahnen.js does; nothing of the building stands in them', async () => {
+test('the halls: one for each section and the lower one\'s mouth; nothing of the building stands in them', async () => {
   const THREE = await import('three/webgpu');
-  const { HALLS, HALL_BOXES, PORTAL_BOXES, buildHoehenweg } = await import('../js/hoehenweg.js');
-  assert.deepEqual(HALLS.map((h) => h.line).sort(), [...SECTIONS].sort());
-  const lower = HALLS.find((h) => h.line === SECTIONS[0]), upper = HALLS.find((h) => h.line === SECTIONS[1]);
+  const { HALLS, HALL_BOXES, buildHoehenweg } = await import('../js/hoehenweg.js');
+  assert.deepEqual(HALLS.map((h) => h.line), [SECTIONS[0], SECTIONS[0], SECTIONS[1]]);
+  const lower = HALLS.find((h) => h.line === SECTIONS[0] && !h.mouth), upper = HALLS.find((h) => h.line === SECTIONS[1]);
   // (the lower section comes in from the south and ends in the station; the upper one starts there and leaves north)
   assert.ok(lower.open0 && !lower.open1 && !upper.open0 && upper.open1);
-  assert.ok(HALL_BOXES.length > 20 && PORTAL_BOXES.length === 2);
+  assert.ok(HALL_BOXES.length > 20);
   const scene = new THREE.Scene();
   const { group } = buildHoehenweg(scene);
   let samples = 0;
@@ -56,20 +56,20 @@ test('the halls: one for each section, carved as js/bergbahnen.js does; nothing 
       for (let u = 0; u <= 6; u++) for (let v = 0; u + v <= 6; v++) {
         const w = 6 - u - v, q = [0, 1, 2].map((k) => (A[k] * u + B[k] * v + Cc[k] * w) / 6);
         samples++;
-        for (const b of [...HALL_BOXES, ...PORTAL_BOXES]) assert.ok(!inBox(b, q[0], q[1], q[2], 0.1), `${m.name}: a point at ${q.map((v) => v.toFixed(1))} in the hall`);
+        for (const b of HALL_BOXES) assert.ok(!inBox(b, q[0], q[1], q[2], 0.1), `${m.name}: a point at ${q.map((v) => v.toFixed(1))} in the hall`);
       }
     }
   }
   assert.ok(samples > 10000);
 });
 
-test('the building in Node: every vertex finite, every normal of unit length, six meshes', async () => {
+test('the building in Node: every vertex finite, every normal of unit length, eight meshes', async () => {
   const THREE = await import('three/webgpu');
   const { buildHoehenweg } = await import('../js/hoehenweg.js');
   const scene = new THREE.Scene();
   const { group, colliders } = buildHoehenweg(scene);
   assert.equal(group.userData.terrain, 'absolute');
-  assert.deepEqual(group.children.map((m) => m.name).sort(), ['Höhenweg decal', 'Höhenweg deck', 'Höhenweg flag', 'Höhenweg glass', 'Höhenweg roof', 'Höhenweg trim', 'Höhenweg walls']);
+  assert.deepEqual(group.children.map((m) => m.name).sort(), ['Höhenweg decal', 'Höhenweg deck', 'Höhenweg flag', 'Höhenweg glass', 'Höhenweg roof', 'Höhenweg roofLight', 'Höhenweg trim', 'Höhenweg walls']);
   for (const m of group.children) {
     const p = m.geometry.attributes.position, n = m.geometry.attributes.normal;
     assert.ok(p.count > 0);
@@ -98,7 +98,7 @@ test('on the phone every material is a plain skin or the lettering', async () =>
     const scene = new THREE.Scene();
     const { group } = buildHoehenweg(scene);
     assert.deepEqual(group.children.map((m) => m.name).sort(),
-      ['Höhenweg concrete', 'Höhenweg decal', 'Höhenweg deck', 'Höhenweg flag', 'Höhenweg glass', 'Höhenweg redclad', 'Höhenweg roof', 'Höhenweg timber', 'Höhenweg trim']);
+      ['Höhenweg concrete', 'Höhenweg dark', 'Höhenweg decal', 'Höhenweg deck', 'Höhenweg flag', 'Höhenweg glass', 'Höhenweg plaster', 'Höhenweg roof', 'Höhenweg roofLight', 'Höhenweg timber', 'Höhenweg trim']);
     for (const m of group.children) {
       const mat = m.material, decal = mat.opacityNode && mat.transparent && !mat.emissiveNode;
       const procedural = mat.colorNode || mat.emissiveNode || mat.roughnessNode || mat.normalNode || mat.positionNode;
@@ -120,7 +120,7 @@ test("the funicular's way stays free: no collider and no wall of the player's in
     return Math.abs(dx * cs - dz * sn) <= hx && Math.abs(dx * sn + dz * cs) <= hz;
   };
   let checked = 0;
-  assert.equal(HALLS.length, 2);
+  assert.equal(HALLS.length, 3);
   // (the real track near the station, not the hall's run on past its end: the cars stop 0.3 m short of it)
   for (const id of SECTIONS) {
     const P = track(id).filter((q) => Math.hypot(q.x + 525, q.z + 2625) < 70);

@@ -8,6 +8,14 @@ export const CHANGELOG = [
     date: '2027-01-02',
     models: [
       {
+        id: 'hoehenweg-station', shots: ['hoehenweg-station-terrasse'],
+        title: { de: 'Station und Restaurant Höhenweg', en: 'Höhenweg station and restaurant' },
+        text: {
+          de: 'Die Mittelstation der Parsennbahn ist nach der Vermessung, dem Luftbild von 2025 und einem Foto neu gebaut. Zwei graue Türme, die es in Wirklichkeit nicht gibt, sind weg, und alles steht rund dreieinhalb Meter tiefer. Neu sind die weisse Ostseite mit der Fensterreihe, die blaue Einfahrt unter dem Giebel, das verglaste Hallendach und der Antennenmast in der Wiese. Gaststube, Treppe und Terrasse innen liegen auf den neuen Höhen.',
+          en: 'The middle station of the Parsennbahn is rebuilt after the survey, the aerial picture of 2025 and a photograph. Two grey towers that do not exist in reality are gone, and everything stands about three and a half metres lower. New are the white east side with its row of windows, the blue entrance under the gable, the glazed hall roof and the antenna mast in the meadow. The dining room, the stairs and the terrace lie at the new heights.'
+        }
+      },
+      {
         id: 'jakobshorn-bergstation', shots: ['jakobshorn-bergstation-halle'],
         title: { de: 'Bergstation Jakobshorn', en: 'Jakobshorn summit station' },
         text: {

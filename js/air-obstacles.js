@@ -103,7 +103,7 @@ export function buildAirObstacles(scene) {
   };
   const pylons = masts.filter((m) => m.kind === KIND.power && m.h >= PYLON_FROM);
   const poles = masts.filter((m) => (m.kind === KIND.power && m.h < PYLON_FROM) || m.kind === KIND.cable);
-  const aerials = masts.filter((m) => m.kind === KIND.pole);
+  const aerials = masts.filter((m) => m.kind === KIND.pole && m.drawn);
   const wood = new THREE.MeshStandardNodeMaterial({ color: 0x5b4a3a, roughness: 0.9, metalness: 0 });
   if (pylons.length) group.add(instanced(pylonGeometry(), pylonMaterial(), pylons, 'Power line pylons', yawOf));
   if (poles.length) group.add(instanced(poleGeometry(), wood, poles, 'Power line poles', yawOf));

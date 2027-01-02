@@ -2,26 +2,26 @@
 // (js/hoehenweg.js): its volumes, the sun deck, the funicular's halls through the station, the outlines the player's
 // walls stand on. Pure data and frame maths, shared by the browser module and the tests.
 //
-// Sources: swissBUILDINGS3D (tile 11/1745/1034): batch 3 holds the whole complex (75 × 58 m), batch 4 the tall block
-// over the station's platforms (its roof rising north to 679.4), batch 2 the block at the station's north-east corner;
-// the roofs' outlines and heights below are theirs, each a prism down to the ground (heights in the world frame,
-// y = m a.s.l. − 1558). OpenStreetMap: w255948398 "Restaurant Höhenweg" (tagged a platform: the sun deck and the
-// restaurant beside it), w255948396 the station (batches 2 and 4 stand on it, so they are the station's and rebuilt
-// here). The look after web photographs of the sun deck: one from its south part looking north along the restaurant's
-// front (the deck's railing and flags on its north-west edge, the funicular's upper section climbing away behind),
-// one before the restaurant's front looking east-north-east (the timber kiosk, the black board "Herzlich Willkommen ·
-// HÖHENWEG Bergrestaurant" over the door, the red timber storey, the antenna mast behind), one from the deck's west
-// corner (the red wing with its stair on the right, a timber hut on the left). A fourth photo said to show the
-// Höhenweg is the Weissfluhjoch's restaurant (its lettering says so).
+// Sources: the outlines are swissBUILDINGS3D's (tile 11/1745/1034), the heights swissSURFACE3D's (the laser survey of 2020,
+// tools/surface.mjs): the buildings' model had every roof here 3.6 m too high, and two towers 14 m over the ground that are
+// not there, a tiled roof and a level slab stand in their places (heights in the world frame, y = m a.s.l. − 1558).
+// OpenStreetMap: w255948398 "Restaurant Höhenweg" (tagged a platform: the sun deck and the restaurant beside it), w255948396
+// the station. The look: the roofs after swisstopo's aerial picture of 2025 (dark sheet on the restaurant, three chimneys,
+// light sheet over the tracks' ends, grey tiles south and east of them); the south-east side after a photograph from the
+// valley (white plaster with a row of small windows that climbs with the slope, the blue mouth of the lower section under
+// its gable, the bay window at the south end, the glazed strip under the raised roof, dark timber in the north-east, the
+// antenna mast free in the meadow); the sun deck after web photographs: one from its south part looking north along the
+// restaurant's front (the deck's railing and flags on its north-west edge, the funicular's upper section climbing away
+// behind), one before the restaurant's front looking east-north-east (the timber kiosk, the black board "Herzlich
+// Willkommen · HÖHENWEG Bergrestaurant" over the door, the red timber storey), one from the deck's west corner (the red
+// wing with its stair on the right, a timber hut on the left).
 //
-// The funicular: js/bergbahnen.js (stationHalls) carves a hall through the station along each track (walls 2.7 m left
-// and 5.4 m right of it, 6.2 m high) and lines it. hallPaths() below repeats that rule for the two sections ending
-// here; nothing of this building stands in those halls (walls over them start above their ceilings), and the player's
-// walls keep out of the cars' way.
+// The funicular: a hall along each track (stationHalls below), its width and height this station's own; nothing of the
+// building stands in them (walls over them start above their ceilings), and the player's walls keep out of the cars' way.
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
-export const DECK = 664.53; // the sun deck's surface
-export const FLOOR = 665.4; // the restaurant's floor behind the deck (five steps up)
+export const DECK = 660.9; // the sun deck's surface
+export const FLOOR = 661.77; // the restaurant's floor behind the deck (five steps up)
 
 export const HOEHENWEG = {
   osm: 'w255948398', // the restaurant and its deck
@@ -30,52 +30,53 @@ export const HOEHENWEG = {
   // swissBUILDINGS3D's buildings (their centres): left out of the streamed tiles
   exclude: [{ x: -539.7, z: -2621.3, r: 3 }, { x: -512.6, z: -2626.7, r: 3 }, { x: -509.9, z: -2650.6, r: 3 }],
   // The volumes. `ring` [x, z] with a flat roof at `top`, or [x, z, y] each corner its roof's height (a sloped roof).
-  // skin: 'timber' (the restaurant's red storey over the deck, concrete under it), 'concrete' (the station, the deck's
-  // substructure), 'redclad' (the raised roof over the platforms). `windows: false`: closed walls. The restaurant's
-  // east wall stands 2.8 m left of the upper section's track (the hall's wall is at 2.7 m): the survey's corner there
-  // reached 2.0 m from the track, into the hall
+  // skin: 'timber' (the restaurant's red storey over the deck, concrete under it), 'concrete' (the deck's substructure, the
+  // slab), 'plaster' (the station, white), 'dark' (its dark timber in the north-east). `windows: false`: closed walls (or
+  // windows of their own: js/hoehenweg.js buildEast). The restaurant's east wall stands 2.8 m left of the upper section's
+  // track (the hall's wall is at 2.7 m)
   parts: [
     { id: 'deck', skin: 'concrete', windows: false, top: DECK,
       ring: [[-541.4, -2612.9], [-549.7, -2633.8], [-576.6, -2622.3], [-560.5, -2604.7], [-546.3, -2610.7]] },
-    { id: 'restaurant', skin: 'timber', top: 669.26,
+    { id: 'restaurant', skin: 'timber', top: 665.7,
       ring: [[-525.2, -2608.1], [-537.6, -2603.2], [-538.0, -2604.2], [-541.4, -2612.9], [-551.2, -2637.7], [-539.52, -2642.31]] },
     // the wing at the deck's south-east corner (the red building with the stair on the deck's photo)
-    { id: 'wing', skin: 'timber', ring: [[-546.4, -2610.9, 668.2], [-542.9, -2602.2, 668.2], [-538.0, -2604.2, 669.3], [-541.4, -2612.9, 669.3]] },
-    // the station round the platforms (its ring wraps the raised roof; the notch on the east is the tall block's)
-    { id: 'station', skin: 'concrete', top: 669.26,
+    { id: 'wing', skin: 'timber', ring: [[-546.4, -2610.9, 666.1], [-542.9, -2602.2, 666.1], [-538.0, -2604.2, 665.6], [-541.4, -2612.9, 665.6]] },
+    // the station round the platforms (its ring wraps the raised roof; the notch on the east is the tiled part's)
+    { id: 'station', skin: 'plaster', top: 665.86,
       ring: [[-516.3, -2630.7], [-516.6, -2630.6], [-520.9, -2641.5], [-533.1, -2636.7], [-528.2, -2624.3], [-517.0, -2628.8], [-516.7, -2628.1],
         [-515.5, -2628.6], [-512.2, -2620.2], [-527.73, -2614.15], [-538.18, -2639.11], [-534.4, -2640.6], [-522.1, -2645.4], [-518.3, -2646.9],
         [-516.4, -2647.7], [-514.2, -2642.1], [-510.2, -2632.0], [-511.1, -2631.7], [-511.5, -2632.6]] },
-    // the raised roof over the platforms' ends, rising north
-    { id: 'hall-top', skin: 'redclad', ring: [[-528.2, -2624.3, 671.1], [-516.0, -2629.2, 671.1], [-520.9, -2641.5, 675.1], [-533.1, -2636.7, 675.1]] },
-    // the low part south of it, over the lower section's track
-    { id: 'south', skin: 'concrete', top: 665.4, ring: [[-525.2, -2608.1], [-527.73, -2614.15], [-518.3, -2617.8], [-511.2, -2599.6]] },
-    { id: 'entry', skin: 'concrete',
-      ring: [[-511.2, -2599.6, 660.8], [-510.7, -2598.6, 660.6], [-504.7, -2600.9, 660.6], [-505.3, -2602.3, 658.3], [-502.4, -2603.4, 658.3],
-        [-509.8, -2622.2, 664.5], [-512.5, -2621.1, 664.5], [-512.2, -2620.2, 665.0], [-518.3, -2617.8, 665.0]] },
-    // three low blocks west of where the lower section's track comes in
-    { id: 'annex-1', skin: 'concrete', top: 662.1, ring: [[-511.2, -2599.6], [-525.2, -2608.1], [-515.9, -2597.8]] },
-    { id: 'annex-2', skin: 'concrete', top: 664.3, ring: [[-525.2, -2608.1], [-525.5, -2608.0], [-519.7, -2593.1], [-515.9, -2597.8]] },
-    { id: 'annex-3', skin: 'concrete', top: 661.59, ring: [[-514.8, -2595.0], [-519.7, -2593.1], [-515.9, -2597.8]] },
-    // batch 4: the tall block over the lower section's platform, its roof rising north (the antenna mast on it)
-    { id: 'tower', skin: 'concrete',
-      ring: [[-514.3, -2619.3, 676.2], [-506.4, -2622.4, 676.2], [-510.9, -2633.9, 679.4], [-518.8, -2630.8, 679.4], [-517.6, -2627.7, 678.5],
-        [-516.7, -2628.1, 678.5], [-515.5, -2628.6, 678.5], [-512.5, -2621.1, 676.4], [-512.2, -2620.2, 676.2]] },
-    // the lean-to round the station's north-east corner, falling north (cut back 5.8 m right of the upper track, out of
-    // its portal's way)
-    { id: 'lean-to', skin: 'concrete',
-      ring: [[-530.2, -2642.24, 669.3], [-522.1, -2645.4, 669.3], [-518.3, -2646.9, 669.3], [-516.4, -2647.7, 669.3], [-514.2, -2642.1, 669.3],
-        [-511.3, -2643.2, 667.8], [-514.5, -2650.8, 667.8], [-517.3, -2649.8, 668.4], [-531.05, -2644.32, 668.4]] },
-    // batch 2: the block at the north-east corner
-    { id: 'north-block', skin: 'concrete', top: 676.84,
+    // the raised roof over the platforms' ends, rising north, glazed along its east side
+    { id: 'hall-top', skin: 'plaster', windows: false, ring: [[-528.2, -2624.3, 667.8], [-516.0, -2629.2, 667.7], [-520.9, -2641.5, 671.2], [-533.1, -2636.7, 671.3]] },
+    // the tiled roof south of it, falling to the south: over the lower section's track and the rooms west of it
+    // (`closed`: the walls from or to these corners without windows: the strip over the passage's roof, the mouth's, the bay's)
+    { id: 'south', skin: 'plaster', closed: [[-512.2, -2620.2], [-505.0, -2600.8], [-510.7, -2598.6], [-519.7, -2593.1], [-514.8, -2595.0]],
+      ring: [[-527.73, -2614.15, 662.8], [-525.5, -2608.0, 661.3], [-519.7, -2593.1, 657.7], [-514.8, -2595.0, 657.4], [-515.9, -2597.8, 658.1],
+        [-511.2, -2599.6, 657.8], [-510.7, -2598.6, 657.6], [-505.0, -2600.8, 657.3], [-512.2, -2620.2, 662.0]] },
+    // the passage along its east side, lower, with the row of windows
+    { id: 'entry', skin: 'plaster', windows: false, ring: [[-509.8, -2622.2, 661.7], [-502.4, -2603.4, 654.4], [-505.3, -2602.3, 654.4], [-512.5, -2621.1, 661.7]] },
+    // the tiled part at the east corner, rising north
+    { id: 'tower', skin: 'dark',
+      ring: [[-514.3, -2619.3, 662.6], [-506.4, -2622.4, 662.6], [-510.9, -2633.9, 666.0], [-518.8, -2630.8, 666.0], [-517.6, -2627.7, 665.1],
+        [-516.7, -2628.1, 665.1], [-515.5, -2628.6, 665.1], [-512.5, -2621.1, 662.9], [-512.2, -2620.2, 662.6]] },
+    // the lean-to round the station's north-east corner, falling north (cut back 5.8 m right of the upper track)
+    { id: 'lean-to', skin: 'dark',
+      ring: [[-530.2, -2642.24, 665.6], [-522.1, -2645.4, 665.2], [-518.3, -2646.9, 665.0], [-516.4, -2647.7, 664.9], [-514.2, -2642.1, 664.6],
+        [-511.3, -2643.2, 664.4], [-514.5, -2650.8, 665.0], [-517.3, -2649.8, 665.1], [-531.05, -2644.32, 665.7]] },
+    // the level slab at the north-east corner (the model drew a tower of 15 m on it)
+    { id: 'north-block', skin: 'concrete', windows: false, top: 661.3,
       ring: [[-500.5, -2649.6], [-512.1, -2645.2], [-514.5, -2650.8], [-517.3, -2649.9], [-519.0, -2649.2], [-519.3, -2649.9], [-502.9, -2656.0]] }
   ],
+  // the light sheet over the tracks' ends, on the station's roof
+  sheet: { ring: [[-531.6, -2624.3], [-528.3, -2624.5], [-516.9, -2629.0], [-515.6, -2628.5], [-512.3, -2620.3], [-527.6, -2614.3]], y: 665.92 },
+  chimneys: [[-542.1, -2636.0], [-539.5, -2628.8], [-536.5, -2623.2]],
   // The skins' rows of windows: the first floor's foot (`org`), the storey, the window from `lo` to `hi` over its foot,
   // `bay` and the window's half width
   skins: {
     timber: { org: FLOOR, storey: 10, lo: 0.9, hi: 2.75, bay: 2.6, half: 0.85 },
     concrete: { org: 647.4, storey: 3.6, lo: 1.0, hi: 2.5, bay: 1.6, half: 0.68 },
-    redclad: { org: 669.26, storey: 20, lo: 0.5, hi: 1.7, bay: 1.3, half: 0.52 }
+    plaster: { org: 647.2, storey: 3.1, lo: 1.0, hi: 2.3, bay: 2.6, half: 0.62 },
+    dark: { org: 659.3, storey: 2.9, lo: 0.9, hi: 1.9, bay: 3.2, half: 0.75 }
   },
   // The restaurant's front on the deck (from its north end, a → b south): the door with the board over it, the kiosk
   front: {
@@ -90,7 +91,11 @@ export const HOEHENWEG = {
   hut: { at: [-569.2, -2621.5], w: 3.2, d: 2.6, h: 2.7 },
   flags: { a: [-549.7, -2633.8], b: [-576.6, -2622.3], at: [5, 11, 17], in: 0.9, pole: 7.5, w: 1.9, h: 1.25, kinds: ['flagBlue', 'flagSwiss', 'flagBlue'] },
   tables: { from: 4.5, rowStep: 2.5, colStep: 3.1, length: 2.2, edge: 1.3 },
-  mast: { at: [-512.6, -2627.0], h: 21 }
+  // the antenna mast in the meadow, of the register of air navigation obstacles (js/air-obstacle-field.js: drawn here)
+  mast: { at: [-499.2, -2642.8], h: 43 },
+  // the lower section's mouth: m before the track's end where the hall begins, where the blue lining ends before the
+  // building, and its half width; the halls' widths left and right of the tracks
+  mouth: { hall: 37.6, out: 41.2, half: 2.5 }
 };
 
 /** A part by its id */
@@ -110,8 +115,21 @@ export const partsAt = (x, z) => HOEHENWEG.parts.filter((p) => pointInRing(p.rin
  */
 export function coveredTo(part, x, z) {
   let h = -Infinity;
-  for (const p of HOEHENWEG.parts) if (pointInRing(p.ring, x, z)) h = Math.max(h, lowTop(p));
+  for (const p of HOEHENWEG.parts) if (pointInRing(p.ring, x, z)) h = Math.max(h, p.ring[0].length > 2 ? Math.max(lowTop(p), roofPlane(p)(x, z) - 0.2) : p.top);
   return h;
+}
+const planes = new Map();
+/** A sloped part's roof as a plane through its corners (least squares): (x, z) → y */
+export function roofPlane(part) {
+  if (planes.has(part)) return planes.get(part);
+  const pts = part.ring, n = pts.length;
+  const mx = pts.reduce((s, q) => s + q[0], 0) / n, mz = pts.reduce((s, q) => s + q[1], 0) / n, my = pts.reduce((s, q) => s + cornerTop(part, q), 0) / n;
+  let sxx = 0, sxz = 0, szz = 0, sxy = 0, szy = 0;
+  for (const q of pts) { const dx = q[0] - mx, dz = q[1] - mz, dy = cornerTop(part, q) - my; sxx += dx * dx; sxz += dx * dz; szz += dz * dz; sxy += dx * dy; szy += dz * dy; }
+  const det = sxx * szz - sxz * sxz || 1, a = (sxy * szz - szy * sxz) / det, b = (szy * sxx - sxy * sxz) / det;
+  const f = (x, z) => my + a * (x - mx) + b * (z - mz);
+  planes.set(part, f);
+  return f;
 }
 
 /** The deck's outline ([x, z]) */
@@ -126,62 +144,39 @@ export function restaurantOutline() {
     [-549.7, -2633.8], [-551.2, -2637.7], [-539.52, -2642.31]];
 }
 
-// --- The funicular's halls, as js/bergbahnen.js stationHalls lays them --------------------------------------------------
-export const HALL = { left: 2.7, right: 5.4, height: 6.2, out: 3, beyond: 6 };
+// --- The funicular's halls ---------------------------------------------------------------------------------------------
+export const HALL = { height: 5.0, beyond: 6 };
 
 /**
- * The halls through the station: for each line (`tracks`: { id, pts } in the uphill order) the stretch near its ends
- * inside a station's footprint (`inside(q)`), widened HALL.out samples, and on past a track's end HALL.beyond m.
- * [{ line, pts, open0, open1 }] (open: the portal's end, where the track runs out of the building)
+ * The halls through the station along the two tracks (`lower`, `upper`: { id, pts } uphill): the lower section's mouth, its
+ * hall on to 6 m past the track's end, the upper one's from 6 m before its foot to the station's north wall.
+ * [{ line, pts, left, right, open0, open1 }] (open: where the hall runs on)
  */
-export function hallPaths(tracks, inside) {
-  const halls = [];
-  for (const { id, pts: p } of tracks) {
-    const n = p.length, cum = [0];
-    for (let i = 1; i < n; i++) cum.push(cum[i - 1] + Math.hypot(p[i].x - p[i - 1].x, p[i].z - p[i - 1].z));
-    const ins = p.map((q, i) => (cum[i] < 80 || cum[n - 1] - cum[i] < 80) && inside(q));
-    for (let a = 0; a < n; a++) {
-      if (!ins[a] || (a > 0 && ins[a - 1])) continue;
-      let b = a;
-      while (b + 1 < n && ins[b + 1]) b++;
-      const i0 = a === 0 ? 0 : Math.max(0, a - HALL.out), i1 = b === n - 1 ? n - 1 : Math.min(n - 1, b + HALL.out);
-      const pts = p.slice(i0, i1 + 1).map((q) => ({ x: q.x, y: q.y, z: q.z }));
-      const extend = (A, B, list) => {
-        const h = Math.hypot(B.x - A.x, B.z - A.z) || 1, g = (B.y - A.y) / h;
-        for (let d = 2; d <= HALL.beyond; d += 2) list.push({ x: B.x + (B.x - A.x) / h * d, y: B.y + g * d, z: B.z + (B.z - A.z) / h * d });
-      };
-      if (b === n - 1) extend(pts[pts.length - 2], pts[pts.length - 1], pts);
-      if (a === 0) { const pre = []; extend(pts[1], pts[0], pre); pts.unshift(...pre.reverse()); }
-      halls.push({ line: id, pts, open0: a !== 0, open1: b !== n - 1 });
-    }
-  }
-  return halls;
+export function stationHalls(lower, upper) {
+  const cum = (p) => { const c = [0]; for (let i = 1; i < p.length; i++) c.push(c[i - 1] + Math.hypot(p[i].x - p[i - 1].x, p[i].z - p[i - 1].z)); return c; };
+  const along = (p, from, to) => { // (past the track's ends: on in its direction and grade)
+    const c = cum(p), at = (s) => { let i = c.findIndex((v) => v >= s); if (i < 1) i = s <= 0 ? 1 : p.length - 1; const t = (s - c[i - 1]) / (c[i] - c[i - 1]), A = p[i - 1], B = p[i]; return { x: A.x + (B.x - A.x) * t, y: A.y + (B.y - A.y) * t, z: A.z + (B.z - A.z) * t }; };
+    return [at(from), ...p.filter((_, i) => c[i] > from + 0.3 && c[i] < to - 0.3).map(({ x, y, z }) => ({ x, y, z })), at(to)];
+  };
+  const L = cum(lower.pts).at(-1), M = HOEHENWEG.mouth, K = 8, step = (M.out - M.hall) / K;
+  // (the mouth in short pieces, so that its boxes follow the grade under the lining's ceiling)
+  const mouth = [...Array(K)].flatMap((_, k) => along(lower.pts, L - M.out + k * step, L - M.out + (k + 1) * step).slice(k ? 1 : 0));
+  return [
+    { line: lower.id, mouth: true, pts: mouth, left: M.half, right: M.half, height: 4.55, open0: true, open1: true },
+    { line: lower.id, pts: along(lower.pts, L - M.hall, L + HALL.beyond), left: 2.7, right: 3.6, open0: true, open1: false },
+    { line: upper.id, pts: along(upper.pts, -HALL.beyond, 25.5), left: 2.7, right: 5.4, open0: false, open1: true }
+  ];
 }
 
-/** The boxes js/bergbahnen.js carves along a hall: { x, z (centre), ux, uz (along), hl, hw, y0, y1 } */
+/** The boxes along the halls that stay free: { x, z (centre), ux, uz (along), hl, hw, y0, y1 } */
 export function hallBoxes(halls) {
-  const out = [], o = (HALL.right - HALL.left) / 2;
-  for (const { pts } of halls) {
+  const out = [];
+  for (const { pts, left, right, height = HALL.height } of halls) {
+    const o = (right - left) / 2;
     for (let k = 1; k < pts.length; k++) {
       const A = pts[k - 1], B = pts[k], L = Math.hypot(B.x - A.x, B.z - A.z) || 1, ux = (B.x - A.x) / L, uz = (B.z - A.z) / L;
-      out.push({ x: (A.x + B.x) / 2 - uz * o, z: (A.z + B.z) / 2 + ux * o, ux, uz, hl: L / 2 + 0.05, hw: (HALL.left + HALL.right) / 2 + 0.05,
-        y0: Math.min(A.y, B.y) - 1, y1: Math.max(A.y, B.y) + HALL.height + 0.05 });
-    }
-  }
-  return out;
-}
-
-/** The portal frames at the halls' open ends, as boxes (js/bergbahnen.js hallGeometry: posts and lintel, 1 m deep) */
-export function portalBoxes(halls) {
-  const out = [];
-  for (const { pts, open0, open1 } of halls) {
-    for (const [i, open] of [[0, open0], [pts.length - 1, open1]]) {
-      if (!open) continue;
-      const q = pts[i], A = pts[Math.max(0, i - 1)], B = pts[Math.min(pts.length - 1, i + 1)], L = Math.hypot(B.x - A.x, B.z - A.z) || 1;
-      const ux = (B.x - A.x) / L, uz = (B.z - A.z) / L, sgn = i === 0 ? -1 : 1, mid = (HALL.right - HALL.left) / 2;
-      // (centre 0.1 m out from the end, across from 0.7 m beyond the left wall to 0.7 m beyond the right one)
-      out.push({ x: q.x + ux * 0.1 * sgn - uz * mid, z: q.z + uz * 0.1 * sgn + ux * mid, ux, uz, hl: 0.5, hw: (HALL.left + HALL.right) / 2 + 0.7,
-        y0: q.y - 1.5, y1: q.y + HALL.height + 1.2 });
+      out.push({ x: (A.x + B.x) / 2 - uz * o, z: (A.z + B.z) / 2 + ux * o, ux, uz, hl: L / 2 + 0.05, hw: (left + right) / 2 + 0.05,
+        y0: Math.min(A.y, B.y) - 1, y1: Math.max(A.y, B.y) + height + 0.05 });
     }
   }
   return out;

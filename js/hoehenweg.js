@@ -1,22 +1,20 @@
 import * as THREE from 'three/webgpu';
 import { settled } from './house-settle.js';
 import { abs, attribute, float, floor, fract, mix, smoothstep, step, uv, vec3 } from 'three/tsl';
-import { addLevelArea, funicularEnclosedAt, groundHeight } from './terrain.js';
+import { addLevelArea, groundHeight } from './terrain.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
 import { excludeBuildings } from './swissbuildings3d.js';
 import { SHOP_EXCLUSIONS } from './shops.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { BERGBAHNEN } from './bergbahnen-data.js';
-import { DAVOS_DATA } from './davos-geodata.js';
 import { funicularTrack } from './funicular-track.js';
 import { buildSnowFences } from './snow-fences.js';
-import { inFlatRing } from './ring.js';
 import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, worldNoise } from './building-kit.js';
 import { windowDepth } from './window-depth.js';
 import {
-  HOEHENWEG, DECK, FLOOR, coveredTo, cornerTop, deckRing, frontStretches, hallBoxes, hallPaths, inBox, isFront, onWall, outFrame,
-  outwardRing, partById, portalBoxes, restaurantOutline, segmentInBox, tablePlaces, wallFrame
+  HOEHENWEG, DECK, FLOOR, coveredTo, cornerTop, deckRing, frontStretches, hallBoxes, HALL, inBox, isFront, onWall, outFrame,
+  outwardRing, partById, roofPlane, stationHalls, restaurantOutline, segmentInBox, tablePlaces, wallFrame
 } from './hoehenweg-data.js';
 import { carveStation } from './parsenn-rooms.js';
 
@@ -28,12 +26,13 @@ export { HOEHENWEG };
 // towards the slope; on the deck before its front the timber kiosk with its serving hatch and the flap over it, the
 // door up five steps under the black board "Herzlich Willkommen · HÖHENWEG", the wing's stair at the deck's south-east
 // corner, the beer tables in rows, a timber hut by the west corner, the railing with glass panes round the deck's
-// open edges and three flagpoles on its north-west edge. The station: grey concrete with a red band under its roofs
-// and red-framed windows, the raised roof over the platforms clad red, the tall block over the lower platform with the
-// antenna mast on it. Six meshes (the walls in one material, its three skins drawn from the walls' uv: metres along a
-// wall from its middle; metres over y 600 plus a thousand per skin), the roofs, the deck, the trim (one vertex-coloured
-// mesh), the glass panes and the lettering (one canvas atlas). The funicular's halls (js/bergbahnen.js stationHalls)
-// stay free: a wall crossing one starts above its ceiling, and the station's walls for the player keep out of them.
+// open edges and three flagpoles on its north-west edge. The station: white plaster under grey tiles, the row of small
+// windows that climbs with the slope along its east side, the lower section's blue mouth under its gable, the bay window at
+// the south end, the raised roof over the platforms with its glazed strip, dark timber in the north-east; the antenna mast in
+// the meadow. The walls in one material (its four skins drawn from the walls' uv: metres along a wall from its middle;
+// metres over y 600 plus a thousand per skin), the roofs, the deck, the trim (one vertex-coloured mesh), the glass panes
+// and the lettering (one canvas atlas). The funicular's halls stay free: a wall crossing one starts above its ceiling, and
+// the station's walls for the player keep out of them.
 
 excludeBuildings(HOEHENWEG.exclude);
 for (const id of HOEHENWEG.shops) SHOP_EXCLUSIONS.add(id);
@@ -42,30 +41,18 @@ for (const id of HOEHENWEG.shops) SHOP_EXCLUSIONS.add(id);
 SURVEYED_FOOTPRINTS.set(HOEHENWEG.osm, [restaurantOutline()]);
 SURVEYED_FOOTPRINTS.set(HOEHENWEG.station, []);
 
-// --- The funicular's halls through the station (js/bergbahnen.js stationHalls, the same rule) ---------------------------
+// --- The funicular's halls through the station -------------------------------------------------------------------------
 const SECTIONS = ['Parsennbahn|2200', 'Parsennbahn|1160'];
-const CENTRE = [-525, -2625];
-function stationHalls() {
-  const halls = [];
-  for (const f of BERGBAHNEN.funiculars || []) {
-    if (!SECTIONS.includes(f.id)) continue;
-    const p = funicularTrack(f)[0], n = p.length;
-    const near = (DAVOS_DATA.buildings || []).filter((b) => b.ring && [p[0], p[n - 1]].some((e) => Math.hypot(b.ring[0] - e.x, b.ring[1] - e.z) < 250));
-    halls.push(...hallPaths([{ id: f.id, pts: p }], (q) => !funicularEnclosedAt(q.x, q.z) && near.some((b) => inFlatRing(b.ring, q.x, q.z))));
-  }
-  return halls.filter((h) => h.pts.some((q) => Math.hypot(q.x - CENTRE[0], q.z - CENTRE[1]) < 60));
-}
-/** The halls at Höhenweg, the boxes carved along them and the portal frames at their open ends */
-export const HALLS = stationHalls();
+const [LOWER, UPPER] = SECTIONS.map((id) => ({ id, pts: funicularTrack(BERGBAHNEN.funiculars.find((f) => f.id === id))[0] }));
+/** The halls at Höhenweg and the boxes along them that stay free */
+export const HALLS = stationHalls(LOWER, UPPER);
 export const HALL_BOXES = hallBoxes(HALLS);
-export const PORTAL_BOXES = portalBoxes(HALLS);
-const BLOCKERS = [...HALL_BOXES, ...PORTAL_BOXES];
 
 // --- The skins ---------------------------------------------------------------------------------------------------------
 const Y0 = 600; // v's zero
-const SKINS = ['timber', 'concrete', 'redclad'];
+const SKINS = ['timber', 'concrete', 'plaster', 'dark'];
 const SK = HOEHENWEG.skins;
-const RED = [0.36, 0.035, 0.028], CONCRETE = [0.24, 0.235, 0.22], REDCLAD = [0.3, 0.042, 0.032];
+const RED = [0.36, 0.035, 0.028], CONCRETE = [0.24, 0.235, 0.22], PLASTER = [0.5, 0.49, 0.46], DARK = [0.085, 0.055, 0.038];
 
 // v of a wall at height y: the desktop's skin index in the thousands; the phone's windowed skins count from the first
 // floor's foot, closed walls far under it (no windows under v 0)
@@ -77,8 +64,9 @@ const bucketOf = (skin) => (QUALITY.simpleMaterials ? skin : 'walls');
 
 function materials() {
   const M = {};
-  M.roof = SIMPLE_SKINS.snowRoof([0.27, 0.27, 0.26], 0.9);
-  M.deck = SIMPLE_SKINS.snowRoof([0.24, 0.14, 0.075], 0.85);
+  M.roof = SIMPLE_SKINS.snowRoof([0.135, 0.125, 0.12], 0.9);
+  M.roofLight = SIMPLE_SKINS.snowRoof([0.42, 0.41, 0.385], 0.7);
+  M.deck = SIMPLE_SKINS.snowRoof([0.27, 0.215, 0.165], 0.88); // (weathered boards: the aerial picture)
   M.trim = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.05 });
   M.glass = SIMPLE_SKINS.plain([0.2, 0.26, 0.3], 0.08, 0.3, { transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide });
   if (QUALITY.simpleMaterials) {
@@ -86,20 +74,21 @@ function materials() {
     const w = (rgb, s, rough, strength) => SIMPLE_SKINS.windowed(rgb, s.storey, s.lo / s.storey, s.hi / s.storey, rough, strength, { bay: s.bay, half: s.half });
     M.timber = w([0.32, 0.04, 0.032], SK.timber, 0.85, 0.3);
     M.concrete = w(CONCRETE, SK.concrete, 0.9, 0.3);
-    M.redclad = w(REDCLAD, SK.redclad, 0.6, 0.35);
+    M.plaster = w(PLASTER, SK.plaster, 0.9, 0.3);
+    M.dark = w(DARK, SK.dark, 0.85, 0.3);
     return M;
   }
   const U = uv().x, V = uv().y, half = attribute('aHalf', 'float');
   const skin = floor(V.div(1000)), y = V.sub(skin.mul(1000));
-  const isR = step(1.5, skin), isC = step(0.5, skin).sub(isR), isT = float(1).sub(step(0.5, skin));
-  // (a value per skin: timber, concrete, redclad)
-  const pick = (k) => mix(mix(float(SK.timber[k]), float(SK.concrete[k]), step(0.5, skin)), float(SK.redclad[k]), isR);
-  const pick3 = (a, b, c) => mix(mix(vec3(...a), vec3(...b), step(0.5, skin)), vec3(...c), isR);
+  const isC = step(0.5, skin).mul(step(skin, 1.5)), isT = float(1).sub(step(0.5, skin)), isD = step(2.5, skin);
+  // (a value per skin, in the order of SKINS)
+  const bySkin = (v) => v.reduce((a, b, i) => (i ? mix(a, b, step(i - 0.5, skin)) : b));
+  const pick = (k) => bySkin(SKINS.map((s) => float(SK[s][k]))), pick3 = (...v) => bySkin(v.map((c) => vec3(...c)));
   const near = fade(8, 28), mid = fade(60, 220);
   const glow = nightGlow();
   // the windows' grid: the bay (u from the wall's middle) and the storey over the skin's first floor
   const ST = pick('storey'), BAY = pick('bay'), WH = pick('half'), LO = pick('lo'), HI = pick('hi');
-  const rel = y.sub(mix(mix(float(SK.timber.org - Y0), float(SK.concrete.org - Y0), step(0.5, skin)), float(SK.redclad.org - Y0), isR));
+  const rel = y.sub(bySkin(SKINS.map((s) => float(SK[s].org - Y0))));
   const storey = floor(rel.div(ST)), fv = rel.sub(storey.mul(ST));
   const bay = floor(U.div(BAY).add(0.5)), bu = U.sub(bay.mul(BAY));
   const open = step(abs(bay.mul(BAY)).add(WH).add(0.4), half).mul(step(0, rel));
@@ -109,18 +98,17 @@ function materials() {
   // the timber windows: a post in the middle and a rail under the top light
   const bars = smoothstep(0.04, 0.025, abs(sunk.u)).max(smoothstep(0.035, 0.02, abs(sunk.v.sub(HI.sub(0.55))))).mul(isT).mul(near);
   const glassOn = pane.mul(float(1).sub(bars));
-  // The walls: red boards (horizontal, a groove every 16 cm), board-marked concrete, red cladding with a seam every 0.6 m
-  const groove = smoothstep(0.43, 0.5, abs(fract(y.div(0.16)).sub(0.5))).mul(near).mul(isT).mul(0.45);
+  // The walls: red and dark boards (horizontal, a groove every 16 cm), board-marked concrete, plain plaster
+  const groove = smoothstep(0.43, 0.5, abs(fract(y.div(0.16)).sub(0.5))).mul(near).mul(isT.add(isD)).mul(0.45);
   const marks = smoothstep(0.46, 0.5, abs(fract(y.div(0.5)).sub(0.5))).mul(near).mul(isC).mul(0.12);
-  const seams = smoothstep(0.45, 0.5, abs(fract(U.div(0.6)).sub(0.5))).mul(near).mul(isR).mul(0.4);
-  const base = pick3(RED, CONCRETE, REDCLAD).mul(worldNoise(0.35).mul(0.16).add(0.92));
-  const wall = base.mul(float(1).sub(groove).sub(marks).sub(seams)).mul(float(1).sub(smoothstep(0.05, 0.0, fv).mul(isC).mul(mid).mul(0.08)));
-  const frame = pick3([0.56, 0.56, 0.54], [0.33, 0.04, 0.03], [0.09, 0.09, 0.09]);
+  const base = pick3(RED, CONCRETE, PLASTER, DARK).mul(worldNoise(0.35).mul(0.16).add(0.92));
+  const wall = base.mul(float(1).sub(groove).sub(marks)).mul(float(1).sub(smoothstep(0.05, 0.0, fv).mul(isC).mul(mid).mul(0.08)));
+  const frame = pick3([0.56, 0.56, 0.54], [0.3, 0.3, 0.28], [0.4, 0.39, 0.36], [0.36, 0.33, 0.28]);
   const glass = mix(vec3(0.025, 0.032, 0.04), vec3(0.08, 0.1, 0.12), worldNoise(0.08));
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.88, metalness: 0 });
   sunk.finish(m, mix(mix(wall, frame, win), glass, glassOn));
-  m.roughnessNode = mix(mix(float(0.88), float(0.45), isR), float(0.12), glassOn);
-  m.metalnessNode = glassOn.mul(0.5).add(isR.mul(0.25));
+  m.roughnessNode = mix(float(0.88), float(0.12), glassOn);
+  m.metalnessNode = glassOn.mul(0.5);
   // At night: the restaurant shut (a faint glow behind the panes, a few lit), the station's rooms lit here and there
   const lit = litWindow(bay, storey.add(half.mul(3.3)).add(skin.mul(17)), 29, { share: 0.22, late: 0.06, tone: twoTones([1.0, 0.74, 0.44], [0.86, 0.9, 1.0], 0.75) });
   m.emissiveNode = lit.add(vec3(0.05, 0.035, 0.02)).mul(glassOn).mul(glow);
@@ -176,9 +164,10 @@ function atlasTexture() {
 // --- Geometry ------------------------------------------------------------------------------------------------------------
 // The colours of the trim (linear)
 const C = {
-  eave: [0.09, 0.09, 0.09], coping: [0.3, 0.3, 0.29], band: [0.36, 0.035, 0.028], timber: [0.3, 0.16, 0.07], darkTimber: [0.14, 0.075, 0.035],
+  eave: [0.09, 0.09, 0.09], coping: [0.3, 0.3, 0.29], fascia: [0.11, 0.075, 0.05], plaster: PLASTER, blue: [0.12, 0.27, 0.4], frame: [0.42, 0.41, 0.38], pane: [0.045, 0.06, 0.075],
+  timber: [0.3, 0.16, 0.07], darkTimber: [0.14, 0.075, 0.035],
   pine: [0.42, 0.27, 0.13], steel: [0.05, 0.05, 0.055], step: [0.3, 0.3, 0.29], door: [0.16, 0.03, 0.025], hatch: [0.02, 0.018, 0.016],
-  board: [0.02, 0.02, 0.022], pole: [0.6, 0.6, 0.6], mast: [0.48, 0.49, 0.5], panel: [0.62, 0.62, 0.6], fleece: [0.55, 0.5, 0.42]
+  board: [0.02, 0.02, 0.022], pole: [0.6, 0.6, 0.6], mast: [0.3, 0.31, 0.32], chimney: [0.17, 0.12, 0.095], panel: [0.62, 0.62, 0.6], fleece: [0.55, 0.5, 0.42]
 };
 
 // A box in a wall's frame whose foot and top slope along it (ya at s0, yb at s1); faces as Builder.box
@@ -221,7 +210,7 @@ function firstRow(skin, above) {
 
 /**
  * A wall of a part cut into pieces (0.5 m) by what stands before it: [{ s0, s1, foot }], the foot over a neighbour's roof
- * where one stands against it, over a funicular hall's ceiling (or its portal's frame) where the wall crosses one; the
+ * where one stands against it, over a funicular hall's ceiling where the wall crosses one; the
  * pieces under the wall's top only
  */
 export function wallPieces(part, a, b) {
@@ -232,7 +221,7 @@ export function wallPieces(part, a, b) {
     const s0 = (F.len * k) / n, s1 = (F.len * (k + 1)) / n, sm = (s0 + s1) / 2;
     let foot = Math.max(base, coveredTo(part, ...onWall(F, sm, 0.3)));
     const [x0, z0] = onWall(F, s0), [x1, z1] = onWall(F, s1);
-    for (const box of BLOCKERS) if (segmentInBox(box, x0, z0, x1, z1, 0.05)) foot = Math.max(foot, box.y1 + 0.03);
+    for (const box of HALL_BOXES) if (segmentInBox(box, x0, z0, x1, z1, 0.05)) foot = Math.max(foot, box.y1 + 0.03);
     const top = Math.min(ta + ((tb - ta) * s0) / F.len, ta + ((tb - ta) * s1) / F.len);
     if (foot > top - 0.05) continue;
     const last = out[out.length - 1];
@@ -242,7 +231,7 @@ export function wallPieces(part, a, b) {
 }
 
 // A part: its walls (each piece in its skin: concrete under the deck's level on the restaurant, windows from the first
-// storey over the ground before it, a closed plinth under them), the eave or the coping, the station's red band; its roof
+// storey over the ground before it, a closed plinth under them), the eave or the coping; its roof
 function buildPart(B, part) {
   const ring = outwardRing(part.ring);
   for (let i = 0; i < ring.length; i++) {
@@ -254,7 +243,7 @@ function buildPart(B, part) {
     for (const p of pieces) {
       // (the front: closed behind the door and the kiosk)
       const stretches = front ? frontStretches(F.len).filter((st) => st.to > p.s0 && st.from < p.s1).map((st) => ({ ...st, from: Math.max(st.from, p.s0), to: Math.min(st.to, p.s1) }))
-        : [{ from: p.s0, to: p.s1, windows: part.windows !== false }];
+        : [{ from: p.s0, to: p.s1, windows: part.windows !== false && !part.closed?.some(([x, z]) => Math.hypot(a[0] - x, a[1] - z) < 0.06) }];
       for (const st of stretches) {
         const s0 = st.from, s1 = st.to;
         if (s1 - s0 < 0.01) continue;
@@ -271,17 +260,16 @@ function buildPart(B, part) {
           face(B, bucketOf(skin), F, s0, s1, y0, Math.min(t0, cut), Math.min(t1, cut), uvc, 0);
           if (cut < Math.max(t0, t1)) face(B, bucketOf(skin), F, s0, s1, cut, Math.max(t0, cut), Math.max(t1, cut), uvw, half);
         }
-        // the eave (the restaurant: a dark fascia over the wall) or the station's coping, and its red band
+        // the eave (the restaurant: a dark fascia over the wall; the station: a brown one) or the slab's coping
         const ya = topAt(s0), yb = topAt(s1);
         if (part.id === 'deck') {
           // (the deck's edge: a timber fascia under its boards)
           if (p.foot < Math.min(ya, yb) - 0.6) slopedBox(B, F, s0, s1, 0, 0.06, ya - 0.55, ya, yb - 0.55, yb, C.timber);
         } else if (part.skin === 'timber') {
           if (p.foot < Math.min(ya, yb) - 0.4) slopedBox(B, F, s0, s1, -0.1, 0.55, ya - 0.38, ya + 0.06, yb - 0.38, yb + 0.06, C.eave);
-        } else {
+        } else if (part.skin === 'concrete') {
           if (p.foot < Math.min(ya, yb) - 0.3) slopedBox(B, F, s0, s1, -0.1, 0.12, ya - 0.22, ya + 0.08, yb - 0.22, yb + 0.08, C.coping);
-          if (part.skin === 'concrete' && p.foot < Math.min(ya, yb) - 1.3) slopedBox(B, F, s0, s1, 0, 0.05, ya - 1.25, ya - 0.45, yb - 1.25, yb - 0.45, C.band);
-        }
+        } else if (p.foot < Math.min(ya, yb) - 0.4) slopedBox(B, F, s0, s1, -0.1, 0.4, ya - 0.2, ya + 0.05, yb - 0.2, yb + 0.05, C.fascia);
       }
     }
   }
@@ -382,27 +370,103 @@ function buildDeck(B) {
   });
 }
 
-// The antenna mast on the tall block's roof: a lattice shaft (drawn as a slim pole with its legs), panels, a dish
-function buildMast(B) {
-  const T = partById('tower'), M = HOEHENWEG.mast, [x, z] = M.at;
-  // (the roof's height there: the plane through its corners, a little under it)
-  const y0 = roofPlane(T)(x, z) - 0.3, y1 = y0 + M.h;
-  const F = { a: [x, z], u: [1, 0], n: [0, 1], len: 1 };
-  for (const [s, o] of [[-0.45, -0.45], [0.45, -0.45], [0.45, 0.45], [-0.45, 0.45]]) slopedBox(B, F, s - 0.05, s + 0.05, o - 0.05, o + 0.05, y0, y0 + M.h * 0.7, y0, y0 + M.h * 0.7, C.mast);
-  for (let y = y0 + 1.5; y < y0 + M.h * 0.7; y += 2.4) for (const [s0, s1, o0, o1] of [[-0.5, 0.5, -0.47, -0.43], [-0.5, 0.5, 0.43, 0.47], [-0.47, -0.43, -0.5, 0.5], [0.43, 0.47, -0.5, 0.5]]) B.box('trim', F, s0, s1, o0, o1, y - 0.04, y + 0.04, C.mast);
-  B.box('trim', F, -0.12, 0.12, -0.12, 0.12, y0 + M.h * 0.7, y1, C.mast);
-  for (const [s, o] of [[0, -0.38], [0.36, 0.2], [-0.36, 0.2]]) B.box('trim', F, s - 0.16, s + 0.16, o - 0.06, o + 0.06, y1 - 4.2, y1 - 2.0, C.panel);
-  B.box('trim', F, -0.9, 0.9, -0.05, 0.05, y1 - 1.0, y1 - 0.9, C.mast);
-  B.box('trim', F, 0.35, 0.95, -0.25, 0.25, y0 + M.h * 0.55, y0 + M.h * 0.55 + 0.6, C.panel);
+// The lower section's mouth (HOEHENWEG.mouth): the blue lining from the hall's end out before the building, the plate beside
+// it where the hall behind is wider, the gable over it
+function mouthFrames() {
+  const H = HALLS.find((h) => h.mouth), a = H.pts[0], b = H.pts.at(-1), L = Math.hypot(b.x - a.x, b.z - a.z), d = [(b.x - a.x) / L, (b.z - a.z) / L];
+  // (`along`: s downhill from the hall, o to the left looking uphill; `across`: s to the right, o downhill)
+  return { L, rise: b.y - a.y, y: b.y, along: { a: [b.x, b.z], u: [-d[0], -d[1]], n: [d[1], -d[0]], len: L }, across: { a: [b.x, b.z], u: [-d[1], d[0]], n: [-d[0], -d[1]], len: 1 } };
 }
-/** A sloped part's roof as a plane through its corners (least squares): (x, z) → y */
-function roofPlane(part) {
-  const pts = part.ring, n = pts.length;
-  const mx = pts.reduce((s, q) => s + q[0], 0) / n, mz = pts.reduce((s, q) => s + q[1], 0) / n, my = pts.reduce((s, q) => s + cornerTop(part, q), 0) / n;
-  let sxx = 0, sxz = 0, szz = 0, sxy = 0, szy = 0;
-  for (const q of pts) { const dx = q[0] - mx, dz = q[1] - mz, dy = cornerTop(part, q) - my; sxx += dx * dx; sxz += dx * dz; szz += dz * dz; sxy += dx * dy; szy += dz * dy; }
-  const det = sxx * szz - sxz * sxz || 1, a = (sxy * szz - szy * sxz) / det, b = (szy * sxx - sxy * sxz) / det;
-  return (x, z) => my + a * (x - mx) + b * (z - mz);
+function buildMouth(B) {
+  const { L, rise, y, along: F, across: X } = mouthFrames(), M = HOEHENWEG.mouth.half, h = HALL.height, yo = y - rise;
+  for (const s of [-1, 1]) {
+    const [o0, o1] = s < 0 ? [-M - 0.3, -M] : [M, M + 0.3];
+    slopedBox(B, F, 0, L, o0, o1, y - 1, y + h, yo - 1, yo + h, C.blue);
+    // (the surround at the front, leaning out at its foot)
+    const P = (r, o, yy) => { const [x, z] = onWall(X, r * s, L + o); return [x, yy, z]; }, q = [P(M, 0.05, yo + h), P(M + 0.9, 0.05, yo + h), P(M + 1.3, 0.9, yo - 1), P(M, 0.9, yo - 1)];
+    B.quad('trim', ...(s > 0 ? [q[3], q[2], q[1], q[0]] : q), undefined, { colour: C.blue });
+    B.tri('trim', ...(s > 0 ? [P(M + 1.3, 0.9, yo - 1), P(M + 0.9, -0.6, yo - 1), P(M + 0.9, 0.05, yo + h)] : [P(M + 0.9, -0.6, yo - 1), P(M + 1.3, 0.9, yo - 1), P(M + 0.9, 0.05, yo + h)]), undefined, { colour: C.blue });
+    B.tri('trim', ...(s > 0 ? [P(M, 0, yo - 1), P(M, 0.9, yo - 1), P(M, 0.05, yo + h)] : [P(M, 0.9, yo - 1), P(M, 0, yo - 1), P(M, 0.05, yo + h)]), undefined, { colour: C.blue });
+  }
+  slopedBox(B, F, 0, L, -M - 0.3, M + 0.3, y + h - 0.15, y + h + 0.1, yo + h - 0.15, yo + h + 0.1, C.blue);
+  // (the hall behind is wider: its end beside the mouth)
+  B.box('trim', X, M, 3.75, 0, 0.25, y - 0.7, y + h + 0.1, C.plaster);
+  // the gable: a tiled saddle over the mouth, its white face, brown verges
+  const ridge = yo + h + 2.3, eave = yo + h + 0.45, half = M + 1.5, o0 = L - 2.2, o1 = L + 0.9;
+  const P = (r, o, yy) => { const [x, z] = onWall(X, r, o); return [x, yy, z]; };
+  B.quad('trim', P(-half + 0.35, L + 0.06, yo + h), P(half - 0.35, L + 0.06, yo + h), P(half - 0.35, L + 0.06, eave), P(-half + 0.35, L + 0.06, eave), undefined, { colour: C.blue });
+  B.tri('trim', P(-half + 0.35, L + 0.06, eave), P(half - 0.35, L + 0.06, eave), P(0, L + 0.06, ridge - 0.1), undefined, { colour: C.plaster });
+  for (const s of [-1, 1]) {
+    const q = [P(0, o0, ridge), P(0, o1, ridge), P(half * s, o1, eave), P(half * s, o0, eave)], up = s > 0 ? q : [...q].reverse();
+    B.quad('roof', ...up);
+    B.quad('trim', ...[...up].reverse().map(([a, b, c]) => [a, b - 0.14, c]), undefined, { colour: C.fascia });
+    const v = [P(0, o1, ridge - 0.14), P(half * s, o1, eave - 0.14), P(half * s, o1, eave), P(0, o1, ridge)];
+    B.quad('trim', ...(s > 0 ? v : [v[1], v[0], v[3], v[2]]), undefined, { colour: C.fascia });
+  }
+}
+
+// The east side: the row of small windows climbing with the roof, the bay window at the south end, the raised roof's glazed strip
+function buildEast(B) {
+  const pane = (F, s, w, y0, y1, o) => {
+    B.box('trim', F, s - w / 2 - 0.08, s + w / 2 + 0.08, o, o + 0.05, y0 - 0.08, y1 + 0.08, C.frame);
+    for (const [a, b] of [[s - w / 2, s - 0.03], [s + 0.03, s + w / 2]]) for (const [c, e] of [[y0, (y0 + y1) / 2 - 0.02], [(y0 + y1) / 2 + 0.02, y1]]) B.box('trim', F, a, b, o + 0.05, o + 0.06, c, e, C.pane);
+  };
+  const entry = partById('entry'), [n, s] = entry.ring, F = outFrame([n[0], n[1]], [s[0], s[1]], entry.ring), roof = roofPlane(entry), count = 8;
+  for (let k = 0; k < count; k++) {
+    const at = 1.5 + (k * (F.len - 3)) / (count - 1), [x, z] = onWall(F, at), y1 = roof(x, z) - 1.0;
+    if (y1 - 1.35 > groundHeight(...onWall(F, at, 0.5)) + 0.25) pane(F, at, 0.95, y1 - 1.25, y1, 0);
+  }
+  // the bay at the south end, hung on the wall over the slope
+  const south = partById('south'), W = outFrame([south.ring[2][0], south.ring[2][1]], [south.ring[3][0], south.ring[3][1]], south.ring), y = south.ring[3][2] - 3.3;
+  B.box('trim', W, 0.5, W.len - 0.5, 0, 1.3, y, y + 2.95, C.plaster);
+  B.box('trim', W, 0.3, W.len - 0.3, 0, 1.6, y + 2.95, y + 3.12, C.fascia);
+  B.box('trim', W, 1.0, W.len - 1.0, 1.3, 1.34, y + 0.95, y + 2.5, C.frame);
+  for (let k = 0; k < 3; k++) { const a = 1.08 + (k * (W.len - 2.16)) / 3; B.box('trim', W, a + 0.03, a + (W.len - 2.16) / 3 - 0.03, 1.34, 1.35, y + 1.03, y + 2.42, C.pane); }
+  // the glazed strip under the raised roof
+  const top = partById('hall-top'), [, a, b] = top.ring, G = outFrame([a[0], a[1]], [b[0], b[1]], top.ring), tp = roofPlane(top), bays = 9, foot = 666.25;
+  const yAt = (q) => tp(...onWall(G, q)) - 0.4;
+  slopedBox(B, G, 0.25, G.len - 0.25, 0, 0.05, foot - 0.1, yAt(0.25) + 0.1, foot - 0.1, yAt(G.len - 0.25) + 0.1, C.frame);
+  for (let k = 0; k < bays; k++) { const s0 = 0.35 + (k * (G.len - 0.7)) / bays, s1 = s0 + (G.len - 0.7) / bays - 0.1; slopedBox(B, G, s0, s1, 0.05, 0.06, foot, yAt(s0), foot, yAt(s1), C.pane); }
+  // the chimneys on the restaurant's roof
+  for (const at of HOEHENWEG.chimneys) {
+    const K = { a: at, u: wallFrame(HOEHENWEG.front.a, HOEHENWEG.front.b).u, n: wallFrame(HOEHENWEG.front.a, HOEHENWEG.front.b).n, len: 1 }, y0 = partById('restaurant').top;
+    B.box('trim', K, -0.45, 0.45, -0.4, 0.4, y0 - 0.1, y0 + 1.25, C.chimney);
+    B.box('trim', K, -0.55, 0.55, -0.5, 0.5, y0 + 1.25, y0 + 1.37, C.coping, { top: 'roof' });
+  }
+}
+
+// The antenna mast in the meadow: a steel tube getting slimmer upwards, dishes low on it, antenna panels half way up and at the top
+function buildMast(B) {
+  const { at: [x, z], h } = HOEHENWEG.mast, y = groundHeight(x, z), N = 8;
+  const tube = (r0, r1, a, b) => {
+    for (let k = 0; k < N; k++) {
+      const c = [k, k + 1].map((i) => [Math.cos((i / N) * Math.PI * 2), Math.sin((i / N) * Math.PI * 2)]), P = (i, r, yy) => [x + c[i][0] * r, yy, z + c[i][1] * r];
+      B.quad('trim', P(1, r0, a), P(0, r0, a), P(0, r1, b), P(1, r1, b), undefined, { colour: C.mast });
+    }
+  };
+  tube(0.9, 0.9, y - 1, y + 0.35);
+  tube(0.5, 0.36, y, y + h * 0.56);
+  tube(0.24, 0.17, y + h * 0.56, y + h * 0.8);
+  tube(0.1, 0.07, y + h * 0.8, y + h * 0.97);
+  tube(0.03, 0.02, y + h * 0.97, y + h);
+  const F = (k, n) => { const a = (k / n) * Math.PI * 2, d = [Math.cos(a), Math.sin(a)]; return { a: [x, z], u: [d[1], -d[0]], n: d, len: 1 }; };
+  const box = (Q, ...v) => B.box('trim', Q, ...v);
+  // (the dishes: a drum on an arm)
+  [[0.16, 0, 0.45], [0.25, 2, 0.5], [0.26, 5, 0.5], [0.31, 1, 0.3], [0.35, 4, 0.35], [0.36, 7, 0.35]].forEach(([at, k, r]) => {
+    const Q = F(k, 8), yy = y + h * at;
+    box(Q, -0.04, 0.04, 0.3, 0.85, yy - 0.04, yy + 0.04, C.mast);
+    box(Q, -r, r, 0.85, 1.15, yy - r * 0.45, yy + r * 0.45, C.panel);
+    box(Q, -r * 0.45, r * 0.45, 0.85, 1.15, yy - r, yy + r, C.panel);
+    box(Q, -r * 0.8, r * 0.8, 0.85, 1.15, yy - r * 0.8, yy + r * 0.8, C.panel);
+  });
+  // (the panels: three round the tube at two heights, three at the top; their arms)
+  for (const [at, len, out] of [[0.58, 1.9, 0.75], [0.68, 1.9, 0.6], [0.93, 1.5, 0.35]]) for (let k = 0; k < 3; k++) {
+    const Q = F(k + at, 3), yy = y + h * at;
+    box(Q, -0.03, 0.03, 0.05, out, yy + 0.3, yy + 0.36, C.mast);
+    box(Q, -0.03, 0.03, 0.05, out, yy + len - 0.36, yy + len - 0.3, C.mast);
+    box(Q, -0.15, 0.15, out, out + 0.12, yy, yy + len, C.panel);
+  }
+  for (const k of [0, 1]) box(F(k, 2), -0.03, 0.03, 0, 2.2, y + h * 0.635, y + h * 0.635 + 0.06, C.mast);
 }
 
 // --- Colliders -------------------------------------------------------------------------------------------------------------
@@ -427,43 +491,50 @@ export function ownColliders() {
   const restaurantSide = new Set(['deck', 'restaurant', 'wing']);
   for (const part of HOEHENWEG.parts) {
     if (restaurantSide.has(part.id)) continue;
-    const ring = outwardRing(part.ring), top = Math.min(...part.ring.map((q) => cornerTop(part, q)));
+    const ring = outwardRing(part.ring), ta = (q) => cornerTop(part, q);
     for (let i = 0; i < ring.length; i++) {
       const F = wallFrame(ring[i], ring[(i + 1) % ring.length]);
       if (F.len < 0.3) continue;
       const n = Math.max(1, Math.ceil(F.len / 0.5));
       let run = null;
-      const flush = () => { if (run) { const { lo } = groundAlong(F, run[0], run[1]); out.push(wallBox(F, run[0], run[1], lo - 1, top)); run = null; } };
+      const ya = ta(ring[i]), yb = ta(ring[(i + 1) % ring.length]), slope = Math.abs(yb - ya) > 0.8, topAt = (s) => ya + ((yb - ya) * s) / F.len;
+      // (nothing where the top lies level with the ground: the slab; a wall under a falling roof in pieces of 2.5 m)
+      const flush = () => { if (run) { const { lo } = groundAlong(F, run[0], run[1]), top = Math.min(topAt(run[0]), topAt(run[1])); if (top > lo + 0.55) out.push(wallBox(F, run[0], run[1], lo - 1, top)); run = null; } };
       for (let k = 0; k < n; k++) {
         const s0 = (F.len * k) / n, s1 = (F.len * (k + 1)) / n, [x0, z0] = onWall(F, s0), [x1, z1] = onWall(F, s1);
         // (free at the ground before it: no other volume there, no hall or portal crossing)
-        const free = coveredTo(part, ...onWall(F, (s0 + s1) / 2, 0.3)) === -Infinity && !BLOCKERS.some((b) => segmentInBox(b, x0, z0, x1, z1, 0.25));
+        const free = coveredTo(part, ...onWall(F, (s0 + s1) / 2, 0.3)) === -Infinity && !HALL_BOXES.some((b) => segmentInBox(b, x0, z0, x1, z1, 0.25));
+        if (run && slope && run[1] - run[0] > 2.4) flush();
         if (free) run = run ? [run[0], s1] : [s0, s1]; else flush();
       }
       flush();
     }
   }
-  // the halls' walls, just behind the lining (2.7 m left of the track, 5.4 m right), and the end wall where it is closed
+  // the halls' walls, just behind the lining, and the end wall where it is closed
   for (const h of HALLS) {
     const P = h.pts;
     for (let k = 1; k < P.length; k++) {
       const A = P[k - 1], Bq = P[k], L = Math.hypot(Bq.x - A.x, Bq.z - A.z) || 1, ux = (Bq.x - A.x) / L, uz = (Bq.z - A.z) / L;
-      const y0 = Math.min(A.y, Bq.y) - 0.5, y1 = Math.max(A.y, Bq.y) + 6.2, mx = (A.x + Bq.x) / 2, mz = (A.z + Bq.z) / 2;
-      for (const side of [-(2.7 + 0.2), 5.4 + 0.2]) out.push(box(mx - uz * side, mz + ux * side, L / 2 + 0.05, 0.2, ux, -uz, y0, y1));
+      const y0 = Math.min(A.y, Bq.y) - 0.5, y1 = Math.max(A.y, Bq.y) + HALL.height, mx = (A.x + Bq.x) / 2, mz = (A.z + Bq.z) / 2;
+      for (const side of [-(h.left + 0.2), h.right + 0.2]) out.push(box(mx - uz * side, mz + ux * side, L / 2 + 0.05, 0.2, ux, -uz, y0, y1));
     }
     for (const [i, open] of [[0, h.open0], [P.length - 1, h.open1]]) {
       if (open) continue;
       const q = P[i], A = P[Math.max(0, i - 1)], Bq = P[Math.min(P.length - 1, i + 1)], L = Math.hypot(Bq.x - A.x, Bq.z - A.z) || 1;
-      const ux = (Bq.x - A.x) / L, uz = (Bq.z - A.z) / L, sgn = i === 0 ? -1 : 1, mid = (5.4 - 2.7) / 2;
+      const ux = (Bq.x - A.x) / L, uz = (Bq.z - A.z) / L, sgn = i === 0 ? -1 : 1, mid = (h.right - h.left) / 2;
       // (across the track, 0.2 m beyond its end)
-      out.push(box(q.x + ux * 0.2 * sgn - uz * mid, q.z + uz * 0.2 * sgn + ux * mid, 0.2, (2.7 + 5.4) / 2 + 0.2, ux, -uz, q.y - 0.5, q.y + 6.2));
+      out.push(box(q.x + ux * 0.2 * sgn - uz * mid, q.z + uz * 0.2 * sgn + ux * mid, 0.2, (h.left + h.right) / 2 + 0.2, ux, -uz, q.y - 0.5, q.y + HALL.height));
     }
   }
+  // (beside the mouth, where the hall behind is wider; the mast)
+  const Mo = mouthFrames();
+  out.push(wallBox(Mo.across, HOEHENWEG.mouth.half, 3.75, Mo.y - 1, Mo.y + HALL.height, 0.25, 0.25));
+  { const [x, z] = HOEHENWEG.mast.at, g = groundHeight(x, z); out.push(box(x, z, 0.6, 0.6, 1, 0, g - 1, g + HOEHENWEG.mast.h)); }
   // the deck: its railing, the restaurant's front and the wing's wall over it, the kiosk, the hut
   const ring = deckRing();
   for (const [i, j] of [[1, 2], [2, 3], [3, 4]]) { const F = outFrame(ring[i], ring[j], ring); out.push(wallBox(F, 0, F.len, DECK - 0.3, DECK + 1.2, 0.3, 0)); }
   // (the walls on the deck: their faces on the deck's edge, the box reaching back into the building)
-  for (const [i, j] of [[0, 1], [4, 0]]) { const F = outFrame(ring[i], ring[j], ring); out.push(wallBox(F, 0, F.len, DECK - 0.3, 669.3, 0.4, 0.4)); }
+  for (const [i, j] of [[0, 1], [4, 0]]) { const F = outFrame(ring[i], ring[j], ring); out.push(wallBox(F, 0, F.len, DECK - 0.3, partById('restaurant').top, 0.4, 0.4)); }
   const Fr = HOEHENWEG.front, F = wallFrame(Fr.a, Fr.b), K = Fr.kiosk;
   out.push(wallBox(F, K.s0, K.s1, DECK - 0.3, DECK + K.h, K.depth, K.depth));
   const H = HOEHENWEG.hut, [hx, hz] = H.at;
@@ -485,13 +556,17 @@ export function buildHoehenweg(scene) {
   buildFront(B);
   buildStair(B);
   buildDeck(B);
+  buildMouth(B);
+  buildEast(B);
   buildMast(B);
+  flatRoof(B, HOEHENWEG.sheet.ring, HOEHENWEG.sheet.y, { bucket: 'roofLight' });
   M.decal = decalMaterial(atlasTexture());
   root.add(...B.meshes(M));
   carveStation(root, 'hoehenweg'); // (the rooms one walks through: js/parsenn-rooms.js)
   scene.add(root);
   scene.add(buildSnowFences()); // (the three snow fences west of the track below the station: js/snow-fences.js)
   addLevelArea(deckRing().flat(), DECK);
+  addLevelArea(partById('north-block').ring.flat(), partById('north-block').top);
   return settled('hoehenweg', { group: root, colliders: ownColliders() });
 }
 
