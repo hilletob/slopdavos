@@ -316,7 +316,8 @@ export const PLATZ = {
 // --- Arkadenplatz, Kulturplatz Davos ---------------------------------------------------------------------------------------
 // The square on the Promenade (OSM w110590701, "Roter Arkadenplatz", over the underground car park) with the arcaded
 // wings on its north (Promenade 58) and south sides and the Kulturplatz (Promenade 58C) closing it to the east. The
-// wings' roofs from swissBUILDINGS3D (tile 11/1745/1010, batches 13 and 3; heights over the square's level), the look
+// wings' roofs from swissBUILDINGS3D (tile 11/1745/1010, batches 13 and 3; heights over the square's level,
+// swissSURFACE3D's: the model's stand 2.5 m higher), the look
 // from the Kulturplatz's visualisation (kulturplatz-davos.ch): white rendered wings on tall square piers, a frieze with
 // painted panels over the arcades, red shop fronts behind them; the Kulturplatz a long brick hall between concrete
 // pilasters, glazed in its middle bays, under a light frieze; the square paved red, open to the Promenade, parasols over
@@ -335,18 +336,18 @@ export const ARKADEN = {
   paving: 0.18,
   wings: [
     // the north wing (Promenade 58): its arcade along the square from the Promenade round the curved corner
-    { kind: 'arcade', h: 9.9, ring: [-573.5, -113.0, -539.9, -103.3, -538.6, -102.2, -537.5, -100.4, -537.0, -98.5, -522.4, -94.2, -519.5, -104.0, -525.7, -114.7, -569.4, -127.4], arcade: [0, 4], street: [8, 0], open: true, casino: true, osm: 'w123380402' },
+    { kind: 'arcade', h: 7.4, ring: [-573.5, -113.0, -539.9, -103.3, -538.6, -102.2, -537.5, -100.4, -537.0, -98.5, -522.4, -94.2, -519.5, -104.0, -525.7, -114.7, -569.4, -127.4], arcade: [0, 4], street: [8, 0], open: true, casino: true, osm: 'w123380402' },
     // the south wing, along the square to the Kulturplatz
-    { kind: 'arcade', h: 9.65, ring: [-587.1, -62.5, -581.9, -48.8, -556.9, -41.5, -553.9, -38.4, -550.6, -36.8, -537.1, -43.4, -549.7, -54.8, -550.9, -53.7, -552.9, -53.1, -554.9, -53.2], arcade: [6, 10] },
-    { kind: 'arcade', h: 9.4, ring: [-582.4, -47.4, -581.9, -48.8, -587.1, -62.5, -590.8, -49.8] },
+    { kind: 'arcade', h: 6.95, ring: [-587.1, -62.5, -581.9, -48.8, -556.9, -41.5, -553.9, -38.4, -550.6, -36.8, -537.1, -43.4, -549.7, -54.8, -550.9, -53.7, -552.9, -53.1, -554.9, -53.2], arcade: [6, 10] },
+    { kind: 'arcade', h: 6.7, ring: [-582.4, -47.4, -581.9, -48.8, -587.1, -62.5, -590.8, -49.8] },
     // the Kulturplatz: its front the edge towards the square (from the south wing to the north wing)
-    { kind: 'brick', h: 9.4, ring: [-549.7, -54.8, -536.7, -99.5, -536.4, -98.8, -522.7, -94.8, -521.4, -99.3, -520.9, -99.2, -537.1, -43.4], front: 0 }
+    { kind: 'brick', h: 6.7, ring: [-549.7, -54.8, -536.7, -99.5, -536.4, -98.8, -522.7, -94.8, -521.4, -99.3, -520.9, -99.2, -537.1, -43.4], front: 0 }
   ],
-  arcadeDepth: 3.4, arcadeHigh: 7.2, pier: 0.9, pierStep: 3.4,
+  arcadeDepth: 3.4, arcadeHigh: 4.7, pier: 0.9, pierStep: 3.4,
   // the casino's front (m over the square's level, m out of the wall): the frosted panes to `pane`, the lit strip leaning
   // back from there to the fascia, `fascia` its foot and top; `out` how far the panes stand before the wall, `bay` their
   // width; the name `name` m wide; on the Promenade the panel from s0 to s1 (m from the arcade's corner), its screen
-  casino: { pane: 2.6, fascia: [3.3, 4.55], out: 0.55, bay: 1.7, name: 9.6, panel: { s0: 1.3, s1: 6.5, foot: 0.75, screen: 3.1, top: 5.2 }, globe: { r: 0.2, y: 4.7 } },
+  casino: { pane: 2.6, fascia: [3.3, 4.55], out: 0.55, bay: 1.7, name: 9.6, panel: { s0: 1.3, s1: 6.5, foot: 0.75, screen: 3.1, top: 5.2 }, globe: { r: 0.2, y: 4.0 } },
   // the parasols (SWISSIMAGE)
   parasols: [[-571.2, -93.4], [-574.8, -79.0], [-553.8, -80.8], [-561.4, -74.8]],
   exclude: [{ x: -546.6, z: -110.8, r: 1.5 }, { x: -555.7, z: -67.8, r: 1.5 }]

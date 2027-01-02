@@ -187,7 +187,7 @@ function simpleMaterials() {
   }
   {
     const sh = step(1500, V), v = V.sub(sh.mul(2000)), open = step(-500, v);
-    M.arcade = banded(vec3(0.74, 0.72, 0.69), lane(v, 0.15, 3.35).add(lane(v, 4.0, 6.3)).mul(sh).mul(open), 0.88, 0.35);
+    M.arcade = banded(vec3(0.74, 0.72, 0.69), lane(v, 0.15, 3.35).add(lane(v, 3.55, 4.5)).mul(sh).mul(open), 0.88, 0.35);
     M.arcade.emissiveNode = M.arcade.emissiveNode.add(arcadeLight(M.arcade.colorNode)); // (the paving stays without: it shares its shader)
   }
   M.brick = plain([0.36, 0.11, 0.065], 0.9);
@@ -468,7 +468,7 @@ function materials() {
     m.emissiveNode = lit(cellU, cellV, 37, 0.55).mul(glass).mul(glow.mul(1.2)).add(vec3(1.0, 0.85, 0.65).mul(glassH).mul(glow.mul(0.25)));
     M.platz = m;
   }
-  // The Arkadenplatz's wings: white render. v < 1500: the outer walls over the square: over the arcades (7.2 m) a
+  // The Arkadenplatz's wings: white render. v < 1500: the outer walls over the square: over the arcades (4.7 m) a
   // frieze with a painted panel every 6.8 m and a row of small dark openings under it. v ≥ 1500: the walls behind the
   // arcades (v − 2000): red shop fronts in bays of 3.4 m, a mullion and a transom each, the mezzanine's windows in red
   // frames over them
@@ -478,17 +478,17 @@ function materials() {
     const plaster = mix(vec3(0.72, 0.7, 0.67), vec3(0.79, 0.77, 0.74), weather.mul(0.8).add(noise(2.3).mul(0.2)));
     const red = vec3(0.4, 0.045, 0.02), glassC = vec3(0.03, 0.035, 0.04);
     const fu = fract(U.div(6.8)).mul(6.8), pid = floor(U.div(6.8));
-    const panel = box(fu, v, 3.0, 3.75, 7.85, 9.0).mul(open), panelIn = box(fu, v, 3.08, 3.67, 7.93, 8.92).mul(open);
-    const figure = smoothstep(0.32, 0.18, abs(fu.sub(3.375))).mul(smoothstep(8.05, 8.15, v)).mul(smoothstep(8.85, 8.7, v));
+    const panel = box(fu, v, 3.0, 3.75, 5.35, 6.5).mul(open), panelIn = box(fu, v, 3.08, 3.67, 5.43, 6.42).mul(open);
+    const figure = smoothstep(0.32, 0.18, abs(fu.sub(3.375))).mul(smoothstep(5.55, 5.65, v)).mul(smoothstep(6.35, 6.2, v));
     const pc = mix(vec3(0.5, 0.36, 0.1), vec3(0.08, 0.13, 0.3), step(0.5, hash(pid.add(4.1))));
-    const dot = box(fract(U.div(3.4)).mul(3.4), v, 1.55, 1.85, 7.45, 7.75).mul(open);
+    const dot = box(fract(U.div(3.4)).mul(3.4), v, 1.55, 1.85, 4.95, 5.25).mul(open);
     let cO = mix(plaster, vec3(0.3, 0.27, 0.22), panel.sub(panelIn));
     cO = mix(cO, mix(pc, vec3(0.75, 0.68, 0.55), figure.mul(0.7)), panelIn);
     cO = mix(cO, vec3(0.08, 0.08, 0.08), dot);
     const bu = fract(U.div(3.4)).mul(3.4), sb = floor(U.div(3.4));
     const shop = box(bu, v, 0.3, 3.1, 0.15, 3.35).mul(open), shopIn = box(bu, v, 0.42, 2.98, 0.15, 3.23).mul(open);
     const bars = smoothstep(0.04, 0.02, abs(bu.sub(1.7))).max(smoothstep(0.04, 0.02, abs(v.sub(2.55)))).mul(shopIn).mul(near);
-    const mez = box(bu, v, 0.6, 2.8, 4.0, 6.3).mul(open), mezIn = box(bu, v, 0.7, 2.7, 4.1, 6.2).mul(open);
+    const mez = box(bu, v, 0.6, 2.8, 3.55, 4.5).mul(open), mezIn = box(bu, v, 0.7, 2.7, 3.63, 4.42).mul(open);
     const mBar = smoothstep(0.035, 0.015, abs(bu.sub(1.7))).mul(mezIn).mul(near);
     let cS = mix(plaster, red, shop.sub(shopIn).max(mez.sub(mezIn)).max(bars).max(mBar));
     const glassS = shopIn.sub(bars).max(mezIn.sub(mBar)).max(0);
@@ -497,11 +497,11 @@ function materials() {
     const glass = glassS.mul(sh);
     m.roughnessNode = mix(float(0.88), float(0.1), glass);
     m.metalnessNode = glass.mul(0.5);
-    m.emissiveNode = lit(sb, step(3.8, v), 41, 0.75).mul(glass).mul(glow.mul(1.3)).add(vec3(1.0, 0.8, 0.55).mul(shopIn.sub(bars).max(0)).mul(sh).mul(smoothstep(0.45, 1.1, iGlow).mul(0.35))).add(arcadeLight(m.colorNode));
+    m.emissiveNode = lit(sb, step(3.45, v), 41, 0.75).mul(glass).mul(glow.mul(1.3)).add(vec3(1.0, 0.8, 0.55).mul(shopIn.sub(bars).max(0)).mul(sh).mul(smoothstep(0.45, 1.1, iGlow).mul(0.35))).add(arcadeLight(m.colorNode));
     M.arcade = m;
   }
   // The Kulturplatz: brick (0.25 × 0.075 m, staggered) between concrete pilasters every 5.8 m, a light frieze over it
-  // (from 7.8 m) with a small square recess every 2.9 m
+  // (from 5.4 m) with a small square recess every 2.9 m
   {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 });
     const v = V.add(step(V, -500).mul(1000));
@@ -510,7 +510,7 @@ function materials() {
     const brick = mix(vec3(0.3, 0.085, 0.05), vec3(0.42, 0.14, 0.08), hash(floor(bx).add(course.mul(31.7))).mul(fine).mul(0.7).add(weather.mul(0.3)));
     const wall = mix(brick, vec3(0.42, 0.38, 0.34), mortar.mul(0.8));
     const pu = fract(U.div(5.8)).mul(5.8), pil = step(pu, 0.75);
-    const frieze = step(7.8, v), recess = box(fract(U.div(2.9)).mul(2.9), v, 1.3, 1.6, 8.35, 8.75);
+    const frieze = step(5.4, v), recess = box(fract(U.div(2.9)).mul(2.9), v, 1.3, 1.6, 5.9, 6.3);
     let c = mix(wall, mix(vec3(0.46, 0.45, 0.43), vec3(0.52, 0.51, 0.49), weather), pil);
     c = mix(c, mix(vec3(0.5, 0.42, 0.31), vec3(0.56, 0.48, 0.36), weather), frieze);
     c = mix(c, vec3(0.2, 0.17, 0.13), recess.mul(frieze));
@@ -1373,16 +1373,16 @@ function buildArkaden(B, colliders) {
       const gEdge = Math.min(groundHeight(a[0], a[1]), groundHeight(b[0], b[1]), Y), bot = gEdge - 1;
       if (wing.kind === 'brick') {
         if (i === wing.front) {
-          // the Kulturplatz's front: brick between the pilasters, its four middle bays glazed up to 6.4 m
+          // the Kulturplatz's front: brick between the pilasters, its four middle bays glazed up to 4.4 m
           const bays = [];
           for (let k = 2; k <= 5; k++) bays.push([(k * 5.8 + 0.75) / L, ((k + 1) * 5.8) / L]);
           let t = 0;
           for (const [s0, s1] of bays) {
             const P0 = along([a, b], t), P1 = along([a, b], s0), Q = along([a, b], s1);
             B.wall('brick', P0[0], P0[1], P1[0], P1[1], bot, bot, parapet, parapet, n, u + t * L, Y);
-            B.wall('glass', P1[0] - n[0] * 0.25, P1[1] - n[1] * 0.25, Q[0] - n[0] * 0.25, Q[1] - n[1] * 0.25, bot, bot, Y + 6.4, Y + 6.4, n, u + s0 * L, Y);
-            B.wall('brick', P1[0], P1[1], Q[0], Q[1], Y + 6.4, Y + 6.4, parapet, parapet, n, u + s0 * L, Y);
-            B.cap('brick', [P1, Q, [Q[0] - n[0] * 0.25, Q[1] - n[1] * 0.25], [P1[0] - n[0] * 0.25, P1[1] - n[1] * 0.25]], Y + 6.4, -1);
+            B.wall('glass', P1[0] - n[0] * 0.25, P1[1] - n[1] * 0.25, Q[0] - n[0] * 0.25, Q[1] - n[1] * 0.25, bot, bot, Y + 4.4, Y + 4.4, n, u + s0 * L, Y);
+            B.wall('brick', P1[0], P1[1], Q[0], Q[1], Y + 4.4, Y + 4.4, parapet, parapet, n, u + s0 * L, Y);
+            B.cap('brick', [P1, Q, [Q[0] - n[0] * 0.25, Q[1] - n[1] * 0.25], [P1[0] - n[0] * 0.25, P1[1] - n[1] * 0.25]], Y + 4.4, -1);
             t = s1;
           }
           const P0 = along([a, b], t);

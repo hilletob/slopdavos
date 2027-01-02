@@ -155,7 +155,7 @@ test('the Arkadenplatz: the square between its arcaded wings and the Kulturplatz
   const centre = sq.reduce((s, p) => [s[0] + p[0] / sq.length, s[1] + p[1] / sq.length], [0, 0]);
   for (const w of ARKADEN.wings) {
     const pts = ringPoints(w.ring);
-    assert.ok(w.h > 8 && w.h < 11);
+    assert.ok(w.h > 6.5 && w.h < 7.6); // (swissSURFACE3D)
     // the arcades' edges run along the square, its centre on their outer side
     if (w.arcade) {
       assert.ok(w.arcade[0] >= 0 && w.arcade[1] <= pts.length && w.arcade[0] < w.arcade[1]);

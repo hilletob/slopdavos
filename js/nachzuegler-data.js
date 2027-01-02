@@ -204,7 +204,7 @@ lowerHouses('nachzuegler', HOUSES, STOREY); // (to their measured heights: js/ho
 // The Hockey Club Davos' training hall by the Eisstadion (2018, timber, Fanzun / Künzli Holz; over the former outdoor rink;
 // batch 3 of 11/1746/1011, about 2,900 m² at the ground): a flat box, its walls on the survey's outline at the ground
 // (closed, of opal polycarbonate behind a black frame of diagonals, a continuous zig-zag of `vees` V's on each wall), the
-// flat roof at the survey's −7.6 on its roof outline (an overhang of a metre) behind a dark fascia `fascia` m deep, PV on
+// flat roof at −10.3 (swissSURFACE3D; the buildings' model has −7.6) on its roof outline (an overhang of a metre) behind a dark fascia `fascia` m deep, PV on
 // the roof. Its walls in hallWalls()' order (outwardRing of `ground`): 0 the long south-east wall to the sports ground's
 // running track, 1 the short north-east wall to the Eisstadion, 2 the long north-west wall to the Eisbahnstrasse, 3 the
 // short south-west wall to the red hard court. The canopy: on wall 0 (the track's side, as the aerial photographs show it)
@@ -216,7 +216,7 @@ export const HALL = {
   exclude: [{ x: -298.2, z: -242.4, r: 3 }],
   roof: [[-295.9, -282.8], [-337.0, -230.8], [-300.5, -201.9], [-259.3, -253.8]],
   ground: [[-300.7, -203.3], [-260.8, -253.7], [-295.7, -281.4], [-335.6, -231.0]],
-  top: -7.6, fascia: 0.9,
+  top: -10.3, fascia: 0.9,
   vees: [10, 7, 10, 7], member: 0.42, proud: 0.32,
   canopy: { wall: 0, depth: 2.9, over: 0.35, post: 0.36 },
   deck: [{ wall: 0, depth: 2.5, h: 0.42 }, { wall: 3, depth: 1.5, h: 0.42 }],

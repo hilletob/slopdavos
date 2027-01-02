@@ -8,6 +8,14 @@ export const CHANGELOG = [
     date: '2027-01-02',
     models: [
       {
+        id: 'arkadenplatz-hoehe', shots: ['arkadenplatz-hoehe-halle'],
+        title: { de: 'Arkadenplatz und Aussenhalle', en: 'Arkadenplatz and the outer ice hall' },
+        text: {
+          de: 'Die Häuser am Arkadenplatz mit dem Kulturplatz und die Aussenhalle beim Eisstadion standen gut zweieinhalb Meter zu hoch. Sie haben jetzt die vermessene Höhe, und vom Platz aus sieht man wieder über die Dächer ins Dorf.',
+          en: 'The houses on the Arkadenplatz with the Kulturplatz and the outer hall by the ice stadium stood a good two and a half metres too high. They now have their surveyed height, and from the square one looks over the roofs into town again.'
+        }
+      },
+      {
         id: 'hoehenweg-station', shots: ['hoehenweg-station-terrasse'],
         title: { de: 'Station und Restaurant Höhenweg', en: 'Höhenweg station and restaurant' },
         text: {

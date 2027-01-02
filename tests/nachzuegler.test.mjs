@@ -200,10 +200,10 @@ test('the HCD training hall: its walls facing out, the canopy over the track, th
   for (const [x, z] of posts) {
     assert.ok(!pointInRing(HALL.ground, x, z) && toRing(HALL.ground, x, z) > HALL.canopy.post / 2 + 2, `a post at ${x.toFixed(1)}, ${z.toFixed(1)} against the wall`);
     assert.ok(pointInRing(RR, x, z) && toRing(RR, x, z) > HALL.canopy.post / 2, `a post at ${x.toFixed(1)}, ${z.toFixed(1)} off the roof`);
-    assert.ok(hallSoffit() - groundHeight(x, z) > 9, 'the clearance under the canopy');
+    assert.ok(hallSoffit() - groundHeight(x, z) > 7.5, 'the clearance under the canopy');
   }
   // the roof at the survey's height, a tall single storey over the ground; the deck and the doors on their walls
-  for (const [x, z] of HALL.ground) assert.ok(HALL.top - groundHeight(x, z) > 10 && HALL.top - groundHeight(x, z) < 15);
+  for (const [x, z] of HALL.ground) assert.ok(HALL.top - groundHeight(x, z) > 8 && HALL.top - groundHeight(x, z) < 12);
   for (const D of HALL.deck) assert.ok(D.wall >= 0 && D.wall < 4 && (D.wall !== HALL.canopy.wall || D.depth < HALL.canopy.depth - HALL.canopy.post));
   for (const [wi, s] of HALL.doors) assert.ok(s - HALL.door.w / 2 > 0.45 && s + HALL.door.w / 2 < walls[wi].len - 0.45, `a door off wall ${wi}`);
   const E = HALL.emblem;
