@@ -8,6 +8,14 @@ export const CHANGELOG = [
     date: '2027-01-02',
     models: [
       {
+        id: 'anmeldung-handy', fresh: 'text',
+        title: { de: 'Anmelden auf dem Handy', en: 'Signing in on the phone' },
+        text: {
+          de: 'Die Anmeldung passt jetzt auch über die Tastatur und aufs quer gehaltene Handy. Wer den Code in der Mail-App holt, findet das Feld dafür wieder, auch wenn die Seite inzwischen neu geladen wurde, und kann einen neuen Code anfordern. Sind die Minuten als Gast um, kommt die Frage nach der Anmeldung vor dem Laden der Stadt und nicht erst danach.',
+          en: 'The sign-in now fits above the keyboard and on a phone held sideways. If you fetch the code in your mail app, the field for it is still there, even if the page was loaded again meanwhile, and you can ask for a new code. Once the minutes as a guest are over, you are asked to sign in before the town is loaded and no longer after it.'
+        }
+      },
+      {
         id: 'handy-fluessig', fresh: 'text',
         title: { de: 'Flüssiger auf dem Handy', en: 'Smoother on the phone' },
         text: {
