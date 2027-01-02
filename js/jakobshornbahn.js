@@ -5,8 +5,8 @@ import { QUALITY } from './quality.js';
 // The Jakobshornbahn's stations after photographs of 2015 to 2024 (its cabins: js/lift-cabins.js):
 //  - the valley station in Davos Platz: a shell of big sage-green sheets that swells from its low back to the huge mouth in
 //    its glossy red rounded frame, on a grey foot with doors; in the mouth the steelwork: the slanting saddle girders the
-//    track ropes come in over, the two red wheels, columns, platforms with their rails, a red corrugated wall behind; at its
-//    side the white wing with the red entrance, the framed window, three flags;
+//    track ropes come in over, the two red wheels, columns, platforms with their rails, a red corrugated wall behind; round it
+//    the houses it grew into, the entrance in its red frame to the town (`wings`);
 //  - the machinery in the halls of Jschalp (js/jschalp.js), the red edge and the name on its old tower to the top.
 // In the terminals' frame (js/lift-terminals.js): the origin on the ground under the ropes' end, z along them outwards, x
 // across, `H` the ropes.
@@ -84,13 +84,12 @@ function machinery(k, { R, H, zb, zf, floor, top, slope = 0, half = R + 1.5, whe
 /** The valley station */
 export function jakobshornValley(t, { H, R, ground, near }) {
   const k = new Kit(), c = near ? 0 : 0.14, seg = near ? (FINE ? 6 : 3) : 2, low = Math.min(ground(-7, 3), ground(7, 3), ground(-7, -16), ground(7, -16), 0) - 0.8;
-  const zf = 4.4, zb = -17.2, y0 = 1.7, top = H + 6.2, hw = 8.6, floor = H - 8.85; // (the cabins are 3.4 m wide at 5 m from the middle: 7.35 m of mouth either side)
+  const zf = 11.3, zb = -2.6, y0 = 1.7, top = H + 6.2, hw = 8.6, floor = H - 8.85; // (the cabins are 3.4 m wide at 5 m from the middle: 7.35 m of mouth either side)
   const outer = rounded(-hw + c, y0 + c, hw - c, top - c, 2.7, seg), hole = rounded(-hw + 1.25, y0 + 1.15, hw - 1.25, top - 1.5, 1.3, seg), inner = rounded(-hw + 1.4, y0 + 1.3, hw - 1.4, top - 1.75, 1.15, seg);
-  const rear = rounded(-hw + 0.4 + c, y0 + c, hw - 0.4 - c, 9.6 - c, 2.2, seg), mid = outer.map(([x, y], i) => [x + (rear[i][0] - x) * 0.42, y + (rear[i][1] - y) * 0.34]);
+  const rear = rounded(-hw + 0.4 + c, y0 + c, hw - 0.4 - c, 13.1 - c, 2.5, seg); // (its roof falls straight to the houses behind: 0.37 m a metre in the survey)
   const m = near ? sage : plain(sage);
   // The shell: its edge at the frame, swelling back; the back wall
-  band(k, at(outer, zf - 0.9 - c), at(mid, -5), m, false, 10);
-  band(k, at(mid, -5), at(rear, zb + c), m, false, 12);
+  band(k, at(outer, zf - 0.9 - c), at(rear, zb + c), m, false, 13);
   k.face(at(rear, zb + c).reverse(), m, rear.map(([x, y]) => [x, y]).reverse());
   // The foot under it, doors and a window band in its front
   k.box(2 * hw - 1.6 - c, y0 + 0.3 - low, zf - zb - 2.6, 0, (y0 + 0.3 + low) / 2, (zf + zb) / 2 - 0.4, grey, { skip: 'tb' });
@@ -106,12 +105,13 @@ export function jakobshornValley(t, { H, R, ground, near }) {
   for (let i = 0; i < outer.length; i++) { const j = (i + 1) % outer.length; k.face([[...outer[i], zf], [...outer[j], zf], [...hole[j], zf], [...hole[i], zf]], red); }
   band(k, at(hole, zf), at(inner, zf - 1.5), red, true);
   const deep = rounded(-hw + 1.55, y0 + 1.3, hw - 1.55, 12.8, 1.25, seg); // (the ceiling falls with the shell)
-  band(k, at(inner, zf - 1.5), at(deep, -8.2), ribbed, true, 1);
+  band(k, at(inner, zf - 1.5), at(deep, -2.2), ribbed, true, 1);
+  band(k, at(deep, -2.2), at(deep, -8.2), ribbed, true, 1); // (on into the houses)
   k.face(at(deep, -8.2), dark);
   // The floor: the platform between and beside the lanes, red to the front; the stairs' flight at the back
-  for (const [a, b] of [[-hw + 1.4, -R - 1.95], [-R + 1.95, R - 1.95], [R + 1.95, hw - 1.4]]) if (b - a > 0.2) { k.box(b - a, 0.25, 11, (a + b) / 2, floor - 0.12, -2.6, grey); }
+  for (const [a, b] of [[-hw + 1.4, -R - 1.95], [-R + 1.95, R - 1.95], [R + 1.95, hw - 1.4]]) if (b - a > 0.2) { k.box(b - a, 0.25, 17.9, (a + b) / 2, floor - 0.12, 0.85, grey); }
   k.box(2 * hw - 3.4, 0.9, 0.25, 0, floor - 0.75, zf - 1.6, redMatt);
-  machinery(k, { R, H, zb: -7.9, zf: zf - 0.6, floor, top: 13, slope: 0.18, half: hw - 1.6, horn: false });
+  machinery(k, { R, H, zb: -7.9, zf: zf - 0.6, floor, top: (z) => 12.6 + Math.max(0, z + 2.2) * 0.28, slope: 0.18, half: hw - 1.6, horn: false });
   // the name on the frame's sill, the doors in the foot
   k.sign([[-2.6, y0 + 0.2, zf], [2.6, y0 + 0.2, zf], [2.6, y0 + 1.05, zf], [-2.6, y0 + 1.05, zf]], 'jakobshornSolid', red, { lift: 0.02 });
   const zd = zf - 1.68;
@@ -120,23 +120,88 @@ export function jakobshornValley(t, { H, R, ground, near }) {
   wings(k, H, ground, near);
   return k;
 }
-// The white wing with the red entrance and the framed window over it on the shell, the garage behind on the other side
+// What stands round the shell, on the survey's outlines and at the roof heights of swissSURFACE3D (2020), after photographs of
+// 2013 and 2021: to the town the glazed entrance in its tall red frame before the drive's block; beside it the house of dark
+// boards with the name on it and the ticket window under two little gables; on the other side the railway's offices, five
+// storeys of boarded bands between pink posts, a shop under a red band at their foot, a light wall and the stairs to the town.
+const boards = paint(0x5a3a26, 0.85, 0, KIND.SHEET), pink = paint(0xc08a80, 0.85), cream = paint(0xd9c6b8, 0.9), stone = paint(0x8d8a84, 0.95, 0), eaves = paint(0x4a3526, 0.85), board = paint(0x7a7c7c, 0.8, 0.05, KIND.SNOWED);
+const OFFICE = { roof: 14.8, floors: [3.0, 5.9, 8.8, 11.7] };
 function wings(k, H, ground, near) {
-  const c = near ? 0 : 0.12, box = (x0, x1, z0, z1, h, m, roof) => { const f = Math.min(ground(x0, z0), ground(x1, z0), ground(x0, z1), ground(x1, z1), 0) - 0.8; k.box(x1 - x0 - c, h - f - c, z1 - z0 - c, (x0 + x1) / 2, (h + f) / 2, (z0 + z1) / 2, m, { skip: 'b' }); k.box(x1 - x0 + 0.5 - c, 0.28, z1 - z0 + 0.5 - c, (x0 + x1) / 2, h + 0.06, (z0 + z1) / 2, roof); };
-  const roof = near ? paint(0x9b9e9c, 0.8, 0.05, KIND.SNOWED) : paint(0xb5b7b6, 0.8);
-  box(-14.6, -7.4, -16.6, 0.4, 4.1, white, roof);
-  box(7.4, 20.3, -16.8, 0.4, 4.3, grey, roof);
+  const c = near ? 0 : 0.12, flat = (m) => (near ? m : plain(m));
+  const wall = (a, b, y0, y1, m) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); k.face([[a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]]], flat(m), [[0, 0], [l, 0], [l, 1], [0, 1]]); };
+  // (`plan` counter-clockwise from above, +x to the right and -z up; the roof slab `o` over the walls)
+  const block = (plan, top, m, o, lid = board, edge = eaves) => {
+    const f = Math.min(...plan.map(([x, z]) => ground(x, z)), 0) - 0.8, n = plan.length, xs = plan.map((p) => p[0]), zs = plan.map((p) => p[1]), mx = (Math.min(...xs) + Math.max(...xs)) / 2, mz = (Math.min(...zs) + Math.max(...zs)) / 2;
+    const grown = (d) => plan.map(([x, z]) => [x + Math.sign(x - mx) * d, z + Math.sign(z - mz) * d]), P = grown(-c), R = grown(o - c), t = top - c;
+    for (let i = 0; i < n; i++) wall(P[i], P[(i + 1) % n], f, t - 0.3, typeof m === 'function' ? m(i) : m);
+    k.face(R.map(([x, z]) => [x, t, z]), flat(lid));
+    for (let i = 0; i < n; i++) { const a = R[i], b = R[(i + 1) % n]; k.face([[a[0], t - 0.3, a[1]], [b[0], t - 0.3, b[1]], [b[0], t, b[1]], [a[0], t, a[1]]], edge); }
+    if (o > 0.1) k.face([...R].reverse().map(([x, z]) => [x, t - 0.3, z]), edge);
+  };
+  /** A pane (or anything flat) `out` before the wall from a to b: from s0 to s1 along it, y0 to y1 */
+  const on = (a, b, s0, s1, y0, y1, m, { out = 0.05, n = 0, sign = null } = {}) => {
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l, P = [[s0, y0], [s1, y0], [s1, y1], [s0, y1]].map(([q, y]) => [a[0] + ux * q - uz * out, y, a[1] + uz * q + ux * out]);
+    if (sign) k.sign(P, sign, m, { lift: 0.01 }); else k.face(P, m, [[0, 0], [n || 1, 0], [n || 1, 1], [0, 1]]);
+  };
+  // The drive's block behind the shell
+  block([[-4.4, -2.6], [4.4, -2.6], [4.4, -17.7], [-4.4, -17.7]], 16.5, grey, 0, board, redMatt);
+  // The boarded house
+  const TIMBER = [[-8.3, -2.6], [-4.4, -2.6], [-4.4, -16.7], [-12.9, -16.5], [-12.9, -8.8], [-10.3, -8.7], [-10.3, -2.6]];
+  block(TIMBER, 14.3, boards, 0.55);
+  // The offices, the stairs, the terrace before them on the town's side, the shop
+  block([[4.4, -0.9], [20.9, -0.9], [20.9, -13.3], [13.5, -13.3], [13.5, -15.7], [4.4, -15.7]], OFFICE.roof, (i) => (i === 0 || i === 1 || i === 2 ? boards : cream), 0.5);
+  block([[11.1, -15.6], [13.5, -15.6], [13.5, -17.8], [11.1, -17.8]], 15.5, cream, 0.25);
+  block([[13.5, -13.3], [20.9, -13.3], [20.9, -17.5], [13.5, -17.5]], 3.75, stone, 0, board, stone);
+  block([[9, 3.3], [20.8, 3.3], [20.8, -0.9], [9, -0.9]], 3.0, pink, 0.35, board, redMatt);
+  // (the garage under the yard on the other side, its front to the car park)
+  block([[-15.4, 1.0], [-8.3, 1.0], [-8.3, -2.6], [-15.4, -2.6]], 3.62, white, 0, board, white);
+  // The entrance: the red frame, standing out from the block
+  const gl = Math.max(ground(0, -18.4), ground(-4, -18.4), ground(4, -18.4)), zo = -18.55, zi = -18.05, y1 = 17, seg = FINE ? 5 : 2;
+  const F = rounded(-4.55 + c, gl - 1, 4.55 - c, y1 - c, 1.05, near ? seg : 1), I = rounded(-3.5, gl - 1, 3.5, y1 - 1.05, 0.45, near ? seg : 1);
+  band(k, at(F, -17.6), at(F, zo + c), flat(red));
+  for (let i = 0; i < F.length; i++) { const j = (i + 1) % F.length; k.face([[...I[i], zo + c], [...I[j], zo + c], [...F[j], zo + c], [...F[i], zo + c]], flat(red)); }
+  k.face([[3.5, gl - 1, zi], [-3.5, gl - 1, zi], [-3.5, y1 - 1.05, zi], [3.5, y1 - 1.05, zi]], near ? pane : dark, [[0, 0], [4, 0], [4, 1], [0, 1]]);
+  // (the offices' bands of windows, near and far: they make the house)
+  const pillars = (a, b, n, floors) => {
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]), w = l / n;
+    for (const y of floors) for (let i = 0; i < n; i++) on(a, b, i * w + 0.25, (i + 1) * w - 0.25, y + 1.15, y + 2.55, near ? pane : dark, { n: 3, out: near ? 0.05 : 0.02 });
+    if (near) for (let i = 0; i <= n; i++) { const q = Math.max(0.15, Math.min(l - 0.15, i * w)) / l, x = a[0] + (b[0] - a[0]) * q, z = a[1] + (b[1] - a[1]) * q, f = Math.min(ground(x, z), 0) - 0.8; k.box(0.36, OFFICE.roof - 0.3 - f, 0.36, x, (OFFICE.roof - 0.3 + f) / 2, z, pink, { skip: 'tb' }); }
+  };
+  pillars([8.9, -0.9], [20.9, -0.9], 3, OFFICE.floors);
+  pillars([20.9, -0.9], [20.9, -13.3], 3, OFFICE.floors);
+  pillars([20.9, -13.3], [13.5, -13.3], 2, OFFICE.floors.slice(0));
   if (!near) return;
-  const y = Math.max(0, ground(-11, 1)) + 0.02, z = 0.42, F = rounded(-13.3, y - 0.5, -8.7, y + 3.5, 0.02, 1), I = rounded(-12.75, y - 0.5, -9.25, y + 2.95, 0.45, FINE ? 4 : 2);
-  k.box(4.6, 4.0, 0.5, -11, y + 1.5, z - 0.05, red);
-  k.face(at(I, z + 0.21), pane, I.map(([px, py]) => [(px + 12.75) / 0.875, (py - y + 0.5) / 3.45]));
-  for (let i = 0; i < F.length; i++) if (i % 2) k.bar([...F[i], z + 0.22], [...F[(i + 1) % F.length], z + 0.22], 0.1, 0.1, red);
-  k.sign([[-13, 4.2, z + 0.1], [-9, 4.2, z + 0.1], [-9, 5.3, z + 0.1], [-13, 5.3, z + 0.1]], 'jakobshornSolid', paint(0x9f141b, 0.5), { lift: 0.02 });
-  for (const x of [-13.9, -8.1]) k.box(0.5, 0.12, 0.2, x, y + 2.7, z + 0.1, lamp);
-  // the framed window on the shell's flank (photograph 074)
-  const bx = -8.62;
-  k.box(0.3, 3.4, 2.6, bx, 7.6, -1.4, red); k.box(0.34, 2.6, 1.8, bx - 0.02, 7.6, -1.4, paint(0x35536f, 0.3, 0.1));
-  // three flags, beside the entrance (not before the mouth: the cabins of the left lane came out through them)
+  // The glazing's bars, the plan of the runs on its board, the doors, the name
+  for (let i = 1; i < 4; i++) k.box(0.09, y1 - 1.05 - gl - 4.7, 0.08, -3.5 + i * 1.75, (y1 - 1.05 + gl + 4.7) / 2, zi - 0.03, dark, { skip: 'tb' });
+  for (let i = 0; i < 6; i++) k.box(7, 0.09, 0.08, 0, gl + 4.7 + (i * (y1 - 1.05 - gl - 4.7)) / 6, zi - 0.03, dark);
+  const E0 = [3.5, zi], E1 = [-3.5, zi];
+  on(E0, E1, 0, 7, gl + 4.75, gl + 6.2, dark, { out: 0.09 }); on(E0, E1, 0.5, 6.5, gl + 4.85, gl + 6.1, dark, { out: 0.1, sign: 'jakobshornSolid' });
+  on(E0, E1, 0, 7, gl + 2.95, gl + 4.7, dark, { out: 0.1 }); on(E0, E1, 1.5, 5.3, gl + 3.1, gl + 4.55, paint(0x8fb4cf, 0.4), { out: 0.13 });
+  for (const q of [1.75, 3.5, 5.25]) k.box(0.1, 2.95, 0.1, 3.5 - q, gl + 1.47, zi - 0.04, dark);
+  for (const x of [-2.4, 0, 2.4]) k.box(0.7, 0.07, 0.25, x, gl + 2.88, zi - 0.3, lamp);
+  // The boarded house to the town: a stone foot, a red door, the windows one over the other beside the frame, the name, the tickets
+  const T0 = [-4.55, -16.7], T1 = [-12.9, -16.5], gt = Math.max(ground(-8, -17), ground(-12, -17));
+  on(T0, T1, 0, 8.35, gt - 0.8, gt + 2.6, stone, { out: 0.04 }); on(T0, T1, 0.15, 1.85, gt, gt + 2.7, red, { out: 0.07 }); on(T0, T1, 0.35, 1.65, gt + 0.15, gt + 2.1, pane, { out: 0.09, n: 2 });
+  for (let i = 0; i < 4; i++) { const y = gt + 3.3 + i * 1.75; on(T0, T1, 0.15, 2.05, y - 0.1, y + 1.1, STEEL.white, { out: 0.05 }); on(T0, T1, 0.27, 1.93, y, y + 1.0, pane, { out: 0.07, n: 2 }); }
+  on(T0, T1, 2.6, 8.0, 12.35, 13.3, { ...boards, k: 0 }, { out: 0.06, sign: 'jakobshornFront' });
+  for (const [a, b, n] of [[TIMBER[3], TIMBER[4], 2], [TIMBER[5], TIMBER[6], 2], [TIMBER[4], TIMBER[5], 1]]) {
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) / n, g = Math.max(ground(a[0] - 0.3, a[1]), ground(b[0] - 0.3, b[1]));
+    for (let i = 0; i < n; i++) for (let j = 0; j < 4; j++) { const y = g + 1.0 + j * 2.6; on(a, b, (i + 0.5) * l - 0.75, (i + 0.5) * l + 0.75, y - 0.08, y + 1.28, STEEL.white, { out: 0.04 }); on(a, b, (i + 0.5) * l - 0.65, (i + 0.5) * l + 0.65, y, y + 1.2, pane, { out: 0.06, n: 2 }); }
+  }
+  // (the ticket window under its two gables)
+  k.box(4.3, 3.2, 1.7, -10.5, gt + 0.8, -17.35, stone, { skip: 'bf' }); k.box(3.7, 1.15, 0.06, -10.5, gt + 1.65, -18.23, pane, { skip: 'f' }); k.box(4.1, 0.1, 0.5, -10.5, gt + 1.02, -18.35, grey);
+  for (const e of [-1, 1]) {
+    const x = -10.5 + e * 1.15, y = gt + 2.45, top = gt + 3.6, z0 = -18.75, z2 = -16.6;
+    k.face([[x + 1.15, y, z0 + 0.3], [x - 1.15, y, z0 + 0.3], [x, top - 0.08, z0 + 0.3]], boards, [[0, 0], [2.3, 0], [1.15, 1]]);
+    for (const q of [-1, 1]) { const P = [[x + q * 1.3, y - 0.13, z2], [x + q * 1.3, y - 0.13, z0], [x, top, z0], [x, top, z2]]; k.face(q > 0 ? P : [...P].reverse(), board); k.face((q > 0 ? [...P].reverse() : P).map(([a, b, d]) => [a, b - 0.1, d]), eaves); }
+  }
+  // The light wall's and the stairs' few windows, the offices' door on the terrace
+  for (const y of [5.6, 8.5, 11.4]) { on([11.1, -15.7], [4.4, -15.7], 2.2, 3.5, y, y + 1.3, pane, { n: 2 }); on([13.5, -17.8], [11.1, -17.8], 0.8, 1.6, y + 0.9, y + 2.1, pane); }
+  // The shop's windows under the red band, its name
+  on([9, 3.3], [20.8, 3.3], 0.4, 11.4, 0.25, 2.25, pane, { n: 8 }); on([20.8, 3.3], [20.8, -0.9], 0.4, 3.8, 0.25, 2.25, pane, { n: 3 });
+  k.box(12.7, 0.62, 0.12, 14.9, 2.78, 3.72, red); on([9, 3.72], [20.8, 3.72], 4.4, 7.4, 2.5, 3.05, red, { out: 0.08, sign: 'skiRent' });
+  on([-15.4, 1.0], [-8.3, 1.0], 1.0, 6.0, 2.2, 2.9, pane, { n: 5 });
+  // three flags, beside the shell (not before the mouth: the cabins of the left lane came out through them)
   for (const [x, m] of [[-17.2, paint(0x27437a, 0.8)], [-15.2, paint(0xd8627c, 0.8)], [-13.2, paint(0x27437a, 0.8)]]) {
     const gz = 9, g = ground(x, gz);
     k.tube([[x, g - 0.3, gz], [x, g + 7.2, gz]], [0.06, 0.045], STEEL.white, { sides: 6 });
@@ -144,6 +209,10 @@ function wings(k, H, ground, near) {
     k.sign([[x + 1.05, g + 3.3, gz + 0.02], [x + 1.05, g + 6.7, gz + 0.02], [x + 0.35, g + 6.7, gz + 0.02], [x + 0.35, g + 3.3, gz + 0.02]], 'jakobshornSolid', m, { lift: 0.01 });
   }
 }
+/** What the player walks against, in the station's frame: the outlines of the houses, the shell's foot */
+export const JAKOBSHORN_VALLEY = [
+  [[-4.55, -18.5], [4.55, -18.5], [4.4, -15.7], [11.1, -15.7], [11.1, -17.8], [13.5, -17.8], [13.5, -17.5], [20.9, -17.5], [20.9, 3.3], [9, 3.3], [9, -0.9], [7.9, -0.9], [7.9, 9.6], [-7.9, 9.6], [-7.9, -2.6], [-10.3, -2.6], [-10.3, -8.7], [-12.9, -8.8], [-12.9, -18.2], [-8.3, -18.2], [-8.3, -16.7], [-4.55, -16.7]]
+];
 
 /** Jschalp, Sektion 1's end: the steelwork in the hall behind its red portal (js/jschalp.js) */
 export function jschalpTop(t, { H, R, near }) {

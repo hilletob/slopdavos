@@ -236,12 +236,14 @@ export const LETTERS = {
   sprayed: { at: [776, 524, 240, 108], draw: sprayed },
   jakobshorn: { at: [408, 900, 616, 124], draw: outline },
   count1: { at: [408, 836, 48, 56], draw: counts('1') }, count2: { at: [456, 836, 48, 56], draw: counts('2') }, count3: { at: [504, 836, 48, 56], draw: counts('3') }, count4: { at: [552, 836, 48, 56], draw: counts('4') }, // (1 to 4 side by side: the Jakobshornbahn's cabins, by the instance's `pose`)
-  schifer: row('Schifer 1560 m', 0, 640, 420, 64, { font: `500 46px Georgia, serif`, ink: '#8a3b22' }),
+  schifer: row('Obersäss', 0, 640, 420, 64, { font: `700 54px Optima, Georgia, serif`, ink: '#f4f2ec' }),
   timetable: { at: [420, 640, 384, 192], draw: timetable },
   notice: { at: [804, 640, 110, 160], draw: notice },
   rules: { at: [914, 640, 110, 160], draw: rules },
   slow: { at: [804, 800, 160, 100], draw: slowDown },
   jakobshornSolid: row('JAKOBSHORN', 600, 836, 200, 60, { font: `800 40px ${SANS}`, ink: '#ffffff' }),
+  jakobshornFront: row('Jakobshorn', 640, 164, 384, 72, { font: `italic 900 62px ${SANS}`, ink: '#d5202a' }),
+  skiRent: row('SKI & SNOWBOARD', 836, 340, 184, 40, { font: `700 30px ${SANS}`, ink: '#ffffff' }),
   swoosh: { at: [0, 704, 420, 110], draw: swoosh },
   // (0 to 31, eight a row, 51 x 48 px each: the pylons' number plates)
   numbers: { at: [0, 832, 408, 192], draw: numbers }

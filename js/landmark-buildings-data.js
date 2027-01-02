@@ -154,7 +154,7 @@ export const KONGRESS = {
     { kind: 'eau', h: 13.2, ring: [124.5, -528.9, 104.6, -551.3, 94.5, -542.4, 114.4, -520] },
     { kind: 'gisel', h: 12.75, ring: [150.5, -623.7, 149.3, -625.5, 131.8, -624.1, 132.1, -621.9, 126.5, -621.4, 121.5, -617, 128.9, -608.7, 132.8, -612.1, 133.9, -610.9, 149.5, -624.8] },
     { kind: 'gisel', h: 12.75, ring: [142.5, -601, 137.3, -606.9, 133.4, -603.5, 134.6, -602.3, 135, -602.7, 139.8, -597.2, 140.8, -598.1, 140.1, -598.9] },
-    { kind: 'eau', h: 11.9, ring: [105, -550.9, 105.8, -551.7, 99.3, -559, 84, -545.5, 96.5, -531.3, 100.9, -535.1, 94.5, -542.4, 104.6, -551.3] },
+    { kind: 'eau', h: 11.9, ring: [105, -550.9, 105.8, -551.7, 99.3, -559, 84, -545.5, 90.3, -538.3, 94.7, -542.2, 104.6, -551.3] },
     { kind: 'gisel', h: 11.65, ring: [121.5, -617, 122.2, -617.5, 118.9, -621.2, 118.5, -620.8, 120, -619.1, 111.5, -611.6, 138.5, -581.1, 147.3, -588.8, 140.1, -597.4, 139.8, -597.2, 135, -602.7, 134.6, -602.3] },
     { kind: 'eau', h: 10.95, ring: [99.1, -558.9, 93.1, -565.7, 76, -550.6, 84.7, -540.9, 86.6, -542.5, 84, -545.5] },
     { kind: 'gisel', h: 10.65, ring: [125.3, -569, 118.7, -563.1, 137.2, -542.4, 143.7, -548.2] },
@@ -169,7 +169,8 @@ export const KONGRESS = {
     // (up to the slide's court: the slide's tower of the survey of 2014 that stood in it is gone)
     { kind: 'gisel', h: 8.9, ring: [123.2, -530.4, 124.5, -528.9, 129.2, -521.8, 133.1, -525.3, 126.2, -533.1] },
     { kind: 'eau', h: 8.45, ring: [105, -550.9, 111.5, -543.5, 114.6, -546.2, 107.9, -553.8] },
-    { kind: 'eau', h: 8.9, ring: [100.9, -535.1, 96.5, -531.3, 86.6, -542.5, 85.8, -541.9, 109.3, -515.4, 114.4, -520] },
+    // (the bath house at the pool up to its roof terrace: js/eau-la-la.js builds it)
+    { kind: 'eau', h: 9.1, house: true, ring: [89.8, -537.8, 94.7, -542.2, 114.4, -520, 109.5, -515.7] },
     { kind: 'eau', h: 8.5, ring: [77.9, -582.6, 72.3, -588.9, 69.9, -586.8, 78.5, -577.1, 79.3, -577.8, 76.3, -581.2] },
     { kind: 'eau', h: 8.55, ring: [94, -569.3, 87.1, -577.1, 84.8, -575, 91.7, -567.2] },
     { kind: 'canopy', h: 8, ring: [68.2, -597.8, 67.2, -589.8, 69.9, -586.8, 72.3, -588.9, 77.9, -582.6, 87.8, -591.4, 79.1, -601.2, 76.3, -599.1, 71.4, -597.8] },
@@ -183,11 +184,9 @@ export const KONGRESS = {
   entrance: { from: 0.32, to: 0.62, overhang: 3.5 },
   // The eau-là-là's glazing: its walls facing the pool and the park (outward normal within 55° of south-west)
   eauGlassDir: [-0.749, 0.664],
-  // The heated outdoor pool (its basin in the cadastral survey: one swims out of the hall into it), the whirlpool on the
-  // roof terrace, and the slide's two bends in the court between the hall and the annex (SWISSIMAGE 2025): out of the
+  // The heated outdoor pool (its basin in the cadastral survey: one swims out of the hall into it), and the slide's two bends in the court between the hall and the annex (SWISSIMAGE 2025): out of the
   // hall's wall at `from`, round the first and the other way round the second
   pool: [82.44, -529.07, 83.46, -530.13, 84.82, -530.7, 85.8, -530.76, 88.45, -530.36, 91.03, -529.66, 93.47, -528.68, 95.77, -527.43, 97.59, -529.01, 100.51, -525.75, 99.22, -524.59, 100.57, -523.11, 101.82, -521.5, 102.34, -520.07, 102.35, -519.05, 102.07, -518.07, 101.22, -516.88, 100.01, -516.13, 98.61, -515.9, 96.03, -516.25, 93.52, -516.91, 91.42, -517.72, 89.41, -518.74, 87.44, -520.02, 85.61, -521.51, 83.92, -523.25, 82.44, -525.18, 81.91, -526.61, 81.91, -527.63],
-  whirlpool: { x: 102.7, z: -528, r: 2.0 },
   slide: { from: [123.2, -529.2], bends: [{ x: 123.6, z: -522 }, { x: 126.9, z: -515.8 }], r: 3.45, top: 8.0, bottom: 1.2, tube: 0.65 },
   // the slabs on the annex's roof: a cross in its grid, round its middle [x, z], half lengths along and across
   slabs: { at: [112.4, -503.4], arms: [[7.2, 3.1], [4.6, 5.4]] },

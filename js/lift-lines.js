@@ -15,6 +15,7 @@ import { APART, LEAD, barMatrices, towLine, towParty, towRide, towedKit } from '
 import { CABINS, GONDOLA_DROP, cabinDropOf, cabinId, cabinKit } from './lift-cabins.js';
 import { PYLONS, pylonKit, pylonType, trainKit } from './lift-pylons.js';
 import { STATION_H, chairStation, stationBoxes, stationStyle } from './lift-stations.js';
+import { MEIERHOF, chairHall } from './meierhoftaelli.js';
 import { terminalKit } from './lift-terminals.js';
 import { at, linesSphere, polyline, shuttle, vehicleMaterial } from './lift-track.js';
 import { QUALITY } from './quality.js';
@@ -314,6 +315,8 @@ export function buildRopeways(group, { supportsOf, gaugeOf, sags, terminals, rop
       const free = (x, z) => !walls.some((b) => inFlatRing(b.ring, e.x + x * cos + z * sin, e.z - x * sin + z * cos)), room = (x, z, a, b) => [[0, 0], [-a, -b], [a, -b], [-a, b], [a, b]].every(([p, q]) => free(x + p, z + q));
       const beside = (d) => Math.abs(ground(d * (half + 5), -half)) + (room(d * (half + 5), -half - 0.6, 2.2, 1.8) ? 0 : 50), second = meets(e.valley ? r.supports[0] : r.supports.at(-1)) && e.valley;
       const o = { G: gauge, L: e.L, seats: r.occupancy || 2, valley: e.valley, ground, hut: second || Math.min(beside(1), beside(-1)) > 40 ? 0 : beside(1) <= beside(-1) ? 1 : -1 };
+      const hall = r.id === MEIERHOF.lift && e.valley; // (the hall for the chairs beside it, the control room in it)
+      if (hall) { o.hut = 0; const at = MEIERHOF.origin; stations.push({ x: at.x, y: at.y, z: at.z, yaw: at.yaw, kit: chairHall }); }
       o.gates = e.valley && [-1, 1].every((d) => room(d * half * 0.6, -half - 5, half * 0.6, 1.5)); // (none where a house stands)
       stations.push({ x: e.x, y: e.ground, z: e.z, yaw: e.yaw, kit: (near) => chairStation(stationStyle(r), { ...o, near }) });
       for (const [x, z, hx, hz, h] of stationBoxes(stationStyle(r), o)) {

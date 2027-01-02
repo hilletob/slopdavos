@@ -15,7 +15,7 @@ import { QUALITY } from './quality.js';
 // name and the mountain's line on the gable, green machinery in the mouth) and top station on Jatzmeder (the low timber
 // restaurant with the gondolas' shed), the Pischabahn's raked concrete hall by the Flüela road and its brown one at the
 // top (with the Bergrestaurant Pischa and its terrace), the Parsennhüttenbahn's valley hall behind the Parsennhütte and its top on the Weissfluhjoch, the Schiferbahn's
-// white gabled valley station, the Gipfelbahn's on the Weissfluhgipfel; and the drive hall of the
+// middle station Obersäss, brown logs on concrete, the Gipfelbahn's on the Weissfluhgipfel; and the drive hall of the
 // T-bar to the Strelapass below the Strelaberg with its ticket house.
 // Each on its mapped footprint, in the terminal's frame (js/lift-terminals.js): the origin on the ground under the rope's
 // end, z along the rope outwards, x across; `H` the rope.
@@ -35,7 +35,7 @@ const SITES = {
   'Pischabahn|top': { osm: 'w255808856', build: pischaTop },
   'Strelaberg-Strelapass|valley': { osm: 'w1528449963', build: strelabergValley },
   'Parsennhüttenbahn|valley': { osm: 'w1528379290', build: huetteValley },
-  'Schiferbahn 2|valley': { osm: 'w25708829', build: schiferValley },
+  'Schiferbahn 2|valley': { osm: 'w25708829', build: obersaess },
   'Parsennhüttenbahn|top': { osm: 'w107675930', build: huetteTop },
   'Gipfelbahn|top': { osm: 'w326999829', build: gipfelTop }
 };
@@ -111,16 +111,38 @@ function rail(k, a, b, m = STEEL.galv, bars = 2) {
 }
 
 // --- The Rinerhornbahn ------------------------------------------------------------------------------------------------------------
+// (the walls on the official survey's outline, the roofs as swissSURFACE3D has them, 2020: two of one pitch, the one to the
+// road a metre lower, their ridge over the ropes' axis, the eaves on the mountain's side 4 m out on posts)
 function rinerhornValley(t, { H, R, ground, near }) {
-  const k = new Kit(), c = near ? 0 : 0.12, x0 = -13.8 + c, x1 = 18.6 - c, z0 = -20.8 + c, z1 = 12.2 - c, f = lowest(ground, x0, x1, z0, z1) - 0.8, belt = 2.8, eave = 10.6, ridge = 16.4;
-  const wood = near ? redBrown : paint(0x7c4628, 0.85), foot = concrete, W0 = -R - 2, W1 = R + 2, sill = H - 4.55, head = H + 1.75;
-  // the long sides and the back gable: concrete below, boards above
-  for (const [a, b] of [[[x0, z0], [x0, z1]], [[x1, z1], [x1, z0]], [[x1, z0], [x0, z0]]]) { wall(k, a, b, f, belt, foot); wall(k, a, b, belt, eave, wood); }
-  // the gable to the slope, the cabins' mouth in it
-  for (const [a, b, y0, y1, m] of [[x0, W0, f, belt, foot], [W1, x1, f, belt, foot], [x0, W0, belt, eave, wood], [W1, x1, belt, eave, wood], [W0, W1, f, sill, foot], [W0, W1, head, eave, wood]]) wall(k, [a, z1], [b, z1], y0, y1, m);
-  saddle(k, x0, x1, z0, z1, eave, ridge, 1.5 - c, near ? snowed(0x6e6257) : paint(0x9b9a98, 0.8), wood, { near });
-  if (!near) { k.face([[W0, sill, z1 - 13.2], [W1, sill, z1 - 13.2], [W1, head, z1 - 13.2], [W0, head, z1 - 13.2]], black); return k; }
-  k.bar([x0 - 0.02, belt, z0], [x0 - 0.02, belt, z1], 0.1, 0.22, timber); k.bar([x1 + 0.02, belt, z0], [x1 + 0.02, belt, z1], 0.1, 0.22, timber);
+  const k = new Kit(), c = near ? 0 : 0.12, belt = 2.8, foot = concrete, XM = -0.75, PITCH = 0.35;
+  const wood = near ? redBrown : paint(0x7c4628, 0.85), skin = near ? snowed(0x6e6257) : paint(0x9b9a98, 0.8), W0 = -R - 2, W1 = R + 2, sill = H - 4.55, head = H + 1.75;
+  const HALL = { x0: -11.3 + c, x1: 14.4 - c, z0: -9.2, z1: 10.9 - c, ridge: 14.85 - c, e0: -12.7, e1: 18.8, r0: -10.7, r1: 12.5 }, REAR = { x0: -11 + c, x1: 9.2 - c, z0: -19.5 + c, z1: -9.2, ridge: 13.85 - c, e0: -12.7, e1: 15.5, r0: -21.3, r1: -10.7 };
+  const under = (B, x) => B.ridge - Math.abs(x - XM) * PITCH - 0.32, f = lowest(ground, -11.3, 14.4, -19.5, 10.9) - 0.8;
+  /** A gable's piece from xa to xb over y0, up to the roof; to the slope (`front`) or to the road */
+  const gable = (B, xa, xb, y0, z, front) => {
+    const top = [[xb, under(B, xb)], ...(xa < XM && xb > XM ? [[XM, B.ridge - 0.32]] : []), [xa, under(B, xa)]], P = [[xa, y0], [xb, y0], ...top], F = front ? P : P.reverse();
+    k.face(F.map(([x, y]) => [x, y, z]), wood, F.map(([x, y]) => [front ? x - xa : xb - x, (y - y0) / 12]));
+  };
+  for (const B of [HALL, REAR]) {
+    // the long sides: concrete below, boards above
+    for (const [a, b] of [[[B.x0, B.z0], [B.x0, B.z1]], [[B.x1, B.z1], [B.x1, B.z0]]]) { wall(k, a, b, f, belt, foot); wall(k, a, b, belt, under(B, a[0]), wood); }
+    for (const e of [-1, 1]) {
+      const x = (e < 0 ? B.e0 : B.e1) - e * c, y = B.ridge - Math.abs(x - XM) * PITCH, z0 = B.r0 + c, z1 = B.r1 - c, P = [[x, y, z1], [x, y, z0], [XM, B.ridge, z0], [XM, B.ridge, z1]];
+      k.face(e < 0 ? [...P].reverse() : P, skin); k.face((e < 0 ? P : [...P].reverse()).map(([a, b, d]) => [a, b - 0.3, d]), timber);
+      for (const z of [z0, z1]) k.bar([x, y - 0.14, z], [XM, B.ridge - 0.14, z], 0.14, 0.34, timber);
+      k.bar([x, y - 0.14, z0], [x, y - 0.14, z1], 0.14, 0.32, timber);
+    }
+  }
+  // the gables: to the road, the step between the roofs, to the slope with the cabins' mouth in it
+  wall(k, [REAR.x1, REAR.z0], [REAR.x0, REAR.z0], f, belt, foot); gable(REAR, REAR.x0, REAR.x1, belt, REAR.z0, false);
+  gable(HALL, HALL.x0, HALL.x1, belt, HALL.z0, false); wall(k, [HALL.x1, HALL.z0], [REAR.x1, HALL.z0], f, belt, foot);
+  const z1 = HALL.z1, { x0, x1 } = HALL;
+  for (const [a, b, y] of [[x0, W0, belt], [W1, x1, belt], [W0, W1, sill]]) wall(k, [a, z1], [b, z1], f, y, foot);
+  gable(HALL, x0, W0, belt, z1, true); gable(HALL, W1, x1, belt, z1, true); gable(HALL, W0, W1, head, z1, true);
+  // the posts under the eaves on the mountain's side
+  for (let z = HALL.r0 + 1.2; z < HALL.r1; z += near ? 5.3 : 10.6) { const g = Math.min(ground(18.2, z), 6) - 0.5, y = under(HALL, 18.2); if (y - g > 1) k.box(0.3, y - g, 0.3, 18.2, (y + g) / 2, z, timber, { skip: 'tb' }); }
+  if (!near) { const q = z1 - 12.6; k.face([[W0, sill, q], [W1, sill, q], [W1, head, q], [W0, head, q]], black); return k; /* (deep in the mouth: the near shape's stands open) */ }
+  for (const B of [HALL, REAR]) for (const [x, e] of [[B.x0, -1], [B.x1, 1]]) k.bar([x + e * 0.02, belt, B.z0], [x + e * 0.02, belt, B.z1], 0.1, 0.22, timber);
   // inside the mouth: the floor, the dark, the green machinery, the lamps
   const d = 13;
   k.face([[W0, sill, z1], [W1, sill, z1], [W1, sill, z1 - d], [W0, sill, z1 - d]], STEEL.grate);
@@ -134,18 +156,18 @@ function rinerhornValley(t, { H, R, ground, near }) {
   // the first rollers on their green bracket outside
   for (const e of [-1, 1]) { k.box(0.4, 0.5, 2.2, e * (R - 0.5), H - 0.5, z1 + 1.2, STEEL.green); for (let i = 0; i < 5; i++) k.wheel([e * R, H - 0.23, z1 + 0.3 + i * 0.47], 0.05, 0.2, STEEL.rubber, { seg: FINE ? 12 : 7, side: STEEL.rim }); }
   // windows: small ones in the foot, the boards' storeys, the tall glazing of the stairs on both sides
-  for (const [a, b] of [[[x0, z0], [x0, z1]], [[x1, z1], [x1, z0]]]) {
-    windows(k, a, b, 0.04, 0.96, 9, 1.0, 1.0, 0.9); windows(k, a, b, 0.06, 0.3, 2, 1.5, 1.3, 4.6); windows(k, a, b, 0.06, 0.3, 2, 1.5, 1.3, 7.6);
-    windows(k, a, b, 0.36, 0.94, 6, 2.2, 5.8, 3.9);
-  }
-  windows(k, [x1, z0], [x0, z0], 0.3, 0.92, 4, 1.2, 1.1, 6.6);
+  const L0 = [x0, -19.5], L1 = [x0, z1], M0 = [x1, z1], M1 = [x1, HALL.z0];
+  windows(k, L0, L1, 0.04, 0.96, 9, 1.0, 1.0, 0.9); windows(k, L0, L1, 0.06, 0.3, 2, 1.5, 1.3, 4.4); windows(k, L0, L1, 0.06, 0.3, 2, 1.5, 1.3, 7.0); windows(k, L0, L1, 0.36, 0.94, 6, 2.2, 5.4, 3.9);
+  windows(k, M0, M1, 0.06, 0.94, 6, 1.0, 1.0, 0.9); windows(k, M0, M1, 0.3, 0.94, 4, 2.2, 3.9, 3.7); windows(k, [REAR.x1, REAR.z1], [REAR.x1, REAR.z0], 0.1, 0.9, 2, 1.5, 1.3, 4.4);
   // the back gable to the road: the name in orange, the mountain's line in white and orange under it, the doors
-  const y = 9.6, z = z0 - 0.05, X = (s) => x1 - s; // (s metres from the left as one reads it)
-  k.sign([[X(12.5), y, z], [X(22.5), y, z], [X(22.5), y + 2.7, z], [X(12.5), y + 2.7, z]], 'rinerhornHouse', { ...redBrown, k: 0 });
-  const line = [[3.2, 8.4], [6.2, 10.9], [10.4, 8.0], [25, 8.0]];
-  for (const [o, m] of [[0, paint(0xf0a02c, 0.6)], [-0.42, STEEL.white]]) for (let i = 1; i < line.length; i++) k.bar([X(line[i - 1][0]), line[i - 1][1] + o, z], [X(line[i][0]), line[i][1] + o, z], 0.05, 0.36, m);
-  for (const s of [5, 9]) k.box(2.4, 2.6, 0.12, X(s), Math.max(ground(X(s), z0), f) + 1.3, z0, paint(0xb5531f, 0.8));
-  k.box(5, 0.16, 1.8, X(20), 3 + Math.max(ground(X(20), z0), f), z0 - 0.9, snowed(0x54595d)); k.box(3.2, 2.5, 0.1, X(20), 1.3 + Math.max(ground(X(20), z0), f), z0 - 0.02, panes);
+  const z = REAR.z0 - 0.05, X = (s) => REAR.x1 - s; // (s metres from the left as one reads it)
+  k.sign([[X(5.9), 8.4, z], [X(15.1), 8.4, z], [X(15.1), 10.8, z], [X(5.9), 10.8, z]], 'rinerhornHouse', { ...redBrown, k: 0 });
+  const line = [[1.3, 7.4], [3.7, 9.5], [6.4, 7.8], [17.5, 7.8]];
+  for (const [o, m] of [[0, paint(0xf0a02c, 0.6)], [-0.36, STEEL.white]]) for (let i = 1; i < line.length; i++) k.bar([X(line[i - 1][0]), line[i - 1][1] + o, z], [X(line[i][0]), line[i][1] + o, z], 0.05, 0.3, m);
+  windows(k, [REAR.x1, REAR.z0], [REAR.x0, REAR.z0], 0.16, 0.92, 4, 1.2, 1.1, 5.2);
+  const at = (x) => Math.max(ground(x, REAR.z0), f);
+  for (const s of [3, 7]) k.box(2.4, 2.6, 0.12, X(s), at(X(s)) + 1.3, REAR.z0, paint(0xb5531f, 0.8));
+  k.box(5, 0.16, 1.8, X(14), 3 + at(X(14)), REAR.z0 - 0.9, snowed(0x54595d)); k.box(3.2, 2.5, 0.1, X(14), 1.3 + at(X(14)), REAR.z0 - 0.02, panes);
   return k;
 }
 function rinerhornTop(t, { H, R, ground, near }) {
@@ -308,47 +330,95 @@ function huetteValley(t, { H, R, ground, near }) {
   }
   return k;
 }
-/** The Schifer's: a low white gabled house with the gondolas' dark mouth and its name on the gable, a pale edge along its
- * roof; the broad house behind it, white with boards in its gables, a third one across its back (two pictures, 2019 and after) */
-function schiferValley(t, { H, R, ground, near }) {
-  const k = new Kit(), c = near ? 0 : 0.12, white = paint(0xe6e3da, 0.92), roof = near ? snowed(0x6a5a4c) : paint(0x96928d, 0.8), wood = near ? umber : paint(0x5a3626, 0.85), pale = paint(0xb9cdd6, 0.7);
-  const f = lowest(ground, -14.3, 9, -26, 25) - 0.8, x0 = -6.1 + c, x1 = 3.2 - c, z1 = 25 - c, zb = 8.6, eave = 8, ridge = 11.1, a = -R - 1.5, b = Math.min(x1 - 0.3, R + 1.4), floor = H - 4.6, head = H + 1.15;
-  // the broad house and the one behind it
-  for (const [p0, p1, q0, q1, e, r] of [[-14.3, 9.1, -8.6, 8.9, 7.1, 11.7], [-8.9, 5.9, -25.8, -8.6, 7.5, 10.7]]) {
-    const X0 = p0 + c, X1 = p1 - c, Z0 = q0 + c, Z1 = q1 - c;
-    for (const [p, q] of [[[X0, Z0], [X0, Z1]], [[X1, Z1], [X1, Z0]], [[X1, Z0], [X0, Z0]], [[X0, Z1], [X1, Z1]]]) wall(k, p, q, f, e, white);
-    saddle(k, X0, X1, Z0, Z1, e, r, 1.1 - c, roof, wood, { near });
-    if (near) {
-      windows(k, [X0, Z0], [X0, Z1], 0.06, 0.94, Math.round((Z1 - Z0) / 3.1), 1.15, 1.3, 1.1); windows(k, [X1, Z1], [X1, Z0], 0.06, 0.94, Math.round((Z1 - Z0) / 3.1), 1.15, 1.3, 1.1);
-      windows(k, [X0, Z0], [X0, Z1], 0.06, 0.94, Math.round((Z1 - Z0) / 3.1), 1.15, 1.3, 4.1); windows(k, [X1, Z1], [X1, Z0], 0.06, 0.94, Math.round((Z1 - Z0) / 3.1), 1.15, 1.3, 4.1);
-      windows(k, [X0, Z1], [X1, Z1], 0.05, 0.32, 2, 1.15, 1.3, 4.1); windows(k, [X0, Z1], [X1, Z1], 0.82, 0.97, 1, 1.15, 1.3, 4.1); windows(k, [X1, Z0], [X0, Z0], 0.08, 0.92, 5, 1.15, 1.3, 4.1); windows(k, [X0, Z1], [X1, Z1], 0.3, 0.7, 3, 1.1, 1.1, e + 0.5);
+/** Obersäss, where the Schiferbahn's two sections meet and the map's part of it begins. On the survey's outline, the look and the
+ * heights after pictures of March 2026 (remontees-mecaniques.net): three saddle roofs of one pitch in a row, brown logs on a
+ * concrete floor that stands on walls and posts; at both ends the cabins' hall, glazed at its sides, open in front under a
+ * gable of logs, blue machinery, a yellow wheel; the stairs up to the cabins on both sides, the name on the gable to Schifer */
+function obersaess(t, { H, R, ground, near }) {
+  const k = new Kit(), c = near ? 0 : 0.12, PITCH = 0.355, floor = H - 4.6, belt = floor - 0.45, steel = paint(0xaab6c0, 0.45, 0.35), blue = paint(0x2468b4, 0.45, 0.2);
+  const log = near ? boards(0x70482c) : paint(0x70482c, 0.85), skin = near ? snowed(0x77777a) : paint(0xa3a3a4, 0.8), pale = paint(0xc9c4b8, 0.95, 0), glassy = paint(0x86a3b5, 0.1, 0.35), lit = paint(0x6a4426, 0.9, 0, KIND.LITSHEET);
+  const f = lowest(ground, -14.3, 10.5, -26, 28) - 0.8, GLASS = 7.4, DEEP = 9.6;
+  // x0..x1, z0..z1, the ridge's line and height; `open`: the end (1 to the Weissfluhjoch, -1 to Schifer) the cabins leave by
+  const SOUTH = { x0: -7.3, x1: 4.5, z0: 10, z1: 27.9, m: -1.4, ridge: 11.35, open: 1 }, MID = { x0: -14.3, x1: 10.4, z0: -8.4, z1: 10, m: -0.4, ridge: 11.75 }, NORTH = { x0: -4.9, x1: 7.7, z0: -26, z1: -8.4, m: 1.4, ridge: 11.35, open: -1 };
+  const under = (B, x) => B.ridge - Math.abs(x - B.m) * PITCH - 0.34;
+  const gable = (B, z, y0, front) => {
+    const P = [[B.x0 + c, y0], [B.x1 - c, y0], [B.x1 - c, under(B, B.x1)], [B.m, B.ridge - 0.34], [B.x0 + c, under(B, B.x0)]], F = front ? P : P.reverse();
+    k.face(F.map(([x, y]) => [x, y, z]), log, F.map(([x, y]) => [front ? x - B.x0 : B.x1 - x, (y - y0) / 8]));
+  };
+  for (const B of [SOUTH, MID, NORTH]) {
+    const x0 = B.x0 + c, x1 = B.x1 - c, z0 = B.z0 + (B.open === -1 ? c : 0), z1 = B.z1 - (B.open === 1 ? c : 0), g0 = B.open === -1 ? z0 + GLASS : z0, g1 = B.open === 1 ? z1 - GLASS : z1;
+    // the long sides: pale walls below, the floor's edge, logs over it, glass beside the open ends
+    for (const [x, e] of [[x0, -1], [x1, 1]]) {
+      const run = (a, b, y0, y1, m) => (e < 0 ? wall(k, [x, a], [x, b], y0, y1, m) : wall(k, [x, b], [x, a], y0, y1, m));
+      run(z0, z1, f, belt, B.open ? concrete : pale); run(z0, z1, belt, floor, concrete); run(g0, g1, floor, under(B, x), log);
+      if (B.open) {
+        const a = B.open === 1 ? g1 : z0, b = a + GLASS, top = under(B, x);
+        run(a, b, floor, top, glassy);
+        if (near) { // (from inside too; the bars)
+          const xi = x - e * 0.1; if (e < 0) wall(k, [xi, b], [xi, a], floor, top, glassy); else wall(k, [xi, a], [xi, b], floor, top, glassy);
+          for (let i = 0; i <= 5; i++) k.box(i % 5 ? 0.09 : 0.24, top - floor, i % 5 ? 0.09 : 0.24, x + e * 0.03, (top + floor) / 2, a + 0.1 + (i * (GLASS - 0.2)) / 5, steel, { skip: 'tb' });
+          for (const q of [0.02, 0.34, 0.67, 0.98]) k.box(0.1, 0.1, GLASS, x + e * 0.02, floor + (top - floor) * q, a + GLASS / 2, steel);
+        }
+      }
     }
+    // the roof
+    const o = 1.0 - c, r0 = z0 - (B.open === -1 ? 1.1 : 0.15), r1 = z1 + (B.open === 1 ? 1.1 : 0.15);
+    for (const e of [-1, 1]) {
+      const x = e < 0 ? x0 - o : x1 + o, y = B.ridge - Math.abs(x - B.m) * PITCH, P = [[x, y, r1], [x, y, r0], [B.m, B.ridge, r0], [B.m, B.ridge, r1]];
+      k.face(e < 0 ? [...P].reverse() : P, skin); k.face((e < 0 ? P : [...P].reverse()).map(([a, b, d]) => [a, b - 0.3, d]), timber);
+      for (const z of [r0, r1]) k.bar([x, y - 0.14, z], [B.m, B.ridge - 0.14, z], 0.14, 0.34, timber);
+      k.bar([x, y - 0.14, r0], [x, y - 0.14, r1], 0.14, 0.3, timber);
+    }
+    if (!B.open) { for (const [z, front] of [[z1, true], [z0, false]]) { gable(B, z, floor, front); const [a, b] = front ? [[x0, z], [x1, z]] : [[x1, z], [x0, z]]; wall(k, a, b, f, belt, pale); wall(k, a, b, belt, floor, concrete); } continue; }
+    // the open end: the concrete under it, the gable of logs, the hall behind
+    const front = B.open === 1, z = front ? z1 : z0, back = z - B.open * DEEP, head = Math.min(under(B, B.x0), under(B, B.x1)) - 0.05;
+    const across = (q, y0, y1, m, out) => (out === front ? wall(k, [x0, q], [x1, q], y0, y1, m) : wall(k, [x1, q], [x0, q], y0, y1, m));
+    across(z, f, floor, concrete, true); gable(B, z, head, front); gable(B, z - B.open * 0.12, head, !front); across(back, floor, B.ridge - 0.4, near ? lit : black, true);
+    if (!near) continue;
+    k.face((front ? [[x0, z], [x1, z], [x1, back], [x0, back]] : [[x1, z], [x0, z], [x0, back], [x1, back]]).map(([x, q]) => [x, floor + 0.02, q]), STEEL.grate);
+    // (on from the glass: logs inside as well)
+    for (const [x, e] of [[x0 + 0.1, 1], [x1 - 0.1, -1]]) { const a = Math.min(back, z - B.open * GLASS), b = Math.max(back, z - B.open * GLASS); if (e > 0) wall(k, [x, b], [x, a], floor, under(B, x), lit); else wall(k, [x, a], [x, b], floor, under(B, x), lit); }
+    for (const x of [x0 + 0.12, front ? 0 : B.m, x1 - 0.12]) k.box(0.3, head - floor + 0.3, 0.3, x, (head + floor) / 2, z - B.open * 0.16, steel, { skip: 'tb' });
+    k.box(x1 - x0, 0.3, 0.3, (x0 + x1) / 2, head, z - B.open * 0.16, steel);
+    for (const x of [-4.6, -2.3, 0, 2.3, 4.6]) { const X = B.m + x, y = under(B, X) - 0.1; k.bar([X, y - 0.1, z], [X, y - 0.1, z + B.open * 1.0], 0.2, 0.26, timber); k.bar([X, y - 1.0, z + B.open * 0.05], [X, y - 0.2, z + B.open * 0.85], 0.1, 0.12, timber); }
+    // the cabins' way: to the Weissfluhjoch on the line's axis, to Schifer on that section's own
+    const M = new Kit(); machinery(M, R, H, 0.4, DEEP + 0.5, blue, 2.4, 2 * R + 1.2);
+    for (const q of [1.6, 7.4]) M.tube([[0, floor, q], [0, H + 0.9, q]], 0.42, blue, { sides: FINE ? 14 : 8 });
+    for (const x of [-R, 0, R]) M.box(0.22, 0.07, 1.6, x, head - 0.3, 5, lamp);
+    k.add(M, { x: front ? 0 : B.m, z: back, ry: front ? 0 : Math.PI });
+    bullwheel(k, R - 0.1, H + 0.06, paint(0xe5a92a, 0.5, 0.15), back + B.open * 2.4);
+    // the net before the edge
+    for (const x of [x0 + 0.4, (x0 + x1) / 2, x1 - 0.4]) k.bar([x, floor - 0.25, z], [x, floor - 0.1, z + B.open * 2.6], 0.1, 0.12, STEEL.galv);
+    for (const d of [0.9, 1.75, 2.6]) k.bar([x0, floor - 0.25 + d * 0.06, z + B.open * d], [x1, floor - 0.25 + d * 0.06, z + B.open * d], 0.05, 0.05, STEEL.galv);
   }
-  // the gondolas' hall
-  wall(k, [x0, zb], [x0, z1], f, eave, white); wall(k, [x1, z1], [x1, zb], f, eave, white);
-  for (const [p, q, y0, y1] of [[x0, a, f, eave], [b, x1, f, eave], [a, b, f, floor], [a, b, head, eave]]) wall(k, [p, z1], [q, z1], y0, y1, white);
-  saddle(k, x0, x1, zb - 0.6, z1, eave, ridge, 1.1 - c, roof, white, { near });
-  const d = 8;
-  if (!near) { k.face([[a, floor, z1 - d], [b, floor, z1 - d], [b, head, z1 - d], [a, head, z1 - d]], black); return k; }
-  for (const e of [-1, 1]) { const m = (x0 + x1) / 2, w = (x1 - x0) / 2 + 1.1, y = eave - ((ridge - eave) * 1.1) / ((x1 - x0) / 2); k.bar([m + e * w, y + 0.06, z1 + 1.16], [m, ridge + 0.06, z1 + 1.16], 0.1, 0.42, pale); }
-  k.sign([[-4.2, eave + 0.25, z1 + 0.02], [1.3, eave + 0.25, z1 + 0.02], [1.3, eave + 1.1, z1 + 0.02], [-4.2, eave + 1.1, z1 + 0.02]], 'schifer', white);
-  k.face([[a, floor, z1], [b, floor, z1], [b, floor, z1 - d], [a, floor, z1 - d]], STEEL.grate);
-  k.face([[a, floor, z1 - d], [b, floor, z1 - d], [b, head + 0.5, z1 - d], [a, head + 0.5, z1 - d]], black);
-  const dim = paint(0x8d8a82, 0.9, 0, KIND.LIT), blue = paint(0x2c5c9c, 0.5, 0.2);
-  wall(k, [a, z1], [a, z1 - d], floor, head, dim); wall(k, [b, z1 - d], [b, z1], floor, head, dim);
-  k.face([[a, head, z1 - d], [b, head, z1 - d], [b, head, z1], [a, head, z1]], paint(0x55524c, 0.9));
-  machinery(k, R, H, z1 - d + 0.4, z1 + 0.6, blue, z1 - d + 2.6, 2 * R - 0.3);
-  for (const x of [-R, 0, R]) k.box(0.22, 0.07, 1.6, x, head - 0.08, z1 - 3, lamp);
-  rail(k, [-R + 1.2, floor, z1 - 0.1], [R - 1.2, floor, z1 - 0.1]);
-  // the lit window beside the mouth, a flight of steps down from the platform
-  for (let i = 0; i < 6; i++) k.box(1.6, 0.1, 0.34, a + 0.9, floor - 0.05 - i * 0.36, z1 + 0.25 + i * 0.34, STEEL.grate);
-  windows(k, [x0, zb], [x0, z1], 0.1, 0.9, 4, 1.2, 1.3, 4.1); windows(k, [x1, z1], [x1, zb], 0.1, 0.9, 4, 1.2, 1.3, 4.1);
+  if (!near) return k;
+  // the name, white, on the gable to Schifer; over the lower way in the direction
+  const n = NORTH, zn = n.z0 - 0.02; k.sign([[n.m + 2.5, 8.95, zn], [n.m - 2.5, 8.95, zn], [n.m - 2.5, 10.1, zn], [n.m + 2.5, 10.1, zn]], 'schifer', { ...log, k: 0 });
+  // bands of windows over the floor
+  const [wy, wh] = [floor + 0.95, 1.15];
+  for (const B of [SOUTH, NORTH]) { const a = B.open === 1 ? B.z0 : B.z0 + GLASS, b = B.open === 1 ? B.z1 - GLASS : B.z1; windows(k, [B.x0, a], [B.x0, b], 0.08, 0.92, 4, 1.7, wh, wy); windows(k, [B.x1, b], [B.x1, a], 0.08, 0.92, 4, 1.7, wh, wy); }
+  windows(k, [MID.x0, MID.z0], [MID.x0, MID.z1], 0.03, 0.97, 8, 1.8, wh, wy); windows(k, [MID.x1, MID.z1], [MID.x1, MID.z0], 0.03, 0.97, 8, 1.8, wh, wy);
+  windows(k, [MID.x0, MID.z1], [SOUTH.x0, MID.z1], 0.06, 0.94, 3, 1.8, wh, wy); windows(k, [SOUTH.x1, MID.z1], [MID.x1, MID.z1], 0.08, 0.92, 2, 1.8, wh, wy);
+  windows(k, [MID.x1, MID.z0], [NORTH.x1, MID.z0], 0.1, 0.9, 1, 1.9, wh, wy); windows(k, [NORTH.x0, MID.z0], [MID.x0, MID.z0], 0.06, 0.94, 3, 1.8, wh, wy);
+  // the upright posts between the logs, the concrete ones and the dark ways between them below
+  for (const [x, e] of [[MID.x0, -1], [MID.x1, 1]]) for (let i = 0; i <= 4; i++) {
+    const z = MID.z0 + 0.15 + (i * (MID.z1 - MID.z0 - 0.3)) / 4, top = under(MID, x);
+    k.box(0.14, top - floor, 0.26, x + e * 0.05, (top + floor) / 2, z, timber, { skip: 'tb' }); k.box(0.2, belt - f, 0.5, x + e * 0.06, (belt + f) / 2, z, concrete, { skip: 'tb' });
+    if (i === 1 || i === 3) { const g = ground(x + e, z + 2.2); if (belt - g > 2.2) { k.box(0.06, 2.1, 2.6, x + e * 0.02, g + 1.05, z + 2.2, i === 1 ? black : larch); } }
+  }
+  // the stairs up to the cabins, one on either side, and the board with the hours
+  for (const [x, z, e] of [[SOUTH.x1, 12.2, 1], [SOUTH.x0, 12.2, -1]]) {
+    const g = ground(x + e * 4.6, z), st = Math.max(3, Math.round((floor - g) / 0.18)), L = st * 0.29;
+    for (let i = 0; i < st; i++) k.box(0.3, 0.07, 1.7, x + e * (0.2 + L - i * 0.29), g + ((i + 0.8) * (floor - g)) / st, z, STEEL.grate);
+    for (const q of [-0.9, 0.9]) { k.bar([x + e * (0.1 + L), g + 0.05, z + q], [x + e * 0.1, floor, z + q], 0.06, 0.24, STEEL.galv); rail(k, [x + e * (0.1 + L), g, z + q], [x + e * 0.1, floor, z + q]); }
+    k.box(0.07, 2.15, 1.5, x + e * 0.03, floor + 1.08, z, panes); k.box(0.05, 2.3, 1.7, x + e * 0.015, floor + 1.12, z, steel);
+  }
   return k;
 }
 function huetteTop(t, { H, R, ground, near }) {
-  const k = new Kit(), brown = boards(0x6f5038), x0 = -7.3, x1 = 7.3, z0 = -17.5, z1 = 12.2, f = lowest(ground, x0, x1, z0, z1) - 0.9;
-  tramHall(k, { rise: riseOf(t), x0, x1, z0, z1, over: 2.4, yf: 15.4, yb: 12.2, floor: H - 8.2, f, side: brown, edge: paint(0x6f5038, 0.7), inner: paint(0x6a6e70, 0.8), beam: STEEL.galv, roof: snowed(0x4e4a48), R, H, near });
-  if (near) { windows(k, [x0 - 0.05, z0], [x0 - 0.05, z1], 0.06, 0.45, 4, 1.4, 1.2, 5.2); windows(k, [x1 + 0.05, z1], [x1 + 0.05, z0], 0.55, 0.94, 4, 1.4, 1.2, 5.2); k.tube([[2, 13, -10], [2, 21, -10]], [0.09, 0.04], STEEL.white, { sides: 6 }); }
+  const k = new Kit(), brown = boards(0x6f5038), x0 = -5.6, x1 = 6.2, z0 = -17.5, z1 = 12.2, f = lowest(ground, x0, x1, z0, z1) - 0.9; // (width and roof after swissSURFACE3D)
+  tramHall(k, { rise: riseOf(t), x0, x1, z0, z1, over: 2.4, yf: 14.4, yb: 8.4, floor: H - 8.2, f, side: brown, edge: paint(0x6f5038, 0.7), inner: paint(0x6a6e70, 0.8), beam: STEEL.galv, roof: snowed(0x4e4a48), R, H, near });
+  if (near) { windows(k, [x0 - 0.05, z0], [x0 - 0.05, z1], 0.06, 0.45, 4, 1.4, 1.2, 5.2); windows(k, [x1 + 0.05, z1], [x1 + 0.05, z0], 0.55, 0.94, 4, 1.4, 1.2, 5.2); k.tube([[2, 9, -10], [2, 17, -10]], [0.09, 0.04], STEEL.white, { sides: 6 }); }
   return k;
 }
 function gipfelTop(t, { H, R, ground, near }) {

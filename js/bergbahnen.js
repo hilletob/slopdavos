@@ -15,6 +15,8 @@ import { liftOpen } from './lift-hours.js';
 import { QUALITY } from './quality.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
 import { STRELABERG } from './lift-sites.js';
+import { MEIERHOF } from './meierhoftaelli.js';
+import { JAKOBSHORN_VALLEY } from './jakobshornbahn.js';
 import { inFlatRing as inRing } from './ring.js';
 
 // The mountain railways of Davos (js/bergbahnen-data.js, tools/fetch-bergbahnen.mjs):
@@ -546,11 +548,18 @@ export function buildBergbahnen(scene) {
   const ropeways = buildRopeways(group, { supportsOf: ropeSupports, gaugeOf, sags: SAG, terminals: LIFT_TERMINALS, ropes: updateFuniculars.ropes, covers: CHAIRLIFT_TERMINAL_BUILDINGS.map((b) => b.id) });
   // (under a station's cover one walks: the player's walls stand on its column, js/buildings.js, not on the footprint)
   for (const { id, node } of CHAIRLIFT_TERMINAL_BUILDINGS) SURVEYED_FOOTPRINTS.set(id, [[[node.x - 0.6, node.z - 0.6], [node.x + 0.6, node.z - 0.6], [node.x + 0.6, node.z + 0.6], [node.x - 0.6, node.z + 0.6]]]);
+  // (the Meierhoftälli's hall for the chairs, js/meierhoftaelli.js, beside that column)
+  if (SURVEYED_FOOTPRINTS.has(MEIERHOF.osm)) SURVEYED_FOOTPRINTS.get(MEIERHOF.osm).push(MEIERHOF.ring);
   // (and on the T-bar's drive hall and ticket house below the Strelaberg, js/lift-houses.js)
-  const drive = LIFT_TERMINALS.find((t) => t.valley && t.lift === 'Strelaberg-Strelapass');
-  if (drive) {
-    const { node, next } = drive, yaw = Math.atan2(next.x - node.x, next.z - node.z), c = Math.cos(yaw), s = Math.sin(yaw);
-    const world = (ring) => ring.map(([x, z]) => [node.x + x * c + z * s, node.z - x * s + z * c]);
+  const worldOf = (lift) => {
+    const t = LIFT_TERMINALS.find((q) => q.valley && q.lift === lift);
+    if (!t) return null;
+    const { node, next } = t, yaw = Math.atan2(next.x - node.x, next.z - node.z), c = Math.cos(yaw), s = Math.sin(yaw);
+    return (ring) => ring.map(([x, z]) => [node.x + x * c + z * s, node.z - x * s + z * c]);
+  };
+  const world = worldOf('Strelaberg-Strelapass'), jakob = worldOf('Jakobshornbahn Sektion 1');
+  if (jakob) SURVEYED_FOOTPRINTS.set('w97447428', JAKOBSHORN_VALLEY.map(jakob));
+  if (world) {
     SURVEYED_FOOTPRINTS.set('w1528449963', [world(STRELABERG.hall)]); SURVEYED_FOOTPRINTS.set('w26127045', [world(STRELABERG.tickets)]); SURVEYED_FOOTPRINTS.set('w1528449962', [world(STRELABERG.shed)]);
   }
   scene.add(group);

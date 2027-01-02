@@ -27,10 +27,10 @@ export const LIFT_STOPS = {
   w20011874: { valley: at(-512.8, -5949.5, -0.66, 'Totalp'), top: at(-1891.3, -4175.8, -2.88, 'Weissfluhjoch') }, // Totalp
   w30718127: { valley: at(-320.4, -4075.1, -1.74, 'Meierhofertäli'), top: at(-1882.1, -4374.8, 1.63) }, // Meierhofertäli
   // The gondolas and the aerial tramways
-  w20011878: { valley: at(-1786.7, -7662.8, 1.6, 'Schifer', 14), top: at(-1958, -4124, -1.6, 'Weissfluhjoch', 12) }, // Schiferbahn
+  w20011878: { valley: at(-1786.7, -7662.8, 1.6, 'Obersäss', 14), top: at(-1958, -4124, -1.6, 'Weissfluhjoch', 12) }, // Schiferbahn
   w29258980: { valley: at(-518.4, -6104.3, 2.5, 'Parsennhütte'), top: at(-1903, -4171, -2.5, 'Weissfluhjoch') }, // Parsennhüttenbahn
   w37088200: { valley: at(-3573, 5706, -1.31, 'Davos Glaris', 12), top: at(-1857, 5803, -1.3, 'Jatzmeder', 12) }, // Rinerhornbahn
-  w29262311: { valley: at(-536, 470, -0.5, 'Davos Platz', 12), top: at(281, 978, 2.62, 'Jschalp', 12) }, // Jakobshornbahn Sektion 1
+  w29262311: { valley: at(-561.9, 445.4, 1.01, 'Davos Platz', 12), top: at(281, 978, 2.62, 'Jschalp', 12) }, // Jakobshornbahn Sektion 1
   w31064394: { valley: at(262, 1012, 1.83, 'Jschalp', 12), top: at(1559, 2562, 0.8, 'Jakobshorn', 12) }, // Jakobshornbahn Sektion 2
   w20011876: { valley: at(-1974, -4124, 1.31, 'Weissfluhjoch', 12), top: at(-2686, -4228, 0, 'Weissfluhgipfel', 14) }, // Gipfelbahn
   w31065221: { valley: at(1591.5, 2842.5, 0.3, null, 14), top: at(1596, 2590, 1.05, 'Jakobshorn', 12) }, // Güggel

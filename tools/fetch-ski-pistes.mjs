@@ -48,6 +48,12 @@ function region(x, z) {
   return 'davos';
 }
 
+// Lines OpenStreetMap still draws through what has been built since: cut off at this point, where another run carries on
+const ENDS_AT = {
+  w30718131: [-400.4, -4092.6] // the Meierhoftälli's northern way in: the hall for the chairs (2025) stands on its last 90 m
+};
+const cutOff = (id, p) => { const e = ENDS_AT[id], i = e ? p.findIndex((q) => Math.hypot(q[0] - e[0], q[1] - e[1]) < 2) : -1; return i > 0 ? p.slice(0, i + 1) : p; };
+
 const pathLength = (p) => { let s = 0; for (let i = 1; i < p.length; i++) s += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return s; };
 // The stretches of a line inside the map (clipped at the frame, crossing points interpolated)
 function clipLine(pts) {
@@ -102,7 +108,7 @@ for (const e of osm.elements) {
   if (!pieces.length) { skipped.outside++; continue; }
   for (const piece of pieces) {
     // Downhill: the start higher than the end (OSM draws most runs top to bottom, not all)
-    const p = height(...piece[0]) >= height(...piece.at(-1)) ? piece : piece.slice().reverse();
+    const p = cutOff(`w${e.id}`, height(...piece[0]) >= height(...piece.at(-1)) ? piece : piece.slice().reverse());
     const mid = p[Math.floor(p.length / 2)];
     runs.push({ id: `w${e.id}`, d, ref, name, region: region(mid[0], mid[1]), groomed, w, road: t.highway ? 1 : 0, len: Math.round(pathLength(p)), drop: Math.round(height(...p[0]) - height(...p.at(-1))), pts: flat(p) });
   }
@@ -126,7 +132,7 @@ for (const [ri, r] of runs.entries()) {
 
 const data = {
   source: 'OpenStreetMap contributors (ODbL), piste:type=downhill',
-  fetched: new Date().toISOString().slice(0, 10),
+  fetched: new Date(fs.statSync(CACHE).mtimeMs).toISOString().slice(0, 10), // (the data's day, not the run's)
   difficulties: DIFFICULTIES,
   runs,
   areas

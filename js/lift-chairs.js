@@ -10,7 +10,8 @@ import { bodies, coarse, intoKit, twice } from './character/baked.js';
 //  - the six-seaters with bubble, Clavadeler Bubble and Parsenn Rapid: tube frame round a wide dark bench with a silver
 //    shell behind, a smoked hood that turns up over the frame in the stations; the Bräma Jet's four red seats under a
 //    clear hood, the Totalp's under a yellow one;
-//  - the open four-seaters: Jatz Quattro and Usser Isch (red cushions, grey tubes), Meierhofertäli (black);
+//  - the open four-seaters: Jatz Quattro and Usser Isch (red cushions, grey tubes); the Meierhoftälli's four black seats have had an
+//    orange hood since November 2025;
 //  - the two-seaters: Carjöl (black, dark tubes) and the Schatzalp's (white tubes, a slatted bench).
 // chairKit(style, near) builds one; the far shape has at most 60 triangles. SEAT is where a rider's hips are.
 
@@ -22,11 +23,12 @@ export const CHAIR_STYLES = {
   braema4: { seats: 4, tube: tube(0x9aa0a4), seat: paint(0x9c1624, 0.6), shell: paint(0xa8adb1, 0.4, 0.4), glass: paint(0xa9b2b6, 0.1, 0.1, KIND.PLAIN, 0.34) },
   totalp4: { seats: 4, tube: tube(0x6f777b), seat: paint(0x202225, 0.7), shell: paint(0x25282b, 0.6), glass: paint(0xd6e021, 0.2, 0.05, KIND.PLAIN, 0.72) },
   red4: { seats: 4, tube: tube(0x7d8589), seat: paint(0x9a1523, 0.58), shell: paint(0xb2b6b9, 0.42, 0.35) },
+  meier4: { seats: 4, tube: tube(0xb7bdc1), seat: paint(0x1c1e20, 0.7), shell: paint(0x2a2d30, 0.6), glass: paint(0xe2500f, 0.16, 0.05, KIND.PLAIN, 0.8) },
   black4: { seats: 4, tube: tube(0xb7bdc1), seat: paint(0x1c1e20, 0.7), shell: paint(0x2a2d30, 0.6) },
   carjoel2: { seats: 2, tube: tube(0x4d5357), seat: paint(0x1b1c1f, 0.7), shell: paint(0x2a2d30, 0.6) },
   schatz2: { seats: 2, tube: tube(0xdfe3e5), seat: paint(0x26292c, 0.65), shell: paint(0x26292c, 0.65), slats: true }
 };
-const BY_LIFT = { 'Clavadeler Bubble': 'bubble6', 'Parsenn Rapid': 'rapid6', 'Bräma Jet': 'braema4', Totalp: 'totalp4', 'Jatz Quattro': 'red4', 'Usser Isch-Express': 'red4', 'Meierhofertäli': 'black4', 'Schatzalp-Strelaberg': 'schatz2' };
+const BY_LIFT = { 'Clavadeler Bubble': 'bubble6', 'Parsenn Rapid': 'rapid6', 'Bräma Jet': 'braema4', Totalp: 'totalp4', 'Jatz Quattro': 'red4', 'Usser Isch-Express': 'red4', 'Meierhofertäli': 'meier4', 'Schatzalp-Strelaberg': 'schatz2' };
 export const chairStyle = (r) => BY_LIFT[r.name] || (/Carjöl/.test(r.name) ? 'carjoel2' : (r.occupancy || 2) >= 6 ? 'rapid6' : (r.occupancy || 2) >= 4 ? 'black4' : 'carjoel2');
 
 const PITCH = 0.5; // m a seat

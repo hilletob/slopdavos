@@ -8,6 +8,46 @@ export const CHANGELOG = [
     date: '2027-01-02',
     models: [
       {
+        id: 'eau-la-la-park', shots: ['eau-la-la-park-becken'],
+        title: { de: 'Eau-là-là, die Parkseite', en: 'Eau-là-là, the park side' },
+        text: {
+          de: 'Das Badehaus am Aussenbecken hat jetzt seine Pfosten und Lamellen vor dem Glas und darüber die Dachterrasse mit Blocksauna, Whirlpool und Liegestühlen. Die älteren Hallen tragen ihre braunen Metallblenden, die Rutsche dreht sich in einem hohen Hof aus Lärchenholz, und um das Becken liegen gestreifte Platten mit Liegen und Sonnenschirmen im Sommer. Nach Fotos von Guidle und Destination Davos Klosters, dem Vermessungsplan und dem Oberflächenmodell von swisstopo.',
+          en: 'The bath house at the outdoor pool now has its posts and slats before the glass, and above them the roof terrace with the log sauna, the whirlpool and deck chairs. The older halls carry their brown metal fascias, the slide turns in a high court of larch boards, and striped paving lies round the pool, with loungers and parasols in summer. After photographs from Guidle and Destination Davos Klosters, the cadastral survey and the surface model by swisstopo.'
+        }
+      },
+      {
+        id: 'meierhoftaeli-2025', shots: ['meierhoftaeli-2025-tal'],
+        title: { de: 'Sesselbahn Meierhoftäli', en: 'Meierhoftäli chairlift' },
+        text: {
+          de: 'Die Talstation steht jetzt so da wie seit dem Umbau von 2025: dunkle Stationen, orange Hauben an den Sesseln und daneben die neue Halle, in der die Sessel über Nacht hängen. Die Piste endet vor der Halle. Grundriss nach dem Vermessungsplan, das Aussehen nach den Angaben der Bergbahnen und der Ingenieure, die Höhe der Halle ist geschätzt.',
+          en: 'The valley station now stands as it has since its conversion in 2025: dark stations, orange hoods on the chairs, and beside it the new hall where the chairs hang overnight. The piste ends before the hall. Outline after the cadastral survey, its look after what the lift company and the engineers describe; the height of the hall is estimated.'
+        }
+      },
+      {
+        id: 'obersaess', shots: ['obersaess-sued'],
+        title: { de: 'Schiferbahn, Station Obersäss', en: 'Schiferbahn, Obersäss station' },
+        text: {
+          de: 'An der Station Obersäss stand ein weisses Haus nach Bildern der falschen Station. Jetzt steht dort der Holzbau auf dem Betonsockel, mit den verglasten Hallen an beiden Enden, der blauen Seilbahntechnik und dem Namen am Giebel. Nach einem Fotobericht vom März 2026.',
+          en: 'At the Obersäss station stood a white house built after pictures of the wrong station. Now the timber building stands there on its concrete base, with the glazed halls at both ends, the blue machinery and the name on the gable. After a photo report of March 2026.'
+        }
+      },
+      {
+        id: 'jakobshornbahn-tal', shots: ['jakobshornbahn-tal-stadt'],
+        title: { de: 'Jakobshornbahn, Talstation', en: 'Jakobshornbahn, valley station' },
+        text: {
+          de: 'Hinter der roten Röhre steht jetzt das Bürohaus mit den rosa Pfeilern, dem Sportgeschäft und dem verglasten Eingang zur Stadt, vorher war dort ein grauer Kasten. Eingestiegen wird vor diesem Eingang.',
+          en: 'Behind the red tube now stands the office building with its pink pillars, the sports shop and the glazed entrance towards the town; a grey box stood there before. One boards in front of that entrance.'
+        }
+      },
+      {
+        id: 'daecher-stationen', shots: ['daecher-stationen-huette'],
+        title: { de: 'Rinerhorn und Parsennhüttenbahn', en: 'Rinerhorn and Parsennhüttenbahn' },
+        text: {
+          de: 'Die Talstation am Rinerhorn hat ihre zwei Dächer auf der vermessenen Höhe und das Vordach auf Pfosten. Die Bergstation der Parsennhüttenbahn ist schmaler und niedriger, wie sie im Oberflächenmodell von swisstopo steht.',
+          en: 'The valley station at the Rinerhorn has its two roofs at their surveyed heights and the canopy on posts. The top station of the Parsennhüttenbahn is narrower and lower, as it stands in the surface model by swisstopo.'
+        }
+      },
+      {
         id: 'erster-start', fresh: 'text',
         title: { de: 'Schneller im Spiel', en: 'Into the game sooner' },
         text: {
@@ -283,10 +323,10 @@ export const CHANGELOG = [
       },
       {
         id: 'parsennhuette', fresh: 'news', shots: ['mungga-huette', 'schifer'],
-        title: { de: 'Parsennhütte, Totalp und Schifer', en: 'Parsennhütte, Totalp and Schifer' },
+        title: { de: 'Parsennhütte, Totalp und Obersäss', en: 'Parsennhütte, Totalp and Obersäss' },
         text: {
-          de: 'Die Nordseite der Parsenn gehört jetzt zur Karte. Die Parsennhütte, die Mungga Hütta und die Talstation Schifer sind nach Fotos und Vermessung gebaut. Die Parsennhüttenbahn, der Sessellift Totalp, die Schiferbahn und der Lift im Meierhofertäli nehmen Gäste mit.',
-          en: 'The north side of the Parsenn is now part of the map. The Parsennhütte, the Mungga Hütta and the valley station at Schifer are built after photographs and the survey. The Parsennhüttenbahn, the Totalp chair lift, the Schiferbahn and the lift in the Meierhofertäli take guests along.'
+          de: 'Die Nordseite der Parsenn gehört jetzt zur Karte. Die Parsennhütte, die Mungga Hütta und die Station Obersäss der Schiferbahn sind nach Fotos und Vermessung gebaut. Die Parsennhüttenbahn, der Sessellift Totalp, die Schiferbahn und der Lift im Meierhofertäli nehmen Gäste mit.',
+          en: 'The north side of the Parsenn is now part of the map. The Parsennhütte, the Mungga Hütta and the Schiferbahn\'s station Obersäss are built after photographs and the survey. The Parsennhüttenbahn, the Totalp chair lift, the Schiferbahn and the lift in the Meierhofertäli take guests along.'
         }
       },
       {

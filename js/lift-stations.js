@@ -27,6 +27,7 @@ const HUTS = {
   timber: { wall: paint(0xa8662b, 0.8), door: STEEL.white, roof: paint(0x4a4038, 0.8, 0, KIND.SNOWED) },
   logs: { wall: paint(0x7a4a26, 0.8), door: paint(0x5c3a20, 0.8), roof: paint(0x8a5a40, 0.8, 0, KIND.SNOWED) },
   dark: { wall: paint(0x54402f, 0.85), door: STEEL.white, roof: paint(0x54595d, 0.7, 0.1, KIND.SNOWED) },
+  night: { wall: paint(0x202329, 0.6, 0.2), door: STEEL.dark, roof: paint(0x2b2e32, 0.7, 0.1, KIND.SNOWED) },
   yellow: { wall: paint(0x8c2a26, 0.7), door: paint(0xe9a514, 0.5), roof: paint(0xe9a514, 0.5, 0, KIND.SNOWED) }
 };
 export const STATIONS = {
@@ -35,7 +36,8 @@ export const STATIONS = {
   usser: { cover: 'shell', name: 'usser', skin: white, hut: 'red', column: paint(0x8d979e, 0.5, 0.3) },
   rapid: { cover: 'sheet', name: 'parsennRapid', skin: sheet(0xaab0b5), top: sheet(0x868d94), hut: 'timber', column: STEEL.concrete, tall: 1 },
   totalp: { cover: 'sheet', name: 'totalp', skin: sheet(0xb6bbbf), top: sheet(0x9fa5aa), hut: 'dark', column: STEEL.concrete, rear: true, crane: paint(0x2b4c9e, 0.5, 0.1) },
-  meierhof: { cover: 'sheet', name: 'meierhof', skin: sheet(0xd5dadd), top: sheet(0xc6ccd0), hut: 'timber', column: STEEL.concrete, rear: true },
+  // (painted anthracite in the rebuilding of 2025; the control room at the top a dark box, at the valley end in the hall: js/meierhoftaelli.js)
+  meierhof: { cover: 'sheet', name: 'meierhof', skin: sheet(0x3b4047), top: sheet(0x3b4047), roof: paint(0x2b2e32, 0.6, 0.2, KIND.SNOWED), hut: 'night', column: STEEL.concrete, rear: true, rail: false },
   braema: { cover: 'glass', name: 'braema', skin: paint(0x26334f, 0.1, 0.35, KIND.PANES), hut: 'red', column: paint(0xa0a5a8, 0.6, 0.1) },
   carjoel: { cover: 'yellow', name: 'carjoel', skin: paint(0xe8a21a, 0.35, 0.05), hut: 'yellow', column: STEEL.concrete, rear: true },
   schatz: { cover: 'open', hut: 'logs' }
@@ -87,7 +89,8 @@ export function chairStation(style, { G, L, H = STATION_H, seats = 4, ground = (
     const N = near && (j === 0 || j === n - 2) && i ? STRIPS : 1, on = (t, v) => a.map((A, q) => (A + (b[q] - A) * t) * (1 - v) + (d[q] + (c[q] - d[q]) * t) * v);
     for (let q = 0; q < N; q++) k.face([on(q / N, 0), on((q + 1) / N, 0), on((q + 1) / N, 1), on(q / N, 1)], near ? m : { ...m, k: 0 }, [[(u * q) / N, 0], [(u * (q + 1)) / N, 0], [(u * (q + 1)) / N, 1], [(u * q) / N, 1]]);
   }
-  k.face(O[last], near ? roofGrey : { ...roofGrey, k: 0 }); // the roof
+  const lid = s.roof || roofGrey;
+  k.face(O[last], near ? lid : { ...lid, k: 0 }); // the roof
   // The mouth: a dark wall with panes, its frame
   const mouth = [...Array(last + 1).keys()].map((i) => O[i][n - 1]).concat([...Array(last + 1).keys()].reverse().map((i) => O[i][0]));
   for (let i = 0; i < last; i++) k.face([O[i][n - 1], O[i][0], O[i + 1][0], O[i + 1][n - 1]].map(([x, y, z]) => [x, y, z - 0.5]), near ? STEEL.dark : STEEL.black);
@@ -176,7 +179,7 @@ export function chairStation(style, { G, L, H = STATION_H, seats = 4, ground = (
   apron(k, G, front, ground);
   if (hut) hutKit(k, s, hut, G, ground, true);
   // The rail to the garage for the chairs: a beam from the cover over the hut to a post
-  if (hut && s.cover !== 'yellow' && s.cover !== 'glass') {
+  if (hut && s.rail !== false && s.cover !== 'yellow' && s.cover !== 'glass') {
     const m = s.crane || STEEL.dark, x0 = hut * (g + 1.4), x1 = hut * (g + 8.2), z = -g * 0.62, y = base + 0.55, gy = Math.min(ground(x1, z), 0.5) - 0.6;
     k.box(Math.abs(x1 - x0), 0.34, 0.2, (x0 + x1) / 2, y, z, m); k.box(0.24, y - gy, 0.24, x1 - hut * 0.2, (y + gy) / 2, z, m);
     k.bar([x1 - hut * 1.4, y, z], [x1 - hut * 0.2, y - 1.2, z], 0.14, 0.14, m);

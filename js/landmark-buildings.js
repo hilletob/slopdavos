@@ -8,6 +8,7 @@ import { fade, litWindow, nightGlow, worldNoise } from './building-kit.js';
 import { excludeBuildings } from './swissbuildings3d.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
 import { QUALITY } from './quality.js';
+import { buildEauLaLa } from './eau-la-la.js';
 import {
   EISSTADION, KONGRESS, EISBAHN, DORF, PLATZ, ARKADEN, PLATFORMS, PLATFORM_RISE, LANDMARK_EXCLUSIONS, stadiumVerge, stadiumFacets, stadiumRoofHeight, trackOutline,
   arcadeLine, casinoGround, ringPoints, pointInRing
@@ -139,10 +140,12 @@ function simpleMaterials() {
   // (u here runs in metres from each wall's start: the larch's and the concrete's ribbon windows stay bands, the pool's
   // and the hotel's punched windows are placed in their bays as materials() draws them)
   M.larch = windowed([0.3, 0.16, 0.07], 3.8, 0.35, 0.75, 0.82, 0.6, { bay: 0 });
+  M.larchOld = plain([0.135, 0.062, 0.033], 0.82);
   M.concrete = windowed([0.23, 0.225, 0.21], 3.8, 0.38, 0.79, 0.9, 0.5, { bay: 0 });
   M.darkwood = windowed([0.06, 0.034, 0.02], 3.6, 0.31, 0.71, 0.8, 0.5, { bay: 3.0, half: 0.9, at: 1.5 });
   M.plaster = windowed([0.65, 0.65, 0.63], 2.9, 0.29, 0.81, 0.9, 0.4, { bay: 3.1, half: 0.74, at: 1.05 });
   M.glass = lit([0.24, 0.28, 0.31], 0.08, 0.85, [1.0, 0.8, 0.58], 0.45);
+  M.eauGlass = M.glass;
   M.roofSolar = roof([0.1, 0.1, 0.11], 0.6, 0.2);
   M.roofGravel = roof([0.27, 0.26, 0.25], 0.92);
   M.roofSoil = roof([0.23, 0.105, 0.055], 0.95);
@@ -198,7 +201,11 @@ function simpleMaterials() {
 }
 
 function materials() {
-  if (QUALITY.simpleMaterials) return simpleMaterials();
+  const M = QUALITY.simpleMaterials ? simpleMaterials() : fullMaterials();
+  M.eauTrim = SIMPLE_SKINS.colouredRoof(0.8); // (boards, metal, paving, each in its colour; white on top in winter)
+  return M;
+}
+function fullMaterials() {
   const U = uv().x, V = uv().y;
   // pattern detail fades out with distance (no shimmer far off)
   const near = fade(120, 380);
@@ -215,18 +222,19 @@ function materials() {
   const lit = (cx, cy, seed, share = 0.6) => litWindow(cx, cy, seed, { share, late: share * 0.7, tone });
   const M = {};
   // Larch boards, vertical, 11 cm, honey to silver-brown; ribbon windows where windowed (the north wing)
-  {
+  // (`larchOld`: red-brown and streaked by the weather, the hall's and the slide's court's south sides)
+  for (const [key, dark, light, seam] of [['larch', vec3(0.24, 0.12, 0.05), vec3(0.36, 0.2, 0.09), fine], ['larchOld', vec3(0.07, 0.033, 0.019), vec3(0.2, 0.09, 0.046), fade(10, 34)]]) {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.82, metalness: 0 });
     const board = floor(U.div(0.11));
-    const gap = smoothstep(0.8, 0.92, fract(U.div(0.11))).mul(fine);
-    const tone = hash(board.add(17)).sub(0.5).mul(0.3).mul(fine).add(0.5).add(weather.sub(0.5).mul(0.1));
-    const wood = mix(vec3(0.24, 0.12, 0.05), vec3(0.36, 0.2, 0.09), tone).mul(float(1).sub(gap.mul(0.5)));
+    const gap = smoothstep(0.8, 0.92, fract(U.div(0.11))).mul(seam);
+    const tone = hash(board.add(17)).sub(0.5).mul(0.3).mul(seam).add(0.5).add(weather.sub(0.5).mul(0.1));
+    const wood = mix(dark, light, tone).mul(float(1).sub(gap.mul(0.5)));
     const floorV = fract(V.div(3.8)), band = smoothstep(0.34, 0.36, floorV).mul(smoothstep(0.76, 0.74, floorV)).mul(windowed);
     const mull = smoothstep(0.455, 0.475, abs(fract(U.div(1.6)).sub(0.5))).mul(near);
     m.colorNode = mix(wood, mix(vec3(0.02, 0.025, 0.03), vec3(0.08, 0.06, 0.05), mull), band);
     m.roughnessNode = mix(float(0.82), float(0.15), band);
     m.emissiveNode = lit(floor(U.div(3.2)), floor(V.div(3.8)), 3, 0.55).mul(band).mul(float(1).sub(mull)).mul(glow.mul(1.2));
-    M.larch = m;
+    M[key] = m;
   }
   // Board-marked concrete (Gisel), ribbon windows on every floor (3.8 m) with mullions every 1.25 m
   {
@@ -277,18 +285,19 @@ function materials() {
   }
   // Curtain-wall glass: mullions every 1.6 m, transoms every 1.9 m (timber-brown on the arena's gables, which share it),
   // reflecting the sky; lit from inside at night (the panes by bay and floor)
-  {
+  // (the eau-là-là's: wide panes between dark brown transoms every 1.1 m)
+  for (const [key, wide, high, mid, post, rail, brown] of [['glass', 1.6, 1.9, 0, 0.455, 0.45, vec3(0.16, 0.085, 0.04)], ['eauGlass', 3.1, 1.1, 0.5, 0.48, 0.42, vec3(0.06, 0.036, 0.026)]]) {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.08, metalness: 0.85 });
-    const mu = abs(fract(U.div(1.6)).sub(0.5)), mv = abs(fract(V.div(1.9)).sub(0.5));
-    const frame = smoothstep(0.455, 0.47, mu).max(smoothstep(0.45, 0.47, mv)).mul(near.mul(0.85).add(0.15));
-    const pane = hash(floor(U.div(1.6)).mul(13.1).add(floor(V.div(1.9)).mul(7.3)));
+    const mu = abs(fract(U.div(wide).add(mid)).sub(0.5)), mv = abs(fract(V.div(high)).sub(0.5));
+    const frame = smoothstep(post, post + 0.015, mu).max(smoothstep(rail, rail + 0.02, mv)).mul(near.mul(0.85).add(0.15));
+    const pane = hash(floor(U.div(wide)).mul(13.1).add(floor(V.div(high)).mul(7.3)));
     const tint = mix(vec3(0.2, 0.25, 0.28), vec3(0.28, 0.32, 0.34), pane.mul(near));
-    m.colorNode = mix(tint, vec3(0.16, 0.085, 0.04), frame);
+    m.colorNode = mix(tint, brown, frame);
     m.metalnessNode = mix(float(0.9), float(0.05), frame);
     m.roughnessNode = mix(float(0.06).add(pane.mul(0.05)), float(0.7), frame);
     const inside = lit(floor(U.div(6.4)), floor(V.div(3.8)), 19, 0.8).mul(0.6).add(vec3(1.0, 0.82, 0.6).mul(0.35));
     m.emissiveNode = inside.mul(float(1).sub(frame)).mul(glow.mul(0.7));
-    M.glass = m;
+    M[key] = m;
   }
   // Roofs: rows of solar panels along Gisel's grid; gravel; the arena's standing-seam roof (brown-grey); all snowed on
   {
@@ -887,7 +896,7 @@ function buildEisstadion(B, colliders) {
 }
 
 // --- Kongresszentrum, Kongress Hotel, eau-là-là ------------------------------------------------------------------------------
-function buildKongress(B, colliders) {
+function buildKongress(B, colliders, M, extra) {
   const K = KONGRESS;
   const parts = K.parts.map((p) => ({ ...p, pts: ringPoints(p.ring) }));
   // The complex's foot: the lowest ground under it (swissBUILDINGS3D measures the heights from there)
@@ -899,6 +908,7 @@ function buildKongress(B, colliders) {
   hall.pts.forEach((a, i) => { const b = hall.pts[(i + 1) % hall.pts.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); const zc = (a[1] + b[1]) / 2; if (L > 20 && zc > best) { best = zc; south = i; } });
 
   for (const part of parts) {
+    if (part.house) continue; // (the bath house at the pool: js/eau-la-la.js)
     const { pts, kind } = part, top = baseY + part.h;
     const roofMat = part.roof || (kind === 'eau' || kind === 'canopy' ? 'roofGravel' : 'roofSolar');
     // (the hotel is js/kongress-hotel.js: only its walls' colliders here)
@@ -925,9 +935,10 @@ function buildKongress(B, colliders) {
           B.wall('concrete', p[0], p[1], q[0], q[1], bot, bot, split, split, n, U0, gEdge, false);
           B.wall('larch', p[0], p[1], q[0], q[1], split, split, parapet, parapet, n, U0, gEdge);
         } else if (kind === 'eau') {
-          const glazed = n[0] * K.eauGlassDir[0] + n[1] * K.eauGlassDir[1] > cosGlass;
+          // (the sides of the halls' steps towards the pool too)
+          const glazed = (L < 4 && part.h > 10 && n[0] * K.eauGlassDir[1] - n[1] * K.eauGlassDir[0] > 0.9) || n[0] * K.eauGlassDir[0] + n[1] * K.eauGlassDir[1] > cosGlass;
           if (glazed) {
-            B.wall('glass', p[0], p[1], q[0], q[1], bot, bot, top - 1.2, top - 1.2, n, U0, gEdge);
+            B.wall('eauGlass', p[0], p[1], q[0], q[1], bot, bot, top - 1.2, top - 1.2, n, U0, gEdge);
             B.wall('darkwood', p[0], p[1], q[0], q[1], top - 1.2, top - 1.2, parapet, parapet, n, U0, gEdge, false);
           } else B.wall('darkwood', p[0], p[1], q[0], q[1], bot, bot, parapet, parapet, n, U0, gEdge);
         } else if (kind === 'hall') {
@@ -937,10 +948,10 @@ function buildKongress(B, colliders) {
             const s0 = Math.max(f0, K.entrance.from), s1 = Math.min(f1, K.entrance.to);
             const P = [a[0] + (b[0] - a[0]) * s0, a[1] + (b[1] - a[1]) * s0], Q = [a[0] + (b[0] - a[0]) * s1, a[1] + (b[1] - a[1]) * s1];
             B.wall('glass', P[0], P[1], Q[0], Q[1], bot, bot, top - 1.5, top - 1.5, n, U0, gEdge);
-            B.wall('larch', P[0], P[1], Q[0], Q[1], top - 1.5, top - 1.5, parapet, parapet, n, U0, gEdge, false);
-            if (s0 > f0) { const R = [a[0] + (b[0] - a[0]) * f0, a[1] + (b[1] - a[1]) * f0]; B.wall('larch', R[0], R[1], P[0], P[1], bot, bot, parapet, parapet, n, U0, gEdge, false); }
-            if (s1 < f1) { const R = [a[0] + (b[0] - a[0]) * f1, a[1] + (b[1] - a[1]) * f1]; B.wall('larch', Q[0], Q[1], R[0], R[1], bot, bot, parapet, parapet, n, U0, gEdge, false); }
-          } else B.wall('larch', p[0], p[1], q[0], q[1], bot, bot, parapet, parapet, n, U0, gEdge, false);
+            B.wall('larchOld', P[0], P[1], Q[0], Q[1], top - 1.5, top - 1.5, parapet, parapet, n, U0, gEdge, false);
+            if (s0 > f0) { const R = [a[0] + (b[0] - a[0]) * f0, a[1] + (b[1] - a[1]) * f0]; B.wall('larchOld', R[0], R[1], P[0], P[1], bot, bot, parapet, parapet, n, U0, gEdge, false); }
+            if (s1 < f1) { const R = [a[0] + (b[0] - a[0]) * f1, a[1] + (b[1] - a[1]) * f1]; B.wall('larchOld', Q[0], Q[1], R[0], R[1], bot, bot, parapet, parapet, n, U0, gEdge, false); }
+          } else B.wall('larchOld', p[0], p[1], q[0], q[1], bot, bot, parapet, parapet, n, U0, gEdge, false);
         }
       }
       if (kind !== 'canopy') wallCollider(colliders, a, b, gEdge - 1, top + 0.35);
@@ -953,31 +964,29 @@ function buildKongress(B, colliders) {
     const top = baseY + hall.h, y0 = top - 0.55;
     const slab = [a, b, [b[0] + n[0] * o, b[1] + n[1] * o], [a[0] + n[0] * o, a[1] + n[1] * o]];
     B.cap('roofGravel', slab, top + 0.02);
-    B.cap('larch', slab, y0, -1);
-    B.wall('larch', slab[3][0], slab[3][1], slab[2][0], slab[2][1], y0, y0, top + 0.35, top + 0.35, n, 0, top, false);
-    for (const [p, q] of [[slab[0], slab[3]], [slab[2], slab[1]]]) B.wall('larch', p[0], p[1], q[0], q[1], y0, y0, top + 0.35, top + 0.35, outward(slab, p, q), 0, top, false);
+    B.cap('larchOld', slab, y0, -1);
+    B.wall('larchOld', slab[3][0], slab[3][1], slab[2][0], slab[2][1], y0, y0, top + 0.35, top + 0.35, n, 0, top, false);
+    for (const [p, q] of [[slab[0], slab[3]], [slab[2], slab[1]]]) B.wall('larchOld', p[0], p[1], q[0], q[1], y0, y0, top + 0.35, top + 0.35, outward(slab, p, q), 0, top, false);
   }
   // The outdoor pool: its basin as surveyed with a stone surround, the water over the ground's highest point in it
   {
     const water = ringPoints(K.pool), N = water.length, over = [...water, ...water.map(([x, z]) => [(x + 92.3) / 2, (z - 522.8) / 2]), [92.3, -522.8]];
     const rim = water.map((p, i) => {
       const a = water[(i + N - 1) % N], b = water[(i + 1) % N], n = outward(water, a, b);
-      return [p[0] + n[0] * 0.9, p[1] + n[1] * 0.9];
+      return [p[0] + n[0] * 0.55, p[1] + n[1] * 0.55];
     });
     const y = Math.max(...[...over, ...rim].map(([x, z]) => groundHeight(x, z))) + 0.22;
     B.cap('water', water, y - 0.1);
+    // the bath house, the court round the slide, the bathing terrace
+    const { trim, summer } = buildEauLaLa(B, { baseY, ground: groundHeight, poolY: y, inPool: (px, pz) => pointInRing(water, px, pz), collide: (a, b, y0, y1) => wallCollider(colliders, a, b, y0, y1), phone: QUALITY.simpleMaterials });
     for (let i = 0; i < N; i++) {
       const j = (i + 1) % N;
-      B.quad('concrete', [water[i][0], y, water[i][1]], [rim[i][0], y, rim[i][1]], [rim[j][0], y, rim[j][1]], [water[j][0], y, water[j][1]], [0, -1000], [0, -1000], [1, -1000], [1, -1000], [0, 1, 0]);
+      trim.quad([water[i][0], y, water[i][1]], [rim[i][0], y, rim[i][1]], [rim[j][0], y, rim[j][1]], [water[j][0], y, water[j][1]], [0, 1, 0], [0.6, 0.6, 0.59]);
       const n = outward(water, water[i], water[j]);
       B.wall('concrete', rim[i][0], rim[i][1], rim[j][0], rim[j][1], y - 1.2, y - 1.2, y, y, n, i, y, false);
       B.wall('concrete', water[i][0], water[i][1], water[j][0], water[j][1], y - 0.1, y - 0.1, y, y, [-n[0], -n[1]], i, y, false);
     }
-    // the whirlpool on the roof terrace
-    const W = K.whirlpool, ring = Array.from({ length: 16 }, (_, i) => [W.x + Math.cos(i / 16 * Math.PI * 2) * W.r, W.z + Math.sin(i / 16 * Math.PI * 2) * W.r]);
-    const wy = baseY + Math.max(...parts.filter((p) => ring.some(([x, z]) => pointInRing(p.pts, x, z))).map((p) => p.h)) + 0.6;
-    B.cap('water', ring, wy - 0.1);
-    for (let i = 0; i < 16; i++) { const a = ring[i], b = ring[(i + 1) % 16]; B.wall('concrete', a[0], a[1], b[0], b[1], wy - 1, wy - 1, wy, wy, outward(ring, a, b), i, wy, false); }
+    extra.push(trim.mesh(M.eauTrim, 'landmark eau-là-là'), summer.mesh(M.eauTrim, 'landmark eau-là-là summer'));
   }
   // The slabs on the annex's roof
   {
@@ -1532,7 +1541,9 @@ export function buildLandmarkBuildings(scene) {
   const M = materials(), colliders = [];
   const B = new Builder();
   buildEisstadion(B, colliders);
-  buildKongress(B, colliders);
+  const extra = [];
+  buildKongress(B, colliders, M, extra);
+  root.add(...extra);
   buildEisbahn(B);
   buildDorf(B, colliders);
   buildPlatz(B, colliders);
@@ -1543,10 +1554,11 @@ export function buildLandmarkBuildings(scene) {
     root.add(mesh);
   }
   // The ice: drawn only while there is winter in the air (no draw call in summer)
-  const ice = root.children.find((m) => m.name === 'landmark ice');
+  // (and the pool's loungers and parasols only without it)
+  const ice = root.children.find((m) => m.name === 'landmark ice'), loungers = extra[1];
   if (ice) {
     ice.renderOrder = 1;
-    const sync = () => { ice.visible = winter.value > 0.001; };
+    const sync = () => { ice.visible = winter.value > 0.001; loungers.visible = winter.value < 0.2; };
     sync();
     if (typeof requestAnimationFrame !== 'undefined') { const loop = () => { sync(); requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
   }
