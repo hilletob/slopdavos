@@ -4,7 +4,7 @@
 // 2026-12-29: 61 and 84 s after the start). Clearing up can't be asked for, but it comes sooner the more a page
 // allocates, and a buffer nobody writes to counts in full without taking up any memory. So on a phone such buffers are
 // made and let go until an object from before has gone, which only a full collection does.
-const SIZE = 64e6, EACH = 8, GAP = 30, TRIES = 40, MARKS = 6;
+const SIZE = 64e6, EACH = 8, GAP = 30, TRIES = 40, MARKS = 6, NUDGE = 2, NUDGE_GAP = 40;
 
 const task = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 /** Gives a buffer's memory back at once, not only when it is collected itself */
@@ -50,6 +50,26 @@ export function tidyMemory({ watch = watchOld, wait = task, make = (n) => new Ar
     running = null;
     return gone;
   })();
+}
+
+/**
+ * A build step runs for a second and more without a pause, and its garbage was the highest the page ever stood (1550-1700 MB
+ * while loading): there is no waiting for the collection inside one, but the buffers alone bring it about sooner. So for as
+ * long as much is built, `proto[method]` (a geometry's setAttribute: every builder gets there all the time) also makes some,
+ * once in `gap` ms at most. Returns { nudge, stop }: nudge() for a step that builds no geometry, stop() gives the method back.
+ */
+export function tidyBetween(proto, method, { gap = NUDGE_GAP, clock = () => performance.now(), make = (n) => new ArrayBuffer(n) } = {}) {
+  const own = proto[method];
+  let last = -Infinity, on = true;
+  const nudge = () => {
+    const now = clock();
+    if (!on || now - last < gap) return;
+    last = now;
+    try { for (let i = 0; i < NUDGE; i++) letGo(make(SIZE)); } catch { /* (no room for the buffer: nothing is lost) */ }
+  };
+  const wrapped = function (a, b) { nudge(); return own.call(this, a, b); };
+  proto[method] = wrapped;
+  return { nudge, stop() { on = false; if (proto[method] === wrapped) proto[method] = own; } };
 }
 
 /** Every `every` s from now on, while the page is seen */

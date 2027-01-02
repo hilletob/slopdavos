@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { IntMap } from '../js/int-map.js';
-import { tidies, tidyMemory, tidyStats } from '../js/tidy-memory.js';
+import { tidies, tidyBetween, tidyMemory, tidyStats } from '../js/tidy-memory.js';
 
 test('IntMap holds what a Map holds, through growth and deletions', () => {
   const a = new IntMap(), b = new Map();
@@ -28,6 +28,20 @@ test('the clear-up allocates until an old object has gone, once at a time, and g
   assert.equal(await tidyMemory({ ...o, watch: () => () => false }), false);
   assert.equal(await tidyMemory({ ...o, make: () => { throw new RangeError('no room'); } }), false);
   assert.deepEqual([tidyStats().runs, tidyStats().done], [3, 1]);
+});
+
+test('a builder\'s own calls bring the clear-up about, now and then, until it is stopped', () => {
+  let now = 0, made = 0;
+  const proto = { set(a, b) { return [this, a, b]; } }, own = proto.set;
+  const o = tidyBetween(proto, 'set', { gap: 40, clock: () => now, make: () => { made++; return new ArrayBuffer(8); } });
+  assert.deepEqual(proto.set(1, 2), [proto, 1, 2]);
+  const once = made;
+  assert.ok(once > 0);
+  now = 39; proto.set(1, 2); o.nudge(); assert.equal(made, once);
+  now = 40; o.nudge(); assert.equal(made, once * 2);
+  o.stop();
+  now = 200; proto.set(1, 2); o.nudge(); assert.equal(made, once * 2);
+  assert.equal(proto.set, own);
 });
 
 test('only Safari\'s engine is helped along', () => {

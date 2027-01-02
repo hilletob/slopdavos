@@ -176,6 +176,9 @@ export function withRunUp(points, path) {
   return { ...path, ...all, curveFrom: all.pts[from].d };
 }
 
+// A search's tables (~850 KB), kept for the next one: dozens of searches follow each other. One that is running has them for
+// itself, a second beside it gets its own; one given up half-way simply lets them go.
+let spare = null;
 const TURNS = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
 /**
  * The cheapest way over a 1 m grid from `start` to the nearest place where `goal(x, z)` gives something, over ground
@@ -184,9 +187,16 @@ const TURNS = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, 
  * { points, goal, cost } with the way pulled straight, or null.
  */
 export function* searchWay(start, cost, goal, limit = 110) {
-  const W = 256, H = W / 2, N = W * W;
+  const tables = spare || { costs: new Float32Array(CELLS), best: new Float32Array(CELLS), from: new Int32Array(CELLS), done: new Uint8Array(CELLS) };
+  spare = null;
+  const found = yield* search(tables, start, cost, goal, limit);
+  spare = tables;
+  return found;
+}
+const W = 256, H = W / 2, CELLS = W * W;
+function* search({ costs, best, from, done }, start, cost, goal, limit) {
   const X = (k) => start.x + (k >> 8) - H, Z = (k) => start.z + (k & 255) - H;
-  const costs = new Float32Array(N).fill(-1), best = new Float32Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), done = new Uint8Array(N);
+  costs.fill(-1); best.fill(Infinity); from.fill(-1); done.fill(0);
   const costAt = (k) => (costs[k] < 0 ? (costs[k] = cost(X(k), Z(k))) : costs[k]);
   // (a heap of cells by their cost so far)
   const heap = [], keys = [];

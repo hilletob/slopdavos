@@ -314,15 +314,16 @@ function flattenable(geometry) {
  * geometry with an attribute that is updated (not StaticDrawUsage) or released already. Every draw goes through
  * renderer.renderObject (the shadow passes', the custom render functions'), so that is what is wrapped. To be called
  * once the renderer is initialised, before anything is drawn.
+ * (Wrappers of it name every argument: a rest parameter is an array a draw, thousands of them a frame.)
  */
 export function flattenDraws(renderer) {
   const flatOf = new WeakMap(); // geometry -> its flat copy, or null for one left as it is
   const sharedAttributes = new WeakMap(); // index -> attribute -> its written-out copy (flatGeometry)
   const draw = renderer.renderObject;
-  renderer.renderObject = function (object, scene, camera, geometry, material, group, ...rest) {
+  renderer.renderObject = function (object, scene, camera, geometry, material, group, lightsNode, clippingContext, passId) {
     if (geometry?.index) {
       let flat = flatOf.get(geometry);
-      if (flat === undefined && geometry.userData.unfinished) return draw.call(this, object, scene, camera, geometry, material, group, ...rest); // (filled once more soon: js/character/baked.js refilled())
+      if (flat === undefined && geometry.userData.unfinished) return draw.call(this, object, scene, camera, geometry, material, group, lightsNode, clippingContext, passId); // (filled once more soon: js/character/baked.js refilled())
       if (flat === undefined) {
         flat = flattenable(geometry) ? flatGeometry(geometry, sharedAttributes) : null;
         if (flat) { flatStats.geometries++; flatStats.bytes += bytesOfGeometry(flat); } else flatStats.kept++;
@@ -333,7 +334,7 @@ export function flattenDraws(renderer) {
         geometry = flat;
       }
     }
-    return draw.call(this, object, scene, camera, geometry, material, group, ...rest);
+    return draw.call(this, object, scene, camera, geometry, material, group, lightsNode, clippingContext, passId);
   };
 }
 
@@ -356,9 +357,9 @@ function gapTo(s, m, eye) {
 export function dropFarGeometry(renderer, { after = 20, beyond = 400, clock = () => performance.now() / 1000 } = {}) {
   const drawn = new WeakMap(), draw = renderer.renderObject; // geometry -> when it was drawn last (s)
   let time = clock();
-  renderer.renderObject = function (object, scene, camera, geometry, ...rest) {
+  renderer.renderObject = function (object, scene, camera, geometry, material, group, lightsNode, clippingContext, passId) {
     if (drawn.get(object.geometry) !== time) drawn.set(object.geometry, time);
-    const out = draw.call(this, object, scene, camera, geometry, ...rest);
+    const out = draw.call(this, object, scene, camera, geometry, material, group, lightsNode, clippingContext, passId);
     if (object.geometry !== geometry) drawn.set(object.geometry, time); // (its flat copy from now on: flattenDraws)
     return out;
   };

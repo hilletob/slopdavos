@@ -31,7 +31,7 @@ export function tunnelProfile(record, groundHeight, halfWidth) {
   // The nearest point of the centreline within `margin`. `strict`: not past the two ends (a point on the open road
   // outside a mouth is not in the tunnel).
   const project = (x, z, margin = halfWidth, strict = false) => {
-    let best = null;
+    let near = Infinity, at = 0, along = 0; // (the nearest so far, its piece and the share of it: asked for thousands of times a frame, one object at the end)
     const last = cumulative.length - 2;
     for (let k = 0; k <= last; k++) {
       const i = k * 2, ax = pts[i], az = pts[i + 1], dx = pts[i + 2] - ax, dz = pts[i + 3] - az;
@@ -39,11 +39,12 @@ export function tunnelProfile(record, groundHeight, halfWidth) {
       if (strict && ((k === 0 && raw < 0) || (k === last && raw > 1))) continue;
       const t = Math.max(0, Math.min(1, raw));
       const d = Math.hypot(ax + dx * t - x, az + dz * t - z);
-      if (d > margin || (best && d >= best.distance)) continue;
-      const s = cumulative[k] + (cumulative[k + 1] - cumulative[k]) * t;
-      best = { x: ax + dx * t, z: az + dz * t, y: start + (end - start) * s / length, distance: d, s };
+      if (d > margin || d >= near) continue;
+      near = d; at = k; along = t;
     }
-    return best;
+    if (near === Infinity) return null;
+    const i = at * 2, s = cumulative[at] + (cumulative[at + 1] - cumulative[at]) * along;
+    return { x: pts[i] + (pts[i + 2] - pts[i]) * along, z: pts[i + 1] + (pts[i + 3] - pts[i + 1]) * along, y: start + (end - start) * s / length, distance: near, s };
   };
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   for (let i = 0; i < pts.length; i += 2) {

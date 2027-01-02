@@ -8,6 +8,14 @@ export const CHANGELOG = [
     date: '2027-01-02',
     models: [
       {
+        id: 'handy-speicher', fresh: 'text',
+        title: { de: 'Weniger Speicher auf dem Handy', en: 'Less memory on the phone' },
+        text: {
+          de: 'Auf dem iPhone konnte das Spiel beim Laden oder kurz danach abstürzen, weil es zu viel Speicher brauchte. Jetzt braucht es in dieser Zeit deutlich weniger. Am Aussehen ändert sich nichts.',
+          en: 'On the iPhone the game could crash while loading or shortly after, because it needed too much memory. It now needs clearly less during that time. Nothing looks different.'
+        }
+      },
+      {
         id: 'ladebildschirm-text', fresh: 'text',
         title: { de: 'Ladebildschirm', en: 'Loading screen' },
         text: {

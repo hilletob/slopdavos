@@ -36,19 +36,19 @@ export function createWorldDrawBudget(renderer, world, shaderCount, { drawsPerFr
   const admitted = new WeakMap();
   const stats = { frames: 0, deferredFrames: 0, maxNewDraws: 0, maxNewShaders: 0 };
   let active = false, startShaders = 0, started = 0, deferred = 0;
-  renderer.renderObject = function (object, scene, camera, geometry, material, ...rest) {
-    if (!active || scene !== world) return draw.call(this, object, scene, camera, geometry, material, ...rest);
+  renderer.renderObject = function (object, scene, camera, geometry, material, group, lightsNode, clippingContext, passId) {
+    if (!active || scene !== world) return draw.call(this, object, scene, camera, geometry, material, group, lightsNode, clippingContext, passId);
     const materials = admitted.get(object);
     const prior = materials?.get(material);
     if (prior && prior.geometry === geometry && prior.version === material.version) {
-      return draw.call(this, object, scene, camera, geometry, material, ...rest);
+      return draw.call(this, object, scene, camera, geometry, material, group, lightsNode, clippingContext, passId);
     }
     if (started >= drawsPerFrame || shaderCount() - startShaders >= shadersPerFrame) {
       deferred++;
       return;
     }
     started++;
-    draw.call(this, object, scene, camera, geometry, material, ...rest);
+    draw.call(this, object, scene, camera, geometry, material, group, lightsNode, clippingContext, passId);
     const cache = materials || new WeakMap();
     if (!materials) admitted.set(object, cache);
     // The flat-draw hook may have replaced the geometry during this draw.
@@ -89,9 +89,9 @@ export function lateShaders(renderer, world, { perFrame = 2, atOnce = 8 } = {}) 
     for (const p of made) { waiting.add(p); p.finally(() => waiting.delete(p)); }
     return pipeline;
   };
-  renderer.renderObject = function (object, ...rest) {
+  renderer.renderObject = function (object, scene, camera, geometry, material, group, lightsNode, clippingContext, passId) {
     if (object.shadersPending !== undefined) { object.shadersPending = frame; return; } // (asked for in this frame)
-    draw.call(this, object, ...rest);
+    draw.call(this, object, scene, camera, geometry, material, group, lightsNode, clippingContext, passId);
   };
   const shown = (o) => { for (let n = o; n; n = n.parent) { if (!n.visible) return false; if (n === world) return true; } return false; };
   return {

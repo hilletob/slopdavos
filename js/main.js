@@ -1,4 +1,4 @@
-import { keepTidy, tidies, tidyMemory } from './tidy-memory.js';
+import { keepTidy, tidies, tidyBetween, tidyMemory } from './tidy-memory.js';
 import { getLanguage, setLocalizedText, setTextDress, t } from './i18n.js';
 import * as THREE from 'three/webgpu';
 import './fast-bounds.js';
@@ -434,6 +434,7 @@ async function initApp() {
   const tidying = QUALITY.tidyEvery > 0 && tidies();
   let calmAt = Infinity; // (a while after the start most of what is built later stands)
   let tidier = tidying ? keepTidy(QUALITY.tidyLoading) : 0;
+  const between = tidying ? tidyBetween(THREE.BufferGeometry.prototype, 'setAttribute') : null; // (inside the long steps too)
   const container = document.getElementById('canvas-container');
   // The loading screen (js/loading-screen.js): its line, its bar, the notes on a last start that went wrong
   const loading = createLoadingScreen({ previous: boot.previous, gpuLog: previousGpuLog(), skip: skipLabel() });
@@ -1956,7 +1957,7 @@ async function initApp() {
   let warming = false; // (the warm-up frame is drawn, its pipelines are being built)
   let drewView = false;
   const drawView = () => {
-    drewView = true;
+    drewView = true; if (!warmedUp) between?.nudge();
     drawBudget?.begin();
     if (warmedUp) late?.before();
     let deferred = 0;
@@ -2238,7 +2239,7 @@ async function initApp() {
         if (sweepFar) setInterval(() => sweepFar(scene, cameraSystem.camera), 5000);
         setTimeout(buildDeferred, 2000);
         setTimeout(() => winterScenery?.later().catch((error) => console.warn('[winter]', error)), 1500);
-        if (tidying) { clearInterval(tidier); tidyMemory(); tidier = keepTidy(QUALITY.tidyLoading); calmAt = performance.now() + 40000; setTimeout(() => { clearInterval(tidier); tidier = keepTidy(QUALITY.tidyEvery); }, 40000); }
+        if (tidying) { clearInterval(tidier); tidyMemory(); tidier = keepTidy(QUALITY.tidyLoading); calmAt = performance.now() + 40000; setTimeout(() => { clearInterval(tidier); between.stop(); tidier = keepTidy(QUALITY.tidyEvery); }, 40000); }
         loading.progress(1);
         memHud?.startMemHud({ renderer, scene, state: () => ({ season: gameClock.season, winterScenery: winterSceneryPending() ? 'not built' : 'built' }) });
       }, (error) => {

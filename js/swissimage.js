@@ -125,7 +125,14 @@ async function tileBitmap(tile, base, scale) {
   return loadBitmap(new URL(tile.f, base).href, scale < 1 ? [Math.max(16, Math.round(w * scale)), Math.max(16, Math.round(h * scale))] : null);
 }
 async function loadTexture(url, size = null) {
-  return bitmapTexture(await loadBitmap(url, size));
+  const bitmap = await loadBitmap(url, size);
+  if (!size || typeof OffscreenCanvas !== 'function') return bitmapTexture(bitmap);
+  // (Safari keeps the whole decoded photograph behind a bitmap made smaller, until that is closed: 4 MB each, and these wait for
+  // their first draw, the land behind the player for good. A copy has only its own pixels.)
+  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+  canvas.getContext('2d').drawImage(bitmap, 0, 0);
+  bitmap.close();
+  return bitmapTexture(canvas.transferToImageBitmap());
 }
 // One image of several tiles (a chunk of more than one tile's size, js/quality.js terrainChunk): each tile drawn at its
 // place over `rect` ({ x0, z0, x1, z1 }), `scale` of its full pixel size, the tiles' margins overdrawn by their
