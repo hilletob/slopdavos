@@ -2,6 +2,7 @@ import { lakeFloor } from './davos-lake.js';
 import * as THREE from 'three/webgpu';
 import { heightAround } from './terrain-around.js';
 import { parseTerrain, cellOn, cellAt, gridHeight, gridHeightOn, gridNormal, subdivideTriangles, cutToGrid, splitAtCuts, cutOf, cutRegion, fillCuts, gridLevels, pickLevel, cutTriangles, fineSlot, fineIn, clearFine, lowerGround, plainHeight, plainHeightOn, sparseArray } from './terrain-grid.js';
+import { unpack } from './packed-terrain.js';
 import { cutAtGrid } from './ground-geometry.js';
 import { DAVOS_DATA } from './davos-geodata.js';
 import { QUALITY } from './quality.js';
@@ -105,7 +106,7 @@ async function loadBinary(url) {
 
 // (parsed in a function of its own: the downloaded file, awaited in this module's top level, would stay alive with it)
 const loadTerrain = async () => {
-  const [ground, around] = await Promise.all([loadBinary(TERRAIN_URL), loadBinary(AROUND_URL)]), grid = parseTerrain(ground);
+  const [ground, around] = await Promise.all([TERRAIN_URL, AROUND_URL].map(async (url) => unpack(await loadBinary(url)))), grid = parseTerrain(ground);
   grid.around = heightAround(grid, around, (x, z) => plainHeight(grid, x, z)); // (a stream's bed at the edge asks for the ground beyond it)
   grid.aroundCell = 64; // m: the cells of its inner ring
   grid.aroundFile = around; // (js/surroundings.js builds the relief from it)

@@ -91,6 +91,39 @@ async function loadBitmap(url, size = null) {
   const blob = await fetchBlob(url);
   return createImageBitmap(blob, size ? { resizeWidth: size[0], resizeHeight: size[1], resizeQuality: 'medium' } : undefined);
 }
+// The same images at an eighth of their size, many on a sheet (data/swissimage-small/, tools/small-ortho.mjs): what the chunks
+// far off show. The whole map's lie on some 30 sheets of 2 MB in all; fetched one by one in full they were 55 MB, which kept the
+// houses round the start waiting. The last few sheets stay decoded, for their other chunks.
+const SMALL_URL = new URL('../data/swissimage-small/index.json', import.meta.url), SHEETS_KEPT = QUALITY.mobile ? 2 : 12;
+let smallPromise = null;
+const smallIndex = () => (smallPromise ??= fetch(SMALL_URL).then((res) => (res.ok ? res.json() : null)).catch(() => null));
+const sheets = new Map(); // file -> { bitmap (a promise), users }
+async function fromSheet(file, x, y, w, h) {
+  const sheet = sheets.get(file) || { bitmap: loadBitmap(new URL(file, SMALL_URL).href), users: 0 };
+  sheets.delete(file); sheets.set(file, sheet); // (the last used at the end)
+  sheet.users++;
+  try {
+    return await createImageBitmap(await sheet.bitmap, x, y, w, h);
+  } catch (error) {
+    if (sheets.get(file) === sheet) sheets.delete(file); // (asked for again the next time)
+    throw error;
+  } finally {
+    sheet.users--;
+    for (const [f, s] of sheets) {
+      if (sheets.size <= SHEETS_KEPT) break;
+      if (!s.users) { sheets.delete(f); s.bitmap.then((b) => b.close()).catch(() => { /* never came */ }); }
+    }
+  }
+}
+// The image of `tile` at `scale` of its size
+async function tileBitmap(tile, base, scale) {
+  const small = base === INDEX_URL && scale < 1 ? await smallIndex() : null, at = small?.scale === scale ? small.tiles[`${tile.i0}-${tile.j0}`] : null;
+  if (at) {
+    try { return await fromSheet(small.sheets[at[0]], ...at.slice(1)); } catch (error) { console.warn('[swissimage] sheet', small.sheets[at[0]], error); }
+  }
+  const [w, h] = pixels(tile);
+  return loadBitmap(new URL(tile.f, base).href, scale < 1 ? [Math.max(16, Math.round(w * scale)), Math.max(16, Math.round(h * scale))] : null);
+}
 async function loadTexture(url, size = null) {
   return bitmapTexture(await loadBitmap(url, size));
 }
@@ -100,10 +133,7 @@ async function loadTexture(url, size = null) {
 async function loadComposed(tiles, rect, base, scale) {
   const res = Math.min(...tiles.map((t) => t.res)) / scale;
   const W = Math.max(16, Math.round((rect.x1 - rect.x0) / res)), H = Math.max(16, Math.round((rect.z1 - rect.z0) / res));
-  const bitmaps = await Promise.all(tiles.map((t) => {
-    const [w, h] = pixels(t);
-    return loadBitmap(new URL(t.f, base).href, scale < 1 ? [Math.max(16, Math.round(w * scale)), Math.max(16, Math.round(h * scale))] : null);
-  }));
+  const bitmaps = await Promise.all(tiles.map((t) => tileBitmap(t, base, scale)));
   const canvas = new OffscreenCanvas(W, H), ctx = canvas.getContext('2d');
   tiles.forEach((t, i) => {
     const x = (t.x0 - rect.x0) / res, y = (t.z0 - rect.z0) / res, w = (t.x1 - t.x0) / res, h = (t.z1 - t.z0) / res;
@@ -345,7 +375,6 @@ function findCovers(camera) {
 }
 function load(c, level) {
   const tile = level === 2 ? c.hires : c.tile, base = level === 2 ? HIRES_URL : INDEX_URL;
-  const [w, h] = pixels(tile);
   c.loading = level; loads++;
   const scale = orthoScale(level, isWinter(), QUALITY);
   if (level === 1 && c.cover) {
@@ -355,7 +384,7 @@ function load(c, level) {
       .finally(() => { c.loading = -1; loads--; });
   }
   const loading = c.tiles.length > 1 && level < 2 ? loadComposed(c.tiles, c.rect, base, scale)
-    : loadTexture(new URL(tile.f, base).href, scale < 1 ? [Math.max(16, Math.round(w * scale)), Math.max(16, Math.round(h * scale))] : null);
+    : tileBitmap(tile, base, scale).then(bitmapTexture);
   return loading
     .then((map) => show(c, level, scale, map))
     .catch((error) => { console.warn('[swissimage]', tile.f, error); if (level === 2) c.hires = null; })
@@ -464,9 +493,9 @@ function loadNext(camera, now = performance.now()) {
     start(c, want);
   }
 }
-// (one done, the next begins: on the desktop without waiting for the next tick)
+// (one done, the next begins without waiting for the next tick: on the phone only after a small one, cut from its sheet)
 function start(c, want) {
-  load(c, want).finally(() => { c.urgent = false; if (!QUALITY.mobile) loadNext(focus); });
+  load(c, want).finally(() => { c.urgent = false; if (!QUALITY.mobile || want === 0) loadNext(focus); });
 }
 /** Whether the ground at (x, z) shows its sharp image (its ground cover, where it has one): for the tests and a teleport */
 export function groundReadyAt(x, z) {

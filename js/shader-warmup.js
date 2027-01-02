@@ -10,6 +10,9 @@ import { QUALITY } from './quality.js';
 // pipelines one after another: ~25 s with a cold shader cache.)
 const _sphere = new THREE.Sphere();
 const PRECOMPILE_RADIUS = 600; // m (the mobile profile)
+// What the first picture needs: everything this near, whichever way one turns, and what is in view this far
+const NEAR = 250, IN_VIEW = 1500; // m
+const REST_LIMIT = 15000; // ms the far things' shaders may take behind the loading screen
 const SLOW_AFTER = 15000; // ms of compiling: with the shaders kept from the last start it is over by then
 const nextTask = () => (globalThis.scheduler?.yield ? globalThis.scheduler.yield() : new Promise((resolve) => setTimeout(resolve, 0)));
 
@@ -70,11 +73,66 @@ export function createWorldDrawBudget(renderer, world, shaderCount, { drawsPerFr
 }
 
 /**
+ * The shaders that may follow once the picture is there (desktop). On a first visit no cache knows them: ~520 pipelines took
+ * 37 s behind the loading screen, more than half of them for what stands kilometres off. What waits is not drawn yet
+ * (`shadersPending`); frame by frame a few of it are let in, what the picture would show first, each drawn once whether in
+ * view or not, so that it does not stall the frame that turns towards it. While `on`, the world's pipelines are built beside the
+ * frames and three.js draws a thing from the moment its pipeline is there (Pipelines.isReady).
+ */
+export function lateShaders(renderer, world, { perFrame = 2, atOnce = 8 } = {}) {
+  const pipelines = renderer._pipelines, build = pipelines.getForRender, draw = renderer.renderObject;
+  const waiting = new Set(), queue = []; // jobs: meshes sharing a shader, the nearest first
+  let on = false, forced = [], frame = 0, unseen = 0;
+  pipelines.getForRender = function (renderObject, promises = null) {
+    if (!on || promises !== null || renderObject.scene !== world) return build.call(this, renderObject, promises);
+    const made = [], pipeline = build.call(this, renderObject, made);
+    for (const p of made) { waiting.add(p); p.finally(() => waiting.delete(p)); }
+    return pipeline;
+  };
+  renderer.renderObject = function (object, ...rest) {
+    if (object.shadersPending !== undefined) { object.shadersPending = frame; return; } // (asked for in this frame)
+    draw.call(this, object, ...rest);
+  };
+  const shown = (o) => { for (let n = o; n; n = n.parent) { if (!n.visible) return false; if (n === world) return true; } return false; };
+  return {
+    /** Builds beside the frames from now on */
+    begin() { on = true; },
+    /** What may come after the picture: `jobs`, lists of meshes */
+    later(jobs) {
+      for (const job of jobs) { for (const o of job) o.shadersPending = -1; queue.push(job); }
+    },
+    /** Pipelines being built */
+    get waiting() { return waiting.size; },
+    /** Jobs that have not had their turn */
+    get left() { return queue.length; },
+    /** Before a frame is drawn: lets the next ones in. `after()` follows it */
+    before() {
+      if (!on) return;
+      for (let n = 0; n < perFrame && queue.length && waiting.size < atOnce; n++) {
+        const asked = queue.findIndex((job) => job.some((o) => o.shadersPending === frame)), [job] = queue.splice(Math.max(asked, 0), 1);
+        for (const o of job) delete o.shadersPending;
+        const first = job.find(shown);
+        if (!first) { unseen++; continue; }
+        if (first.frustumCulled) { first.frustumCulled = false; forced.push(first); }
+      }
+      frame++;
+      // (what was hidden meanwhile, as the winter's things are in summer, is still built beside the frames when it shows)
+      if (!queue.length && !waiting.size && !forced.length && !unseen) on = false;
+    },
+    after() {
+      for (const o of forced) o.frustumCulled = true;
+      forced = [];
+    }
+  };
+}
+
+/**
  * Compiles the pipelines of what the start shows (everything, unless the mobile profile) before the first frame.
  * `scenePass`/`sceneMRT`: the post-processing's scene pass and its MRT (none with ?qset=skip:postfx); `status`: the loading
- * screen's line; `mark`: the start-up timings (js/main.js); `boot`: its breadcrumbs
+ * screen's line; `mark`: the start-up timings (js/main.js); `boot`: its breadcrumbs; `late` (lateShaders): takes what is far off, when
+ * all of it would take longer than REST_LIMIT
  */
-export async function precompileShaders({ renderer, renderPipeline, scene, camera, scenePass = null, sceneMRT = null, status = null, mark = () => {}, boot }) {
+export async function precompileShaders({ renderer, renderPipeline, scene, camera, scenePass = null, sceneMRT = null, status = null, mark = () => {}, boot, late = null }) {
   // (a phone's GPU process, iOS above all, is closed when many pipelines are built at once: two at a time there)
   const COMPILE_POOL = QUALITY.mobile ? 2 : 16;
   // An empty frame first: it sets up the post-processing chain, which configures the scene pass's render target
@@ -90,7 +148,8 @@ export async function precompileShaders({ renderer, renderPipeline, scene, camer
   // the vertices of every object it builds for, the whole valley's with the culling off, more than a phone takes at
   // once; the rest compiles as it comes into view.
   const culled = [];
-  const jobs = [];
+  const jobs = [], first = new Map(), away = new Map(); // (job -> whether the first picture needs it, how far off it is)
+  const jobOf = new Map();
   const jobByNodes = new Map(), keys = new Map();
   const nodesOf = (m) => { if (!keys.has(m)) keys.set(m, m.customProgramCacheKey ? `${m.type},${m.customProgramCacheKey()}` : m); return keys.get(m); };
   const pipelines = new Set();
@@ -110,7 +169,21 @@ export async function precompileShaders({ renderer, renderPipeline, scene, camer
     _sphere.copy(g.boundingSphere).applyMatrix4(o.matrixWorld);
     return _sphere.center.distanceTo(camera.position) - _sphere.radius > PRECOMPILE_RADIUS;
   };
+  // (an instanced mesh: its instances' sphere; one without bounds, or never culled, moves about: needed)
+  const needed = (job, o, culls) => {
+    if (!culls || o.isSprite) return true;
+    if (o.isInstancedMesh && !o.boundingSphere) o.computeBoundingSphere();
+    if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+    const bounds = o.boundingSphere || o.geometry.boundingSphere;
+    if (!(bounds?.radius >= 0)) return true;
+    _sphere.copy(bounds).applyMatrix4(o.matrixWorld);
+    const d = _sphere.center.distanceTo(camera.position) - _sphere.radius;
+    away.set(job, Math.min(away.get(job) ?? Infinity, d));
+    return !(d > NEAR) || (d < IN_VIEW && frustum.intersectsSphere(_sphere));
+  };
+  const take = (job, o, culls) => { jobOf.set(o, job); if (late && !first.get(job)) first.set(job, needed(job, o, culls)); };
   scene.traverseVisible((o) => {
+    const culls = o.frustumCulled;
     if ((o.isMesh || o.isLine || o.isPoints) && !inView(o)) return;
     if (!QUALITY.precompileAll && o.isMesh && !o.isInstancedMesh && o.frustumCulled && beyond(o)) return;
     if (o.frustumCulled && QUALITY.precompileAll) {
@@ -122,10 +195,16 @@ export async function precompileShaders({ renderer, renderPipeline, scene, camer
     // only draw in the shadow maps (the warm-up frame compiles those).
     if (o.userData.shadowProxy) return;
     const pipeline = o.userData.sharesPipelineWith || o;
-    if (pipelines.has(pipeline)) return;
+    if (pipelines.has(pipeline)) {
+      const job = jobOf.get(pipeline); // (another chunk of it: nearer, perhaps)
+      if (late && job && !first.get(job)) first.set(job, needed(job, o, culls));
+      return;
+    }
     pipelines.add(pipeline);
     if (o.isInstancedMesh || Array.isArray(o.material)) {
-      jobs.push([o]);
+      const job = [o];
+      jobs.push(job);
+      take(job, o, culls); jobOf.set(pipeline, job);
       return;
     }
     const nodes = nodesOf(o.material);
@@ -136,8 +215,10 @@ export async function precompileShaders({ renderer, renderPipeline, scene, camer
       jobs.push(job);
     }
     job.push(o);
+    take(job, o, culls); jobOf.set(pipeline, job);
   });
-  jobs.sort((a, b) => b.length - a.length);
+  jobs.sort((a, b) => (late ? first.get(b) - first.get(a) : 0) || b.length - a.length);
+  const must = late ? jobs.filter((job) => first.get(job)).length : jobs.length;
 
   if (scenePass) {
     renderer.setRenderTarget(scenePass.renderTarget);
@@ -180,8 +261,8 @@ export async function precompileShaders({ renderer, renderPipeline, scene, camer
       : msg('Preparing the graphics: {done} % · the first start takes longer', 'Die Grafik wird vorbereitet: {done} % · der erste Start dauert länger', share);
     if (status.textContent !== message) status.textContent = message;
   };
-  const worker = async () => {
-    while (next < jobs.length) {
+  const worker = async (end) => {
+    while (next < end) {
       const job = jobs[next++];
       // (on the mobile profile every job is a breadcrumb: a GPU process closed mid-compile names the object it died on)
       if (QUALITY.mobile) boot.stage(`compile ${next}/${jobs.length} ${job[0].name || job[0].type} (${job[0].material?.type || ''})`);
@@ -193,7 +274,13 @@ export async function precompileShaders({ renderer, renderPipeline, scene, camer
     }
   };
   try {
-    await Promise.all(Array.from({ length: COMPILE_POOL }, worker));
+    await Promise.all(Array.from({ length: COMPILE_POOL }, () => worker(must)));
+    if (next < jobs.length) {
+      const took = performance.now() - began, rest = jobs.slice(next).sort((a, b) => away.get(a) - away.get(b));
+      if (took * (rest.length / Math.max(must, 1)) > REST_LIMIT) late.later(rest);
+      else await Promise.all(Array.from({ length: COMPILE_POOL }, () => worker(jobs.length)));
+      console.info(`[shaders] ${must} of ${jobs.length} jobs for the first picture in ${Math.round(took)} ms, ${late.left} follow it`);
+    }
   } finally {
     delete scene.traverseVisible; // (the prototype's again)
     scene.onBeforeRender = hook;

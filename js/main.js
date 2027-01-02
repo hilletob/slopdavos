@@ -318,7 +318,7 @@ import { bridgeLook } from './bridges.js';
 import { CarRadio } from './car-radio.js';
 import { createFrameGuard, createGpuFrameLoop, framesAllowed, createSceneryQueue, watchDeviceLost, deviceGone, showFault } from './frame-guard.js';
 import { markWorldReady } from './world-ready.js';
-import { createWorldDrawBudget, precompileShaders, renderEmptyFrame } from './shader-warmup.js';
+import { createWorldDrawBudget, lateShaders, precompileShaders, renderEmptyFrame } from './shader-warmup.js';
 import { bindHudSize } from './hud-size.js';
 import { life } from './character/life.js';
 import { climateOf } from './character/climate.js';
@@ -1921,13 +1921,17 @@ async function initApp() {
   // until the first frame is on screen
   loading.say('Bringing Davos to life…');
 
+  // (the camera to the player, as the first frame will have it: what is near and in view goes by it)
+  cameraSystem.resetForTeleport();
+  cameraSystem.update(0.001, 0);
   // The terrain chunks around the start in full (the rest stream in and out with the camera, js/terrain.js)
   streamTerrain(cameraSystem.camera.position, { all: true });
   // (?qset=precompile:false skips it: everything then compiles when it first comes into view)
+  const late = QUALITY.precompile !== false && QUALITY.precompileAll && renderer.backend.isWebGPUBackend ? lateShaders(renderer, scene) : null;
   if (QUALITY.precompile !== false) {
     await precompileShaders({
       renderer, renderPipeline, scene, camera: cameraSystem.camera, scenePass: skipped('postfx') ? null : scenePass, sceneMRT,
-      status: loading.status, mark: markInit, boot
+      status: loading.status, mark: markInit, boot, late
     });
   }
   // (the mobile profile: what the precompile uploaded leaves JavaScript before the first frame adds its own)
@@ -1949,14 +1953,17 @@ async function initApp() {
   const ahead = new THREE.Vector3();
   const updateNearby = () => residential.update(ahead.x, ahead.z);
   const updateLandmarks = () => landmarks?.update(cameraSystem.camera.position, ahead);
+  let warming = false; // (the warm-up frame is drawn, its pipelines are being built)
   let drewView = false;
   const drawView = () => {
     drewView = true;
     drawBudget?.begin();
+    if (warmedUp) late?.before();
     let deferred = 0;
     try {
       renderPipeline.render();
     } finally {
+      late?.after();
       deferred = drawBudget?.end() ?? 0;
     }
     return deferred;
@@ -2118,7 +2125,7 @@ async function initApp() {
     }
 
     // Render frame via TSL RenderPipeline (SSR + Bloom)
-    if (!warmedUp && !QUALITY.mobile) {
+    if (!warmedUp && !QUALITY.mobile && !warming) {
       // First frame = pipeline warm-up behind the loading screen, for what precompileShaders() can't reach (the shadow
       // map passes): with frustum culling off, every visible material's pipelines compile now instead of stalling the
       // first time the camera turns towards it (one chunk / shadow stand-in per shared pipeline is enough)
@@ -2133,8 +2140,13 @@ async function initApp() {
           o.frustumCulled = false;
         }
       });
+      late?.begin(); // (side by side: one after the other the shadow maps' took 7 s on a first visit)
       renderPipeline.render();
       for (const o of culled) o.frustumCulled = true;
+      warming = true;
+    }
+    if (warming && !warmedUp) {
+      if (late?.waiting) return;
       markInit('warmup');
     }
     // (not behind the full map: it covers the screen, js/town-map.js fullMapCovers)
@@ -2213,7 +2225,7 @@ async function initApp() {
           flatDraws() { return flatDrawStats(); },
           farGeometry() { return farGeometryStats(); },
           shaderModules() { return shaderModuleStats(); },
-          drawBudget: drawBudget?.info, staticDraws, relief,
+          drawBudget: drawBudget?.info, staticDraws, relief, late,
         };
         initTimings = null;
         loading.done();

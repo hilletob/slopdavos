@@ -130,7 +130,7 @@ const picksLevel = (o) => o.onBeforeRender.perView === true;
 /** Whether a mesh can be recorded: opaque or lying on something (laidOrder), plain or with instances that never move, nothing hooked into its drawing */
 export function staticEligible(o) {
   const m = o.material, g = o.geometry;
-  return o.isMesh === true && !o.isSkinnedMesh && !o.isBatchedMesh && !o.morphTargetInfluences && o.children.length === 0 &&
+  return o.isMesh === true && o.shadersPending === undefined && !o.isSkinnedMesh && !o.isBatchedMesh && !o.morphTargetInfluences && o.children.length === 0 &&
     !!g?.attributes?.position && !!m && !Array.isArray(m) && m.visible && !(m.transmission > 0) && !m.transmissionNode && !m.backdropNode &&
     (m.transparent ? laidOrder(o) !== null : o.renderOrder === 0) && o.frustumCulled && (o.onBeforeRender === proto.onBeforeRender || (picksLevel(o) && !o.castShadow)) && o.onAfterRender === proto.onAfterRender &&
     o.onBeforeShadow === proto.onBeforeShadow && o.userData.dynamic !== true && !g.indirect &&

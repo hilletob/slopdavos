@@ -8,6 +8,14 @@ export const CHANGELOG = [
     date: '2027-01-02',
     models: [
       {
+        id: 'erster-start', fresh: 'text',
+        title: { de: 'Schneller im Spiel', en: 'Into the game sooner' },
+        text: {
+          de: 'Der allererste Start dauert am Computer rund ein Drittel weniger lang: Zuerst wird vorbereitet, was man am Anfang sieht, der Rest folgt während des Spielens. Dazu wird weniger heruntergeladen, und die Berge in der Ferne haben ihr Luftbild nach wenigen Sekunden, auch auf dem Handy.',
+          en: 'The very first start on a computer takes about a third less time: what you see at the beginning is prepared first, the rest follows while you play. Less is downloaded too, and the mountains far off have their aerial picture within seconds, on the phone as well.'
+        }
+      },
+      {
         id: 'eau-la-la-anbau', shots: ['eau-la-la-anbau-park'],
         title: { de: 'Eau-là-là', en: 'Eau-là-là' },
         text: {
