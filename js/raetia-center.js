@@ -6,7 +6,7 @@ import { excludeBuildings } from './swissbuildings3d.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { SHOP_EXCLUSIONS } from './shops.js';
-import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, windowGrid, worldNoise, framedGlass } from './building-kit.js';
 import { windowDepth } from './window-depth.js';
 import { onWall, outwardRing, wallFrame } from './spital-data.js';
 import { RAETIA, RAETIA_ENTRANCE, annexFrame, dormerFrame, frontFrame, gableFrame, toLocal } from './raetia-center-data.js';
@@ -93,15 +93,7 @@ function materials() {
   }
   // The shop fronts' glass and the dormers': dark posts every 1.4 m, the panes mirroring the street; lit at night
   {
-    const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.08, metalness: 0.85 });
-    const mu = abs(fract(U.div(1.4)).sub(0.5));
-    const frame = smoothstep(0.47, 0.482, mu).mul(near.mul(0.85).add(0.15));
-    const paneId = hash(floor(U.div(1.4)).mul(13.1));
-    m.colorNode = mix(mix(vec3(0.07, 0.1, 0.115), vec3(0.14, 0.19, 0.21), paneId), vec3(0.03, 0.031, 0.033), frame);
-    m.roughnessNode = mix(float(0.08), float(0.6), frame);
-    m.metalnessNode = mix(float(0.85), float(0.3), frame);
-    m.emissiveNode = vec3(1.0, 0.86, 0.66).mul(float(1).sub(frame)).mul(paneId.mul(0.3).add(0.7)).mul(glow.mul(0.07));
-    M.glass = m;
+    M.glass = framedGlass({ bay: 1.4, post: [0.47, 0.482], near: [140, 420], far: 0.15, dark: [0.07, 0.1, 0.115], light: [0.14, 0.19, 0.21], frame: [0.03, 0.031, 0.033], rough: [0.08, 0.6], metal: [0.85, 0.3], glow: [1.0, 0.86, 0.66], lit: [0.7, 0.7, 0.5, 0.3], strength: 0.07 });
   }
   return M;
 }

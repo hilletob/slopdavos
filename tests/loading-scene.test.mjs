@@ -32,7 +32,9 @@ test('every start has its five pictures, of its season, none twice, not much to 
 test('the animations go by the same round as the pictures, and only move what the compositor moves', () => {
   const css = read('css/style.css'), round = `${SHOTS * SHOT_SECONDS}s`;
   assert.match(css, new RegExp(`loader-shot ${round} linear calc\\(var\\(--i\\) \\* ${SHOT_SECONDS}s\\)`));
-  assert.match(css, new RegExp(`loader-tip ${round} linear calc\\(var\\(--i\\) \\* ${SHOT_SECONDS}s\\)`));
+// (a line has no time of its own: it stands in its picture's frame, or the two would drift apart)
+  assert.doesNotMatch(css.match(/\n\.loader-tip \{[^}]*\}/)[0], /animation/);
+  assert.match(read('js/loading-scene.js'), /frame\.append\(img, line\)/);
   for (const [, body] of css.matchAll(/@keyframes loader-[\w-]+ \{((?:[^{}]*\{[^{}]*\})*)\s*\}/g)) for (const [, prop] of body.matchAll(/([\w-]+):/g)) assert.ok(['transform', 'opacity', 'animation-timing-function'].includes(prop), prop);
 });
 

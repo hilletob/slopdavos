@@ -7,7 +7,7 @@ import { excludeBuildings } from './swissbuildings3d.js';
 import { SHOP_EXCLUSIONS } from './shops.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
-import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, rectMask, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, rectMask, twoTones, windowGrid, worldNoise, framedGlass } from './building-kit.js';
 import { windowDepth } from './window-depth.js';
 import {
   DORF_UMGEBUNG, TINT, balconyDepth, building, coveredHeight, floorFeet, onList, onWall, outwardRing, pointInRing, ringArea2, wallFrame
@@ -188,15 +188,7 @@ function materials() {
   }
   // The shops' glazing: dark frames every 1.5 m and a transom at 2.6 m, shut at night but for a faint glow and a few lit
   {
-    const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.1, metalness: 0.75 });
-    const mu = abs(fract(U.div(1.5)).sub(0.5)), tv = abs(V.sub(2.6));
-    const frame = smoothstep(0.455, 0.475, mu).max(smoothstep(0.05, 0.035, tv)).mul(near.mul(0.85).add(0.15));
-    const paneId = hash(floor(U.div(1.5)).mul(13.1).add(23.7));
-    m.colorNode = mix(mix(vec3(0.05, 0.06, 0.065), vec3(0.13, 0.15, 0.15), paneId), vec3(0.16, 0.08, 0.05), frame);
-    m.roughnessNode = mix(float(0.1), float(0.6), frame);
-    m.metalnessNode = mix(float(0.75), float(0.2), frame);
-    m.emissiveNode = vec3(1.0, 0.82, 0.58).mul(float(1).sub(frame)).mul(step(0.88, paneId).mul(0.35).add(0.06)).mul(glow.mul(0.6));
-    M.glass = m;
+    M.glass = framedGlass({ bay: 1.5, post: [0.455, 0.475], rail: 2.6, bar: [0.05, 0.035], seed: 23.7, near: [140, 420], far: 0.15, dark: [0.05, 0.06, 0.065], light: [0.13, 0.15, 0.15], frame: [0.16, 0.08, 0.05], rough: [0.1, 0.6], metal: [0.75, 0.2], glow: [1.0, 0.82, 0.58], lit: [0.06, 0.41, 0.88, 0], strength: 0.6 });
   }
   return M;
 }

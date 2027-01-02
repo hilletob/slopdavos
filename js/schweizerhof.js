@@ -1,12 +1,12 @@
 import * as THREE from 'three/webgpu';
 import { settled } from './house-settle.js';
-import { abs, float, floor, fract, hash, mix, smoothstep, step, uv, vec3 } from 'three/tsl';
+import { abs, float, hash, mix, smoothstep, step, vec3 } from 'three/tsl';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
 import { excludeBuildings } from './swissbuildings3d.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { SHOP_EXCLUSIONS } from './shops.js';
-import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, windowGrid, worldNoise, framedGlass } from './building-kit.js';
 import { windowDepth } from './window-depth.js';
 import { SCHWEIZERHOF, arcadePieces, bays, onWall, outwardRing, part, wallFrame, groundOutlines } from './schweizerhof-data.js';
 
@@ -113,16 +113,7 @@ function materials() {
   }
   // The shops' windows and the porch's glazing: dark mullions every 1.4 m, a rail every 1.6 m, lit at night
   {
-    const U = uv().x, V = uv().y;
-    const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.1, metalness: 0.8 });
-    const mu = abs(fract(U.div(1.4)).sub(0.5)), mv = abs(fract(V.div(1.6)).sub(0.5));
-    const frame = smoothstep(0.455, 0.475, mu).max(smoothstep(0.46, 0.48, mv)).mul(near.mul(0.85).add(0.15));
-    const paneId = hash(floor(U.div(1.4)).mul(13.1).add(floor(V.div(1.6)).mul(7.3)));
-    m.colorNode = mix(mix(vec3(0.05, 0.065, 0.075), vec3(0.12, 0.14, 0.15), paneId), vec3(0.06, 0.062, 0.066), frame);
-    m.roughnessNode = mix(float(0.1), float(0.6), frame);
-    m.metalnessNode = mix(float(0.8), float(0.3), frame);
-    m.emissiveNode = vec3(1.0, 0.86, 0.66).mul(float(1).sub(frame)).mul(paneId.mul(0.3).add(0.7)).mul(glow.mul(0.5));
-    M.glass = m;
+    M.glass = framedGlass({ bay: 1.4, post: [0.455, 0.475], storey: 1.6, beam: [0.46, 0.48], rows: 1.6, near: [140, 420], far: 0.15, dark: [0.05, 0.065, 0.075], light: [0.12, 0.14, 0.15], frame: [0.06, 0.062, 0.066], rough: [0.1, 0.6], metal: [0.8, 0.3], glow: [1.0, 0.86, 0.66], lit: [0.7, 0.7, 0.5, 0.3], strength: 0.5 });
   }
   return M;
 }

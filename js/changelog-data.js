@@ -8,6 +8,14 @@ export const CHANGELOG = [
     date: '2027-01-02',
     models: [
       {
+        id: 'ladebildschirm-text', fresh: 'text',
+        title: { de: 'Ladebildschirm', en: 'Loading screen' },
+        text: {
+          de: 'Bild und Text gehören wieder zusammen. Beim ersten Besuch und bei langsamer Verbindung stand oft der Satz zu einem anderen Bild da.',
+          en: 'Picture and text belong together again. On a first visit, and on a slow connection, the line often belonged to another picture.'
+        }
+      },
+      {
         id: 'eau-la-la-park', shots: ['eau-la-la-park-becken'],
         title: { de: 'Eau-là-là, die Parkseite', en: 'Eau-là-là, the park side' },
         text: {

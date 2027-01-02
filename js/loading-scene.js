@@ -6,7 +6,7 @@
 // The main thread is busy for seconds on end meanwhile: everything here is set up once, and what moves are CSS animations
 // of transform and opacity, which run on the compositor. The pictures are those of the welcome page (who comes from there
 // has most of them already), the first one asked for at once, the others after the game's own files (fetchPriority low);
-// one that has not come leaves the picture before it standing.
+// one that has not come leaves the picture before it standing, and with it its line: each line stands in its picture's frame.
 // js/start.js calls it before anything else is there: no imports, the German beside the English.
 
 /** How long each picture stands (css/style.css --shot) and how many take turns (the keyframes' percentages go by it) */
@@ -80,6 +80,7 @@ export function dressLoadingScreen({ winter = false, night = false, first = fals
   const scene = document.querySelector('.loader-scene'), tips = document.querySelector('.loader-tips'), map = document.querySelector('.loader-map');
   if (!scene || !tips) return () => {};
   const pictures = pickPictures({ winter, night, first });
+  const lines = [];
   const el = (tag, css, text) => Object.assign(document.createElement(tag), { className: css || '', textContent: text || '' });
   // (a browser that is to save data gets the first picture only)
   const few = !!navigator.connection?.saveData;
@@ -91,17 +92,23 @@ export function dressLoadingScreen({ winter = false, night = false, first = fals
     img.fetchPriority = i ? 'low' : 'high';
     img.style.objectPosition = `${p.at}% 50%`;
     img.onload = () => shot.classList.add('is-loaded');
-    frame.append(img);
+    const line = el('div', 'loader-tip');
+    lines.push(line);
+    frame.append(img, line);
     shot.append(frame);
     scene.append(shot);
     if (!i || !few) img.src = `./assets/welcome/${p.file}-1600.webp`;
   });
   const place = mapPlace(player), dot = map?.querySelector('.loader-here');
   if (place && dot) { dot.style.left = `${place.left}%`; dot.style.top = `${place.top}%`; dot.hidden = false; }
-  return (german) => tips.replaceChildren(...pictures.map((p, i) => {
-    const tip = el('span'), lang = german ? 1 : 0;
-    tip.style.setProperty('--i', i);
-    tip.append(el('b', '', p.head[lang]), p.text[lang]);
-    return tip;
-  }));
+  // (the lines over the place the column keeps for them, also once it moves: a note under the bar, the phone turned)
+  const settle = () => {
+    if (!tips.offsetWidth) return; // (not shown during the first visit's question)
+    const box = tips.offsetParent;
+    for (const [name, px] of [['left', box.offsetLeft + tips.offsetLeft], ['top', box.offsetTop + tips.offsetTop - box.scrollTop], ['width', tips.offsetWidth]]) scene.style.setProperty(`--tip-${name}`, `${px}px`);
+  };
+  const watch = new ResizeObserver(settle);
+  for (const o of [scene, tips, tips.parentElement]) watch.observe(o);
+  settle();
+  return (german) => lines.forEach((line, i) => line.replaceChildren(el('b', '', pictures[i].head[german ? 1 : 0]), pictures[i].text[german ? 1 : 0]));
 }

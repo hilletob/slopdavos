@@ -106,6 +106,14 @@ const _lifts = {};
  * along; `trail`: half width, surface, overgrowth). `skip(x, z)`: no bench there (a carriageway lies over it). Where an
  * end lies on a wider way's bench, the way stops at its edge (js/path-bench.js widerAt).
  */
+// Whether a Loipe lies over (x, z): the triangles of a bench share their corners, so the last few answers are kept
+const LAST = { x: new Float64Array(8).fill(NaN), z: new Float64Array(8), loipe: new Uint8Array(8), at: 0 };
+function underLoipe(x, z) {
+  for (let i = 0; i < 8; i++) if (LAST.x[i] === x && LAST.z[i] === z) return LAST.loipe[i];
+  const i = LAST.at = (LAST.at + 1) & 7;
+  LAST.x[i] = x; LAST.z[i] = z;
+  return LAST.loipe[i] = snowLifts(x, z, _lifts).loipe > 0 ? 1 : 0;
+}
 function benchGeometries(r, owned, skip) {
   const P = PATH_BENCHES.profile(r);
   if (!P) return { paved: null, trail: null };
@@ -117,7 +125,7 @@ function benchGeometries(r, owned, skip) {
     if (o.n + 11 > o.data.length) { const grown = new Float32Array(o.data.length * 2); grown.set(o.data); o.data = grown; }
     const D = o.data;
     let n = o.n;
-    D[n++] = v[0]; D[n++] = v[1]; D[n++] = v[2]; D[n++] = nx; D[n++] = ny; D[n++] = nz; D[n++] = v[3]; D[n++] = v[4]; D[n++] = half; D[n++] = surface + (snowLifts(v[0], v[2], _lifts).loipe > 0 ? UNDER_LOIPE : 0); D[n++] = overgrown;
+    D[n++] = v[0]; D[n++] = v[1]; D[n++] = v[2]; D[n++] = nx; D[n++] = ny; D[n++] = nz; D[n++] = v[3]; D[n++] = v[4]; D[n++] = half; D[n++] = surface + (underLoipe(v[0], v[2]) ? UNDER_LOIPE : 0); D[n++] = overgrown;
     o.n = n;
   };
   const top = make(), side = sealed ? make() : top;

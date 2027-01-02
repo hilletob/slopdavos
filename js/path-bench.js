@@ -88,7 +88,7 @@ export function createBenches(roads, grid) {
         const l = gridHeight(grid, x - uz * half, z + ux * half), q = gridHeight(grid, x + uz * half, z - ux * half);
         lean = (Math.sign(l - q) * Math.max(0, Math.abs(l - q) - fill)) / (2 * half);
         let h = -Infinity;
-        for (const o of across) h = Math.max(h, gridHeight(grid, x - uz * o * half, z + ux * o * half) - o * lean * half);
+        for (const o of across) h = Math.max(h, (o === 1 ? l : o === -1 ? q : gridHeight(grid, x - uz * o * half, z + ux * o * half)) - o * lean * half);
         return h;
       }
       let h = -Infinity, low = Infinity;

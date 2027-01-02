@@ -821,7 +821,7 @@ async function initApp() {
   const zentrumRest = model('zentrumRest', buildZentrumRest); // the last generic houses on the Kurgarten-, Guggerbach-, Tal-, Scaletta- and Mattastrasse (js/zentrum-rest.js)
   const dorfstrasse = model('dorfstrasse', buildDorfstrasse); // the Dorfstrasse, nineteen houses and the VBD depot by hand (js/dorfstrasse.js)
   const einzelbauten6 = model('einzelbauten6', buildEinzelbauten6); // the Krawattenhaus, the Rose, the Hotel Casanna, the Caselva and the SAMD's Aula by hand (js/einzelbauten-6.js)
-  if (residential) markInit('landmark models');
+  if (residential) markInit('ground, streets and landmark models');
   const hohePromenade = skipped('hohePromenade') ? { colliders: [] } : buildHohePromenade(scene, residentialOptions); // the houses along the Hohe Promenade by hand (js/hohe-promenade.js)
   const boertjistrasse = model('boertjistrasse', buildBoertjistrasse); // the Börtjistrasse's houses by hand (js/boertjistrasse.js)
   const hofstrasse = skipped('hofstrasse') ? { colliders: [] } : buildHofstrasse(scene, residentialOptions); // the Hofstrasse's houses, the Alpenhof and the farm buildings by hand (js/hofstrasse.js)

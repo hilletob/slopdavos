@@ -1,12 +1,12 @@
 import * as THREE from 'three/webgpu';
 import { settled } from './house-settle.js';
-import { abs, float, floor, fract, hash, mix, smoothstep, step, uv, vec3 } from 'three/tsl';
+import { abs, float, hash, mix, smoothstep, step, vec3 } from 'three/tsl';
 import { groundHeight } from './terrain.js';
 import { SURVEYED_FOOTPRINTS } from './landmarks.js';
 import { excludeBuildings } from './swissbuildings3d.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
-import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, windowGrid, worldNoise, framedGlass } from './building-kit.js';
 import { windowDepth } from './window-depth.js';
 import { GREDIGHAUS, bayAt, firstFloor, groundOutlines, onWall, outwardRing, part, pointInRing, wallFrame, wallSpec } from './gredighaus-data.js';
 
@@ -43,7 +43,6 @@ function materials() {
     M.glass = SIMPLE_SKINS.glow([0.06, 0.065, 0.07], 0.15, 0.6, [1.0, 0.82, 0.58], 0.15);
     return M;
   }
-  const U = uv().x, V = uv().y;
   const near = fade(140, 420), fine = fade(25, 80);
   const glow = nightGlow();
   // Cream plaster with a window per bay and floor: a white frame, a post in its middle and a rail across its upper
@@ -81,16 +80,7 @@ function materials() {
   // The shops' glazing: dark red-brown frames, a post every 1.6 m and a transom; at night shut, a faint glow behind
   // most panes and a few lit
   {
-    const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.1, metalness: 0.7 });
-    const mu = abs(fract(U.div(1.6)).sub(0.5)), transom = smoothstep(0.06, 0.04, abs(V.sub(2.35)));
-    const frame = smoothstep(0.455, 0.475, mu).max(transom).max(smoothstep(0.08, 0.05, V)).mul(near.mul(0.85).add(0.15));
-    const paneId = hash(floor(U.div(1.6)).mul(13.1).add(floor(V.div(2.35)).mul(7.3)));
-    m.colorNode = mix(mix(vec3(0.05, 0.06, 0.065), vec3(0.11, 0.12, 0.12), paneId), vec3(0.17, 0.05, 0.035), frame);
-    m.roughnessNode = mix(float(0.1), float(0.6), frame);
-    m.metalnessNode = mix(float(0.7), float(0.1), frame);
-    const lit = mix(float(0.12), float(0.9), step(0.86, paneId));
-    m.emissiveNode = vec3(1.0, 0.82, 0.58).mul(float(1).sub(frame)).mul(lit).mul(glow.mul(0.6));
-    M.glass = m;
+    M.glass = framedGlass({ bay: 1.6, post: [0.455, 0.475], rail: 2.35, bar: [0.06, 0.04], foot: [0.08, 0.05], rows: 2.35, near: [140, 420], far: 0.15, dark: [0.05, 0.06, 0.065], light: [0.11, 0.12, 0.12], frame: [0.17, 0.05, 0.035], rough: [0.1, 0.6], metal: [0.7, 0.1], glow: [1.0, 0.82, 0.58], lit: [0.12, 0.9, 0.86, 0], strength: 0.6 });
   }
   return M;
 }

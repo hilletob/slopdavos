@@ -1,12 +1,12 @@
 import * as THREE from 'three/webgpu';
 import { settled } from './house-settle.js';
-import { abs, float, floor, fract, hash, max, mix, mx_noise_float, positionWorld, smoothstep, step, uv, vec3 } from 'three/tsl';
+import { abs, float, max, mix, mx_noise_float, positionWorld, smoothstep, step, vec3 } from 'three/tsl';
 import { groundHeight } from './terrain.js';
 import { excludeBuildings } from './swissbuildings3d.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
 import { SHOP_EXCLUSIONS } from './shops.js';
-import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, litWindow, nightGlow, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, litWindow, nightGlow, twoTones, windowGrid, worldNoise, framedGlass } from './building-kit.js';
 import { windowDepth } from './window-depth.js';
 import { onWall, outwardRing, pointInRing, wallFrame } from './spital-data.js';
 import { BELVEDERE, balconyBays, clearStretches, facesFront, isOldFront, nameFrame, part, toOld, wallStretches } from './belvedere-data.js';
@@ -86,17 +86,7 @@ function materials() {
   M.old = wallMaterial(BELVEDERE.old, OLD_PLASTER, true);
   // The stair's glazing and the dormers' windows: posts every 1.2 m, a rail every 2.85 m, green-grey panes; lit at night
   {
-    const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.08, metalness: 0.85 });
-    const U = uv().x, V = uv().y;
-    const near = fade(140, 420);
-    const mu = abs(fract(U.div(1.2)).sub(0.5)), mv = abs(fract(V.div(BELVEDERE.storey)).sub(0.5));
-    const frame = smoothstep(0.46, 0.475, mu).max(smoothstep(0.455, 0.47, mv)).mul(near.mul(0.85).add(0.15));
-    const paneId = hash(floor(U.div(1.2)).mul(13.1).add(floor(V.div(BELVEDERE.storey)).mul(7.3)));
-    m.colorNode = mix(mix(vec3(0.09, 0.15, 0.15), vec3(0.17, 0.25, 0.25), paneId), vec3(0.6, 0.6, 0.58), frame);
-    m.roughnessNode = mix(float(0.08), float(0.6), frame);
-    m.metalnessNode = mix(float(0.85), float(0.1), frame);
-    m.emissiveNode = vec3(1.0, 0.86, 0.66).mul(float(1).sub(frame)).mul(paneId.mul(0.3).add(0.7)).mul(nightGlow().mul(0.25));
-    M.glass = m;
+    M.glass = framedGlass({ bay: 1.2, post: [0.46, 0.475], storey: BELVEDERE.storey, beam: [0.455, 0.47], rows: BELVEDERE.storey, near: [140, 420], far: 0.15, dark: [0.09, 0.15, 0.15], light: [0.17, 0.25, 0.25], frame: [0.6, 0.6, 0.58], rough: [0.08, 0.6], metal: [0.85, 0.1], glow: [1.0, 0.86, 0.66], lit: [0.7, 0.7, 0.5, 0.3], strength: 0.25 });
   }
   return M;
 }

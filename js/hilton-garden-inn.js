@@ -6,7 +6,7 @@ import { excludeBuildings } from './swissbuildings3d.js';
 import { SHOP_EXCLUSIONS } from './shops.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
-import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, windowGrid, worldNoise, framedGlass } from './building-kit.js';
 import { windowDepth } from './window-depth.js';
 import { HILTON, levels, loggias, onWall, outwardRing, panels, recess, wallFrame } from './hilton-garden-inn-data.js';
 
@@ -106,16 +106,7 @@ function materials() {
   }
   // The glass of the ground floor and the shops: dark frames every 2.5 m, a rail over the doors' height, lit at night
   {
-    const U = uv().x, V = uv().y;
-    const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.1, metalness: 0.8 });
-    const mu = abs(fract(U.div(2.5)).sub(0.5)), mv = abs(fract(V.div(2.6)).sub(0.5));
-    const frame = smoothstep(0.475, 0.488, mu).max(smoothstep(0.476, 0.49, mv)).mul(near.mul(0.85).add(0.15));
-    const paneId = hash(floor(U.div(2.5)).mul(13.1).add(floor(V.div(2.6)).mul(7.3)));
-    m.colorNode = mix(mix(vec3(0.04, 0.055, 0.065), vec3(0.1, 0.12, 0.13), paneId), vec3(0.05, 0.052, 0.056), frame);
-    m.roughnessNode = mix(float(0.1), float(0.6), frame);
-    m.metalnessNode = mix(float(0.8), float(0.3), frame);
-    m.emissiveNode = vec3(1.0, 0.86, 0.66).mul(float(1).sub(frame)).mul(paneId.mul(0.3).add(0.7)).mul(glow.mul(0.5));
-    M.glass = m;
+    M.glass = framedGlass({ bay: 2.5, post: [0.475, 0.488], storey: 2.6, beam: [0.476, 0.49], rows: 2.6, near: [140, 420], far: 0.15, dark: [0.04, 0.055, 0.065], light: [0.1, 0.12, 0.13], frame: [0.05, 0.052, 0.056], rough: [0.1, 0.6], metal: [0.8, 0.3], glow: [1.0, 0.86, 0.66], lit: [0.7, 0.7, 0.5, 0.3], strength: 0.5 });
   }
   return M;
 }

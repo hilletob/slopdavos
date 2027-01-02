@@ -1,11 +1,11 @@
 import * as THREE from 'three/webgpu';
 import { settled } from './house-settle.js';
-import { abs, float, floor, fract, hash, mix, mx_noise_float, positionWorld, smoothstep, step, uv, vec3 } from 'three/tsl';
+import { abs, float, fract, hash, mix, mx_noise_float, positionWorld, smoothstep, step, vec3 } from 'three/tsl';
 import { groundHeight } from './terrain.js';
 import { excludeBuildings } from './swissbuildings3d.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
-import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, windowGrid, worldNoise } from './building-kit.js';
+import { Builder, atlasCanvas, canvasTexture, decalMaterial, fade, flatRoof, litWindow, nightGlow, twoTones, windowGrid, worldNoise, framedGlass } from './building-kit.js';
 import { windowDepth } from './window-depth.js';
 import { SPITAL, SPITAL_ENTRANCE, hallFrame, onWall, outwardRing, wallFrame, wallStretches } from './spital-data.js';
 
@@ -45,7 +45,6 @@ function materials() {
     M.glass = SIMPLE_SKINS.glow([0.2, 0.25, 0.27], 0.08, 0.85, [1.0, 0.8, 0.58], 0.5);
     return M;
   }
-  const U = uv().x, V = uv().y;
   const near = fade(140, 420); // the windows' frames and blinds
   const fine = fade(20, 70); // the boards' marks, the joints
   const glow = nightGlow();
@@ -84,15 +83,7 @@ function materials() {
   }
   // The hall's curtain wall: anthracite posts every 1.25 m, a rail every 1.1 m, the panes mirroring the sky; lit at night
   {
-    const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.08, metalness: 0.85 });
-    const mu = abs(fract(U.div(1.25)).sub(0.5)), mv = abs(fract(V.div(1.1)).sub(0.5));
-    const frame = smoothstep(0.465, 0.478, mu).max(smoothstep(0.46, 0.475, mv)).mul(near.mul(0.85).add(0.15));
-    const paneId = hash(floor(U.div(1.25)).mul(13.1).add(floor(V.div(1.1)).mul(7.3)));
-    m.colorNode = mix(mix(vec3(0.1, 0.15, 0.17), vec3(0.2, 0.27, 0.29), paneId), vec3(0.045, 0.047, 0.05), frame);
-    m.roughnessNode = mix(float(0.08), float(0.6), frame);
-    m.metalnessNode = mix(float(0.85), float(0.3), frame);
-    m.emissiveNode = vec3(1.0, 0.84, 0.62).mul(float(1).sub(frame)).mul(paneId.mul(0.3).add(0.7)).mul(glow.mul(0.35));
-    M.glass = m;
+    M.glass = framedGlass({ bay: 1.25, post: [0.465, 0.478], storey: 1.1, beam: [0.46, 0.475], rows: 1.1, near: [140, 420], far: 0.15, dark: [0.1, 0.15, 0.17], light: [0.2, 0.27, 0.29], frame: [0.045, 0.047, 0.05], rough: [0.08, 0.6], metal: [0.85, 0.3], glow: [1.0, 0.84, 0.62], lit: [0.7, 0.7, 0.5, 0.3], strength: 0.35 });
   }
   return M;
 }
@@ -261,7 +252,6 @@ function buildHall(B) {
   B.box('trim', F, H.from - 0.12, H.to + 0.12, 0, H.depth + 0.12, slab - 0.02, slab + 0.3, C.concrete);
   B.box('trim', F, H.from - 0.18, H.to + 0.18, 0, H.depth + 0.18, top - 0.32, top, C.steel, { top: 'roof' });
   // the glass: the front and the two ends, the two storeys (uv in metres, the rails' grid from the sill)
-  const P = (s, o, y) => { const [x, z] = onWall(F, s, o); return [x, y, z]; };
   const glaze = (a, b, w, u0) => {
     for (const [lo, hi] of [[sill, slab], [slab + 0.3, top - 0.32]]) {
       B.quad('glass', [a[0], lo, a[1]], [b[0], lo, b[1]], [b[0], hi, b[1]], [a[0], hi, a[1]], [[u0, lo - sill], [u0 + w, lo - sill], [u0 + w, hi - sill], [u0, hi - sill]]);

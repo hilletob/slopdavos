@@ -258,20 +258,22 @@ export const gridHeight = (grid, x, z) => gridHeightOn(grid, x, z, x, z);
 // The same, where a cut (a retaining wall) runs through the cell: the surface on the side of (sx, sz) (on the wall's line
 // itself the side meant, a point a little off it)
 export function gridHeightOn(grid, x, z, sx, sz) {
-  const C = grid.channels;
-  if (C) {
-    const i = Math.floor((x - grid.minX) / grid.cell), j = Math.floor((z - grid.minZ) / grid.cell), k = j * grid.cols + i;
-    if (i >= 0 && j >= 0 && i < grid.cols - 1 && j < grid.rows - 1 && C.mask[k >> 3] & (1 << (k & 7))) {
+  const C = grid.channels, F = grid.fields, u = (x - grid.minX) / grid.cell, v = (z - grid.minZ) / grid.cell, i = Math.floor(u), j = Math.floor(v);
+  if (i >= 0 && j >= 0 && i < grid.cols - 1 && j < grid.rows - 1) {
+    const k = j * grid.cols + i;
+    if (C && C.mask[k >> 3] & (1 << (k & 7))) {
       const h = channelHeight(grid, k, x, z, (px, pz) => plainHeightOn(grid, px, pz, px, pz));
       if (h === h) return h;
     }
+    // (a mapped cell, as nearly all that is asked: what plainHeightOn would come to; three million times while the town is built)
+    if (!F || F.on[((j / F.n) | 0) * F.nx + ((i / F.n) | 0)] === 1) return cellHeight(grid, k, u - i, v - j, sx, sz);
   }
   return plainHeightOn(grid, x, z, sx, sz);
 }
 /** The surface without the streams' channels (level from rim to rim over them) */
 export const plainHeight = (grid, x, z) => plainHeightOn(grid, x, z, x, z);
 export function plainHeightOn(grid, x, z, sx, sz) {
-  const { cols, rows, cell, minX, minZ, heights } = grid;
+  const { cols, rows, cell, minX, minZ } = grid;
   let u = (x - minX) / cell, v = (z - minZ) / cell;
   let i, j;
   const on = grid.fields || grid.around ? cellAt(grid, x, z) : 0;
@@ -284,7 +286,11 @@ export function plainHeightOn(grid, x, z, sx, sz) {
     if (i >= cols - 1) i = cols - 2;
     if (j >= rows - 1) j = rows - 2;
   }
-  const fu = u - i, fv = v - j, k = j * cols + i;
+  return cellHeight(grid, j * cols + i, u - i, v - j, sx, sz);
+}
+// (at (fu, fv) in cell k)
+function cellHeight(grid, k, fu, fv, sx, sz) {
+  const { heights, cols } = grid;
   const h00 = heights[k], h10 = heights[k + 1], h01 = heights[k + cols], h11 = heights[k + cols + 1];
   const h = fu >= fv ? h00 + fu * (h10 - h00) + fv * (h11 - h10) : h00 + fv * (h01 - h00) + fu * (h11 - h01);
   const f = grid.fine;
@@ -302,7 +308,7 @@ export function plainHeightOn(grid, x, z, sx, sz) {
 export function gridNormal(grid, x, z, out = { x: 0, y: 1, z: 0 }) {
   const { cols, rows, cell, minX, minZ, heights } = grid;
   let u = (x - minX) / cell, v = (z - minZ) / cell;
-  if (grid.around && cellAt(grid, x, z) < 0) {
+  if (grid.around && !cellOn(grid, Math.floor(u), Math.floor(v)) && cellAt(grid, x, z) < 0) {
     const e = 0.25, nx = (grid.around(x - e, z) - grid.around(x + e, z)) / (2 * e), nz = (grid.around(x, z - e) - grid.around(x, z + e)) / (2 * e), l = Math.hypot(nx, 1, nz);
     out.x = nx / l; out.y = 1 / l; out.z = nz / l;
     return out;

@@ -216,6 +216,8 @@ body::after {
 /* The pictures (js/loading-scene.js), one over the other: the first stands, each of the others pushes in on the slant in its
    turn, and the last leaves again. Only transforms of layers of their own, on the compositor: the main thread is busy
    building the town. A shot is as wide as the screen and its slant, its frame stands still against it and its picture drifts.
+   The line to a picture stands in the picture's own frame, over the empty place .loader-tips keeps for it below the title
+   (js/loading-scene.js measures it): one covers the other together with its line, whenever it has come.
    Gone once the game is on screen (is-gone, js/loading-screen.js) */
 .loader-scene {
   --far: calc(100vw + 30vh);
@@ -230,7 +232,7 @@ body::after {
   visibility: hidden;
   transform: skewX(-9deg);
 }
-.loader-shot.is-loaded { visibility: visible; }
+.loader-shot.is-loaded, .loader-shot-0 { visibility: visible; }
 .loader-shot::before { /* (its leading edge, off the screen while it stands) */
   content: '';
   position: absolute;
@@ -240,6 +242,14 @@ body::after {
   background: var(--taxi);
 }
 .loader-frame { position: absolute; inset: 0 12vh; transform: skewX(9deg); }
+.loader-frame::after { /* (darker towards the words) */
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(6, 6, 7, 0.3) 0%, rgba(6, 6, 7, 0) 22%, rgba(6, 6, 7, 0.1) 46%, rgba(6, 6, 7, 0.78) 78%, rgba(6, 6, 7, 0.95) 100%),
+    linear-gradient(90deg, rgba(6, 6, 7, 0.55) 0%, rgba(6, 6, 7, 0) 55%);
+}
 .loader-frame img {
   position: absolute;
   inset: 0 -6vh;
@@ -298,15 +308,6 @@ body::after {
   border-radius: 50%;
   animation: loader-here 2.2s ease-out infinite;
   will-change: transform, opacity;
-}
-#loading-overlay::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background:
-    linear-gradient(180deg, rgba(6, 6, 7, 0.3) 0%, rgba(6, 6, 7, 0) 22%, rgba(6, 6, 7, 0.1) 46%, rgba(6, 6, 7, 0.78) 78%, rgba(6, 6, 7, 0.95) 100%),
-    linear-gradient(90deg, rgba(6, 6, 7, 0.55) 0%, rgba(6, 6, 7, 0) 55%);
-  pointer-events: none;
 }
 
 .loader {
@@ -467,42 +468,44 @@ dialog.guest-gate::backdrop { background: rgba(6, 7, 9, 0.62); backdrop-filter: 
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7);
 }
 
-/* To each picture its line (each fades in and out in its fifth of the round, on the compositor) */
+/* To each picture its line: the place in the column, and the line itself in the picture's frame */
 .loader-tips {
-  position: relative;
   flex: none;
   width: min(440px, 100%);
   height: 6.1em;
   margin-top: 16px;
   font-size: 15px;
+}
+.loader-tip {
+  position: absolute;
+  z-index: 1;
+  left: var(--tip-left, 0);
+  top: var(--tip-top, 100%);
+  width: var(--tip-width, 440px);
+  font-size: 15px;
   line-height: 1.45;
   color: var(--text);
   text-shadow: 0 1px 10px rgba(0, 0, 0, 0.85);
 }
-.loader-tips span {
-  position: absolute;
-  inset: 0 0 auto;
-  opacity: 0;
-  animation: loader-tip 35s linear calc(var(--i) * 7s) infinite backwards;
-  will-change: transform, opacity;
-}
-.loader-tips b { display: block; font-size: 17px; color: var(--taxi); }
+.loader-tip b { display: block; font-size: 17px; color: var(--taxi); }
+#loading-overlay:has(.is-asking) .loader-tip,
+#loading-overlay.has-error .loader-tip,
 .loader.is-asking .loader-tips,
 #loading-overlay:has(.is-asking) .loader-map,
 #loading-overlay.has-error .loader-tips,
 #loading-overlay.has-error .loader-map,
 #loading-overlay.has-error .loader-track { display: none; }
 /* (the question's small print and fields: darker behind them than behind a title) */
-#loading-overlay:has(.is-asking)::after {
+#loading-overlay:has(.is-asking) .loader-frame::after {
   background:
     linear-gradient(180deg, rgba(6, 6, 7, 0.3) 0%, rgba(6, 6, 7, 0) 30%, rgba(6, 6, 7, 0.75) 100%),
     linear-gradient(90deg, rgba(6, 6, 7, 0.9) 0%, rgba(6, 6, 7, 0.78) 24%, rgba(6, 6, 7, 0) 58%);
 }
 /* An upright phone: the picture above, as large as it is sharp, the words on the dark below, the map beside the title */
 @media (max-aspect-ratio: 3 / 4) {
-  .loader-scene { bottom: 34%; }
-  #loading-overlay::after { background: linear-gradient(180deg, rgba(6, 6, 7, 0.3) 0%, rgba(6, 6, 7, 0) 18%, rgba(6, 6, 7, 0) 36%, rgba(6, 6, 7, 0.8) 58%, #060607 66%); }
-  #loading-overlay:has(.is-asking)::after { background: linear-gradient(180deg, rgba(6, 6, 7, 0.3) 0%, rgba(6, 6, 7, 0.1) 16%, rgba(6, 6, 7, 0.78) 36%, rgba(6, 6, 7, 0.9) 50%, #060607 66%); }
+  .loader-frame img { height: 66%; }
+  .loader-frame::after { background: linear-gradient(180deg, rgba(6, 6, 7, 0.3) 0%, rgba(6, 6, 7, 0) 18%, rgba(6, 6, 7, 0) 36%, rgba(6, 6, 7, 0.8) 58%, #060607 66%); }
+  #loading-overlay:has(.is-asking) .loader-frame::after { background: linear-gradient(180deg, rgba(6, 6, 7, 0.3) 0%, rgba(6, 6, 7, 0.1) 16%, rgba(6, 6, 7, 0.78) 36%, rgba(6, 6, 7, 0.9) 50%, #060607 66%); }
   .loader-map { width: min(38vw, 260px); right: 12px; bottom: auto; top: calc(62% - min(38vw, 260px)); }
   .loader-tips { width: 100%; }
 }
@@ -510,15 +513,14 @@ dialog.guest-gate::backdrop { background: rgba(6, 7, 9, 0.62); backdrop-filter: 
 @media (max-height: 520px) {
   .loader-title { font-size: clamp(38px, 15vh, 64px); }
   .loader-tips { width: min(400px, 100%); height: 4.9em; margin-top: 8px; font-size: 13px; }
-  .loader-tips b { font-size: 14px; }
+  .loader-tip { font-size: 13px; }
+  .loader-tip b { font-size: 14px; }
   .loader-track { margin: 8px 0; }
   .loader-map { width: min(52vh, 30vw); }
 }
 @media (prefers-reduced-motion: reduce) {
   .loader-frame img, .loader-track::after, .loader-here::after { animation: none; }
-  .loader-shot:not(.loader-shot-0) { display: none; } /* (the first picture stands) */
-  .loader-tips span { animation: none; }
-  .loader-tips span:first-child { opacity: 1; } /* (and its line) */
+  .loader-shot:not(.loader-shot-0) { display: none; } /* (the first picture stands, with its line) */
 }
 
 @keyframes loader-sweep {
@@ -560,10 +562,6 @@ dialog.guest-gate::backdrop { background: rgba(6, 7, 9, 0.62); backdrop-filter: 
   3%, 17% { transform: skewX(9deg) translateX(0); animation-timing-function: cubic-bezier(0.6, 0, 0.15, 1); }
   20% { transform: skewX(9deg) translateX(var(--far)); animation-timing-function: step-end; }
   20.1%, 100% { transform: skewX(9deg) translateX(calc(-1 * var(--far))); }
-}
-@keyframes loader-tip {
-  0%, 20.2%, 100% { opacity: 0; transform: translateY(8px); }
-  2.5%, 18.5% { opacity: 1; transform: none; }
 }
 @keyframes loader-here {
   from { transform: scale(0.5); opacity: 0.9; }

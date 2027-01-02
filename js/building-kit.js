@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { abs, attribute, float, floor, hash, materialReference, mix, mx_noise_float, positionView, positionWorld, smoothstep, step, time, uv, vec3 } from 'three/tsl';
+import { abs, attribute, float, floor, fract, hash, materialReference, mix, mx_noise_float, positionView, positionWorld, smoothstep, step, time, uv, vec3 } from 'three/tsl';
 import { cityUniforms } from './tsl-materials.js';
 import { onWall } from './spital-data.js';
 import { QUALITY } from './quality.js';
@@ -76,6 +76,40 @@ export function roomGlass(colour, { share = 0.4, late = 0.1, seed = 29, roughnes
   return Object.assign(m, roomNodes.get(key));
 }
 const roomNodes = new Map();
+
+/**
+ * Glass in frames, as the houses' shop fronts, halls and stairs have it (uv in metres along and up): posts every `bay` m, either a
+ * beam every `storey` m or one `rail` at a height, a bottom rail (`foot`), the panes in two tones, each lit at night in its own
+ * measure. One graph, and so one shader made, for all of them: what differs are the material's own numbers.
+ * `post`, `beam`: from where to where the frame sets in, as |fract(u / bay) − 0.5|; `bar`, `foot`: the same in metres from the rail's
+ * middle and the ground; `rows`: m a row of panes (one tone each), or `halves`: over and under the rail; `near`: m over which the
+ * frame fades to `far` of it; `lit`: [light of a dim pane, of a bright one, from which pane's hash on, + this much by its hash].
+ */
+export function framedGlass({ bay, post, storey = 1, beam = [2, 3], rail = -1e4, bar = [0.05, 0.03], foot = [-2e4, -3e4], rows = 0, halves = false, seed = 0, near, far, dark, light, frame, rough, metal, glow, lit, strength }) {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: rough[0], metalness: metal[0] });
+  const v4 = (...n) => new THREE.Vector4(...n);
+  m.userData.frames = {
+    post: v4(bay, post[0], post[1], seed), beam: v4(storey, beam[0], beam[1], rows && 1 / rows), bar: v4(rail, bar[0], bar[1], halves ? 1 : 0), foot: v4(foot[0], foot[1], near[0], near[1]),
+    dark: v4(...dark, far), light: v4(...light, strength), frame: v4(...frame, 0), glow: v4(...glow, 0), lit: v4(...lit), skin: v4(rough[0], rough[1], metal[0], metal[1])
+  };
+  return Object.assign(m, frameNodes ??= framedNodes());
+}
+let frameNodes = null;
+function framedNodes() {
+  const of = (name) => materialReference(`userData.frames.${name}`, 'vec4');
+  const P = of('post'), E = of('beam'), R = of('bar'), F = of('foot'), D = of('dark'), L = of('light'), K = of('frame'), G = of('glow'), I = of('lit'), S = of('skin');
+  const U = uv().x, V = uv().y, w = U.div(P.x), h = V.div(E.x);
+  const shows = float(1).sub(smoothstep(F.z, F.w, positionView.z.negate())).mul(float(1).sub(D.w)).add(D.w);
+  const edge = (a, b, x) => { const t = x.sub(a).div(b.sub(a)).clamp(0, 1); return t.mul(t).mul(float(3).sub(t.mul(2))); }; // (smoothstep, also falling)
+  const bars = edge(P.y, P.z, abs(fract(w).sub(0.5))).max(edge(E.y, E.z, abs(fract(h).sub(0.5)))).max(edge(R.y, R.z, abs(V.sub(R.x)))).max(edge(F.x, F.y, V)).mul(shows).toVar();
+  const row = floor(V.mul(E.w)).add(step(R.x, V).mul(R.w));
+  const id = hash(floor(w).mul(13.1).add(row.mul(7.3)).add(P.w)).toVar();
+  const open = float(1).sub(bars);
+  return {
+    colorNode: mix(mix(D.xyz, L.xyz, id), K.xyz, bars), roughnessNode: mix(S.x, S.y, bars), metalnessNode: mix(S.z, S.w, bars),
+    emissiveNode: G.xyz.mul(open).mul(mix(I.x, I.y, step(I.z, id)).add(id.mul(I.w))).mul(nightGlow().mul(L.w))
+  };
+}
 
 // --- The canvas atlas and its decals -----------------------------------------------------------------------------------
 /**
