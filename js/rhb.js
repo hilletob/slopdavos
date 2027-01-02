@@ -37,7 +37,9 @@ export function buildRhB(scene) {
   group.name = 'RhB';
   group.userData.terrain = 'absolute';
   scene.add(group);
-  buildOverheadLine(group);
+  // (a root of its own: it stands still, so the desktop records it, js/static-draws.js)
+  const overhead = new THREE.Group(); overhead.name = 'RhB overhead'; overhead.userData.terrain = 'absolute';
+  scene.add(overhead); buildOverheadLine(overhead);
   const line = buildLine(DAVOS_DATA.railways, DAVOS_DATA.stations || []);
   const idle = { group, update() {}, collidePlayer() {}, bodies: [], trains: [], takeOver: () => null, setControls() {}, cab: () => null,
     board: () => null, seat: () => null, boardable: () => null, alightSpots: () => [], stationOf: () => null, isTerminus: () => false };

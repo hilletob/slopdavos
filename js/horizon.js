@@ -79,6 +79,7 @@ export function hideBehindRelief(horizon) {
   const watched = new Map(); // mesh -> its world box
   return {
     watch(mesh, box) { watched.set(mesh, box); mesh.behindRelief = horizon.hides(box); }, // (later ones: by the horizon as it stands)
+    forget(mesh) { watched.delete(mesh); },
     update({ x, y, z }) {
       if (!horizon.update(x, y, z)) return;
       for (const [mesh, box] of watched) mesh.behindRelief = horizon.hides(box);

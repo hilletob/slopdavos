@@ -46,7 +46,7 @@ const SPARE = 4;
 const JOINT = 0.9; // the bellows' length: the gap between the two cars' end walls, the turntable in its middle
 // Level of detail by the distance to the camera: the bus with its displays near, its simple shape in the same paint
 // beyond FAR_LOD (back inside FAR_LOD - 20 m); shadows only from the buses within SHADOW_DISTANCE
-const FAR_LOD = 160, SHADOW_DISTANCE = 100;
+const FAR_LOD = 160, SHADOW_DISTANCE = 100, OUT_OF_SIGHT = 4000; // (m: the simple shape from, shadows up to, not drawn at all from: three pixels)
 
 function polyline(v) {
   const pts = [];
@@ -197,7 +197,7 @@ export function buildVBD(scene, { clock = null } = {}) {
     const own = b.post ? post[b.kind] : null, paint = own ? postPaint : material;
     b.data = own ? postData(postPlate++, b.kind) : busData(plate++, b.art ? numbers.art++ : numbers.solo++);
     b.doors = own?.doors; // (js/stop-people.js: where people get in)
-    b.lod = { far: false, near: [], box: [], shadow: [], doors: [] };
+    b.lod = { far: false, seen: true, near: [], box: [], shadow: [], doors: [] };
     const sign = signMaterial(b.route);
     const car = (shape, own) => {
       const obj = new THREE.Group(), body = new THREE.Mesh(shape.geometry, paint), far = new THREE.Mesh(shape.far, paint);
@@ -715,11 +715,11 @@ export function buildVBD(scene, { clock = null } = {}) {
     if (!eye) return;
     buses.forEach((b, i) => {
       const d = Math.hypot((b.cx ?? 1e7) - eye.x, (b.cy ?? 0) - eye.y, (b.cz ?? 1e7) - eye.z);
-      const far = b.lod.far ? d > FAR_LOD - 20 : d > FAR_LOD;
-      if (far !== b.lod.far) {
-        b.lod.far = far;
+      const far = b.lod.far ? d > FAR_LOD - 20 : d > FAR_LOD, seen = d < OUT_OF_SIGHT;
+      if (far !== b.lod.far || seen !== b.lod.seen) {
+        b.lod.far = far; b.lod.seen = seen;
         for (const o of b.lod.near) o.visible = !far;
-        for (const o of b.lod.box) o.visible = far;
+        for (const o of b.lod.box) o.visible = far && seen;
       }
       const shadow = !far && d < SHADOW_DISTANCE;
       for (const o of b.lod.shadow) o.castShadow = shadow;

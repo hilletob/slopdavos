@@ -1250,7 +1250,7 @@ async function initApp() {
   const RECORDED_ROOTS = new Set(['TownGround', 'TownBlocks', 'StreetDetails', 'ShadowProxy', 'ResidentialDetails', 'ResidentialShells',
     'swissbuildings3d', 'LandmarkBuildings', 'DetailHouses', 'Pfadiheim', 'Landwasser and RhB tunnels', 'HikingSignposts', 'AirObstacles', 'RoadMarkings',
     'Street walls', 'Survey walls', 'VectorGround', 'VectorGroundMarkings', 'Golf Club Davos', 'Streams', 'Parking', 'DavosTrains', 'Bergbahnen', 'surroundings',
-    'FlowTrail', 'Avalanche barriers', 'St. Johann', 'TrafficSigns']);
+    'FlowTrail', 'Avalanche barriers', 'St. Johann', 'TrafficSigns', 'RhB overhead', 'WorldCells']);
   leanWalk(renderer);
   const staticDraws = QUALITY.staticDraws && renderer.backend.isWebGPUBackend
     ? recordStaticDraws(renderer, scene, { isStaticRoot: (o) => RECORDED_ROOTS.has(o.name) || bespokeBuildings.has(o), horizon: createHorizon(TERRAIN) }) : null;
@@ -1261,7 +1261,7 @@ async function initApp() {
     // still from the start as well)
     const box = new THREE.Box3();
     const names = new Set(['TownGround', 'Streams', 'surroundings', 'Bergbahnen']);
-    if (relief) for (const name of ['TownBlocks', 'ResidentialShells', 'Street walls', 'StreetDetails', 'AirObstacles', 'HikingSignposts', 'Landwasser and RhB tunnels', 'LandmarkBuildings']) names.add(name);
+    if (relief) for (const name of ['TownBlocks', 'ResidentialShells', 'Street walls', 'StreetDetails', 'AirObstacles', 'HikingSignposts', 'Landwasser and RhB tunnels', 'LandmarkBuildings', 'Subways', 'RhB overhead']) names.add(name);
     const still = relief ? /^Lift (terminals|pylons)$/ : /^Lift terminals$/;
     watchRelief = (root) => {
       if (!names.has(root?.name)) return;
@@ -1277,6 +1277,7 @@ async function initApp() {
       });
     };
     for (const root of scene.children) watchRelief(root);
+    if (relief) landmarks?.hideBehind(relief);
   }
   markInit('culling');
   await breathe();
@@ -2108,6 +2109,9 @@ async function initApp() {
     // Traffic collisions can move the player after controller updates; finalize moving hierarchies here.
     for (const root of dynamicRoots) root.updateMatrixWorld();
     (staticDraws || relief)?.update(cameraSystem.camera.position);
+    if (frameCount % 15 === 7) for (const { mesh } of Object.values(controllerManager.entities)) { // (what the player left standing kilometres away: js/static-draws.js leanWalk passes it over)
+      if (mesh?.isObject3D && (mesh.position.x || mesh.position.z)) mesh.behindRelief = mesh.position.distanceToSquared(cameraSystem.camera.position) > 4000 ** 2;
+    }
 
     // Render frame via TSL RenderPipeline (SSR + Bloom)
     if (!warmedUp && !QUALITY.mobile) {

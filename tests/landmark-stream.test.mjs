@@ -115,3 +115,15 @@ test('the single-level terrain ring keeps its current mesh across small boundary
   assert.equal(terrainDetail(3400, 'far', true), 'far');
   assert.equal(terrainDetail(2800, 'far', false), 'far');
 });
+
+test('a model behind a mountain is left out of the walk, at every level, and comes back', () => {
+  const scene = new THREE.Scene(), watched = new Map();
+  const relief = { watch: (o, box) => watched.set(o, box), forget: (o) => watched.delete(o) };
+  const stream = createLandmarkStream(scene, { data, models: { spital: models.spital } }, () => {});
+  stream.add('spital', () => {});
+  stream.hideBehind(relief);
+  const far = scene.getObjectByName('spital far');
+  assert.ok(watched.get(far).min.x < models.spital.min[0], 'a little more than its box');
+  stream.update(new THREE.Vector3(...models.spital.min));
+  assert.deepEqual([...watched.keys()].map((o) => o.name), ['spital near'], 'the one shown, and no other');
+});

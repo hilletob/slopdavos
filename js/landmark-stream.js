@@ -94,7 +94,10 @@ export function createLandmarkStream(scene, { data, models }, compact) {
   shared.colorNode = snowyRoof(attribute('color', 'vec3'), 1);
   const entries = [], last = new THREE.Vector3(Infinity, Infinity, Infinity);
   const lastAhead = new THREE.Vector3();
-  let jobs = [], built = 0, dropped = 0;
+  let jobs = [], built = 0, dropped = 0, relief = null;
+  // (a model behind a mountain is left out of the walk, js/horizon.js: from Filisur every house of Davos was drawn. A little
+  // more than its box: a detailed one's trees and signs stand out of it)
+  const watch = (e) => relief?.watch(e.object, e.box.clone().expandByScalar(6));
 
   function replace(entry, level) {
     // Construct off-scene. If a builder fails the previous level stays visible.
@@ -110,11 +113,12 @@ export function createLandmarkStream(scene, { data, models }, compact) {
       throw error;
     }
     root.add(next);
-    if (entry.object) release(entry.object, shared);
+    if (entry.object) { relief?.forget(entry.object); release(entry.object, shared); }
     if (entry.level === 'near') dropped++;
     if (level === 'near') built++;
     entry.object = next;
     entry.level = level;
+    watch(entry);
   }
 
   function plan(camera, ahead) {
@@ -150,6 +154,8 @@ export function createLandmarkStream(scene, { data, models }, compact) {
       entries.push(entry);
       return { colliders: model.colliders };
     },
+    /** From here on the relief hides them (js/horizon.js hideBehindRelief) */
+    hideBehind(r) { relief = r; for (const e of entries) watch(e); },
     update(camera, ahead = camera) {
       if (last.distanceToSquared(camera) > 12 * 12 || lastAhead.distanceToSquared(ahead) > 24 * 24) plan(camera, ahead);
       const job = jobs.shift();
