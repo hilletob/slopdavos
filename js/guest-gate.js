@@ -58,21 +58,23 @@ export function startGuestGate({ missionActive, pause, save, leaving, signedIn }
 
 function openGate({ leaving, signedIn }) {
   const dialog = document.createElement('dialog');
-  dialog.className = 'panel guest-gate';
+  dialog.className = 'panel guest-gate sign-in';
   dialog.setAttribute('aria-labelledby', 'guest-gate-title');
   const title = document.createElement('h2');
   title.id = 'guest-gate-title';
+  title.className = 'sign-in-aside';
   title.textContent = 'Please sign in';
   const text = document.createElement('p');
+  text.className = 'sign-in-aside';
   text.textContent = 'To keep playing, sign in. Your game goes on where you are, on all your devices.';
   const status = document.createElement('p');
-  status.className = 'guest-gate-status';
+  status.className = 'sign-in-status';
   status.hidden = true;
   const say = (message) => { status.textContent = message; status.hidden = !message; };
   const buttons = LOGIN_PROVIDERS.map(({ id, label }) => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = `guest-gate-provider is-${id}`;
+    b.className = 'sign-in-provider sign-in-aside';
     b.dataset.provider = id;
     b.hidden = true; // (until the backend says it is on)
     b.textContent = label;
@@ -87,10 +89,11 @@ function openGate({ leaving, signedIn }) {
     return b;
   });
   // (a provider not switched on in the backend yet is not offered)
-  enabledProviders().then((on) => { for (const b of buttons) b.hidden = !on.includes(b.dataset.provider); });
-  const email = emailSignIn({ say, signedIn });
   const or = document.createElement('p');
-  or.className = 'guest-gate-or';
+  or.hidden = true;
+  enabledProviders().then((on) => { for (const b of buttons) b.hidden = !on.includes(b.dataset.provider); or.hidden = !on.length; });
+  const email = emailSignIn({ say, signedIn, onStep: (step) => { dialog.dataset.step = step; } });
+  or.className = 'sign-in-or sign-in-aside';
   or.textContent = 'or';
   const privacy = document.createElement('a');
   privacy.href = './privacy.html';

@@ -46,17 +46,26 @@ const tables = Promise.all(DATA_FILES.map(async (file) => {
   } catch { /* (the module tries again) */ }
 }));
 
-let signedIn = false, firstVisit = false;
+const GUEST_LIMIT = 300000; // ms (js/guest-gate.js GUEST_LIMIT_MS)
+let signedIn = false, firstVisit = false, guestOver = false, codeSent = false;
 try {
   signedIn = !!localStorage.getItem(SESSION_KEY);
   // (the keys of js/start-choice.js and js/account-merge.js: someone with a save has been here before)
   firstVisit = !signedIn && !location.search && !['slopdavos-start-choice', 'slopdavos-progress', 'slopdavos-player-state'].some((key) => localStorage.getItem(key));
+  // (a guest whose minutes are over would only be stopped once the whole city stands)
+  guestOver = !signedIn && !location.search && Number(localStorage.getItem('slopdavos-guest-ms')) >= GUEST_LIMIT;
+  // (a code was asked for and fetched in another app, and the phone had let the page go meanwhile: js/account-email.js PENDING_FOR)
+  const age = Date.now() - JSON.parse(localStorage.getItem('slopdavos-login-pending') || 'null')?.at;
+  codeSent = !signedIn && !location.search && age >= 0 && age < 1800000;
 } catch { /* storage may be off */ }
+// (before js/i18n.js is there, and only now: the question's module brings it along)
+const say = (en, de) => { const line = document.getElementById('loading-status'); if (line) line.textContent = isGerman() ? de : en; };
+say('Loading the game…', 'Das Spiel wird geladen …');
 
-if (firstVisit) {
+if (firstVisit || guestOver || codeSent) {
   try {
     const { askHowToPlay } = await import('./start-choice.js');
-    await askHowToPlay();
+    await askHowToPlay({ guestOver, guestBefore: !firstVisit });
     tellTips(isGerman()); // (the language may have been changed there)
     signedIn = !!localStorage.getItem(SESSION_KEY); // (signed in there with an email code: the cloud save comes first too)
   } catch (error) {
@@ -65,6 +74,7 @@ if (firstVisit) {
 }
 
 if (signedIn) {
+  say('Fetching your game…', 'Dein Spielstand wird geholt …');
   const late = new AbortController();
   try {
     await Promise.race([
@@ -75,6 +85,7 @@ if (signedIn) {
     console.warn('[account] the cloud save could not be loaded', error);
   }
   late.abort();
+  say('Loading the game…', 'Das Spiel wird geladen …');
 }
 
 // This import also waits for the terrain and the whole module graph. The

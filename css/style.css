@@ -380,48 +380,83 @@ body::after {
 }
 
 /* The sign-in after a guest's free minutes (js/guest-gate.js): no way past it */
-dialog.guest-gate { position: fixed; inset: 0; margin: auto; height: fit-content; max-height: calc(100dvh - 32px); overflow: auto; display: flex; flex-direction: column; align-items: stretch; gap: 10px; width: min(340px, calc(100vw - 32px)); padding: 22px 20px 18px; color: var(--text); }
+dialog.guest-gate { position: fixed; inset: 0; margin: auto; height: fit-content; max-height: calc(100dvh - 32px); overflow: auto; width: min(380px, calc(100vw - 32px)); padding: 22px 20px 18px; color: var(--text); }
 dialog.guest-gate:not([open]) { display: none; }
 dialog.guest-gate::backdrop { background: rgba(6, 7, 9, 0.62); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
-.guest-gate h2 { margin: 0; font-size: 19px; }
-.guest-gate p { margin: 0 0 6px; font-size: 14px; line-height: 1.45; color: var(--text-2, rgba(246, 245, 242, 0.7)); }
-.guest-gate button { padding: 12px 16px; font: inherit; font-size: 15px; font-weight: 600; color: var(--text); background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 10px; cursor: pointer; }
-.guest-gate button:hover { background: rgba(255, 255, 255, 0.16); }
-.guest-gate button[hidden], .start-choice button[hidden], .pop-item[data-provider][hidden] { display: none; }
-.guest-gate .guest-gate-or { margin: 0; font-size: 12.5px; text-align: center; color: var(--text-3); }
-.guest-gate .guest-gate-status { margin: 0; font-size: 12.5px; }
-.guest-gate-status[hidden] { display: none; }
-.guest-gate a { font-size: 12.5px; color: var(--text-3); }
 
 /* The question on a first visit (js/start-choice.js), in place of the bar */
 .loader.is-asking .loader-track,
 .loader.is-asking #loading-status { display: none; }
-.start-choice { display: flex; flex-direction: column; align-items: stretch; gap: 10px; width: min(300px, calc(100vw - 32px)); margin-top: 22px; }
-.start-choice p { margin: 0 0 6px; font-size: 14px; line-height: 1.45; color: var(--text-2, rgba(246, 245, 242, 0.7)); }
-.start-choice button { padding: 12px 16px; font: inherit; font-size: 15px; font-weight: 600; color: var(--text); background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 10px; cursor: pointer; }
-.start-choice button:hover { background: rgba(255, 255, 255, 0.16); }
-.start-choice .start-choice-status { margin: 0; font-size: 12.5px; }
-.start-choice-status[hidden] { display: none; }
-.start-choice a { font-size: 12.5px; color: var(--text-3); }
-/* The privacy link and a DE · EN switch under the first-visit question and the guest's sign-in (languageSwitch, js/i18n.js) */
-.gate-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 2px; }
-.gate-foot .language-switch { padding: 2px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 8px; }
-.start-choice .gate-foot .language-btn, .guest-gate .gate-foot .language-btn { min-width: 34px; height: 28px; padding: 0 6px; font: inherit; font-size: 11px; font-weight: 700; letter-spacing: .05em; color: var(--text-3); background: none; border: 0; border-radius: 6px; cursor: pointer; touch-action: manipulation; }
-.start-choice .gate-foot .language-btn:hover, .guest-gate .gate-foot .language-btn:hover { color: var(--text); background: rgba(255, 255, 255, 0.1); }
-.start-choice .gate-foot .language-btn[aria-pressed="true"], .guest-gate .gate-foot .language-btn[aria-pressed="true"] { color: #121314; background: var(--text); }
-.gate-foot .language-btn:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
-@media (pointer: coarse) { .start-choice .gate-foot .language-btn, .guest-gate .gate-foot .language-btn { height: 36px; min-width: 42px; } }
-.start-choice .start-choice-or { margin: 0; font-size: 12.5px; text-align: center; color: var(--text-3); }
+.start-choice { width: min(380px, 100%); margin-top: 20px; }
 
-/* Signing in with an email code (js/account-email.js): on the first-visit question and in the account menu */
+/* Both: the providers, or an address and the code sent to it (js/account-email.js). One thing to do at a time: while the code
+   is waited for, all that does not belong to it steps back (.sign-in-aside) */
+.sign-in { display: flex; flex-direction: column; align-items: stretch; gap: 12px; box-sizing: border-box; }
+.sign-in [hidden], .pop-item[data-provider][hidden] { display: none; }
+.sign-in h2 { margin: 0; font-size: 20px; }
+.sign-in p { margin: 0; font-size: 15px; line-height: 1.45; color: rgba(246, 245, 242, 0.86); }
+.sign-in button { min-height: 48px; padding: 10px 16px; font: inherit; font-size: 16px; font-weight: 600; color: var(--text); background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 10px; cursor: pointer; touch-action: manipulation; }
+.sign-in button:hover { background: rgba(255, 255, 255, 0.16); }
+.sign-in .sign-in-provider { color: #121314; background: var(--text); border-color: transparent; }
+.sign-in .sign-in-provider:hover { background: #fff; }
+.sign-in .account-email-btn[type="submit"] { color: #121314; background: var(--taxi); border-color: transparent; }
+.sign-in .account-email-btn[type="submit"]:disabled { opacity: 0.55; cursor: default; }
+.sign-in button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.sign-in p.sign-in-or { display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--text-3); }
+.sign-in p.sign-in-or[hidden] { display: none; }
+.sign-in-or::before, .sign-in-or::after { content: ''; flex: 1; height: 1px; background: rgba(255, 255, 255, 0.16); }
+.sign-in p.sign-in-status { font-size: 14px; color: var(--text); }
+.sign-in a { font-size: 13px; color: rgba(246, 245, 242, 0.7); }
+.sign-in:not([data-step="email"]) .sign-in-aside { display: none; }
+/* The privacy link and a DE · EN switch below (languageSwitch, js/i18n.js) */
+.gate-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 2px; }
+.gate-foot a { padding: 8px 0; }
+.gate-foot .language-switch { padding: 2px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 8px; }
+.sign-in .gate-foot .language-btn { min-width: 34px; min-height: 0; height: 28px; padding: 0 6px; font-size: 11px; font-weight: 700; letter-spacing: .05em; color: var(--text-3); background: none; border: 0; border-radius: 6px; }
+.sign-in .gate-foot .language-btn:hover { color: var(--text); background: rgba(255, 255, 255, 0.1); }
+.sign-in .gate-foot .language-btn[aria-pressed="true"] { color: #121314; background: var(--text); }
+@media (pointer: coarse) { .sign-in .gate-foot .language-btn { height: 36px; min-width: 42px; } }
+
+/* The address and the code: a field with its button beside it, so that both fit over a phone's keyboard */
 .account-email { display: flex; flex-direction: column; gap: 8px; }
-.account-email-field { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--text-3); text-align: left; }
-.account-email-field input { width: 100%; box-sizing: border-box; padding: 9px 10px; font: inherit; font-size: 16px; color: var(--text); background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 8px; }
-.account-email-sent { margin: 0; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; text-align: left; }
-.start-choice .account-email-btn.is-quiet { padding: 6px; font-size: 13px; font-weight: 500; background: none; border: 0; color: var(--text-3); text-decoration: underline; }
-.popover .account-email { max-width: 264px; padding: 6px 10px 4px; border-top: 1px solid var(--hover); margin-top: 4px; }
-.popover .account-email-btn { padding-inline: 0; }
-.popover .account-email-btn.is-quiet { color: var(--text-3); font-size: 12px; }
+.account-email-field { font-size: 14px; color: rgba(246, 245, 242, 0.86); text-align: left; }
+.account-email-row { display: flex; gap: 8px; }
+.account-email-row input { flex: 1 1 0; min-width: 0; width: 100%; box-sizing: border-box; padding: 9px 12px; font: inherit; font-size: 16px; color: var(--text); background: rgba(12, 13, 15, 0.62); border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 10px; }
+.account-email-row input::placeholder { color: rgba(246, 245, 242, 0.42); }
+.account-email-row input:focus { outline: 2px solid var(--taxi); outline-offset: 0; border-color: transparent; }
+.account-email-row input[aria-invalid="true"] { border-color: #ff8a7a; }
+.account-email-row input.is-code { font-size: 22px; font-variant-numeric: tabular-nums; letter-spacing: 0.18em; }
+.account-email-row .account-email-btn { flex: none; white-space: nowrap; }
+.sign-in .account-email-row .account-email-btn[type="submit"] { padding-inline: 14px; }
+.account-email-sent { margin: 0; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; text-align: left; }
+.account-email-sent .player-name { font-weight: 600; color: var(--text); }
+.account-email-row.is-links { justify-content: space-between; }
+.account-email-btn.is-quiet, .sign-in .account-email-btn.is-quiet { min-height: 40px; padding: 6px 0; font-size: 14px; font-weight: 500; background: none; border: 0; color: rgba(246, 245, 242, 0.8); text-decoration: underline; text-underline-offset: 3px; }
+.account-email-btn.is-quiet:disabled { text-decoration: none; opacity: 0.6; cursor: default; }
+.popover .account-email { max-width: 300px; padding: 8px 10px 6px; border-top: 1px solid var(--hover); margin-top: 4px; }
+.popover .account-email-sent { font-size: 13px; }
+.popover .account-email-row .account-email-btn { width: auto; padding-inline: 12px; }
+.popover .account-email-row .account-email-btn[type="submit"] { color: #121314; background: var(--taxi); border-radius: 10px; }
+.popover .account-email-btn.is-quiet { justify-content: flex-start; gap: 4px; padding-inline: 0; font-size: 12.5px; }
+
+.keyboard-open.keyboard-low .account-email-sent, .keyboard-open.keyboard-low .account-email-row.is-links { display: none; }
+
+/* A phone on its side: the title left, the question right, both in full */
+@media (max-height: 520px) and (min-width: 600px) {
+  .loader.is-asking { display: grid; grid-template: auto auto 1fr / 1fr min(380px, 52vw); column-gap: 24px; align-content: center; width: 100%; height: 100%; padding-top: 12px; padding-bottom: max(12px, env(safe-area-inset-bottom)); padding-right: max(20px, env(safe-area-inset-right)); }
+  .loader.is-asking .loader-kicker, .loader.is-asking .loader-title { grid-column: 1; }
+  .loader.is-asking .start-choice { grid-area: 1 / 2 / -1 / 3; align-self: center; width: 100%; margin: 0; gap: 9px; }
+  .loader.is-asking button:not(.language-btn) { min-height: 42px; padding-block: 7px; }
+  .sign-in p { font-size: 14px; }
+  #loading-overlay:has(.loader.is-asking) .loader-frame::after { background: linear-gradient(90deg, rgba(6, 6, 7, 0.35) 0%, rgba(6, 6, 7, 0.88) 46%, rgba(6, 6, 7, 0.94) 100%); }
+}
+/* The keyboard is open (makeRoomForKeyboard, js/account-email.js): what is left of the screen belongs to the form */
+.keyboard-open #loading-overlay { place-items: start; }
+.keyboard-open .loader.is-asking { display: flex; justify-content: center; margin-top: var(--seen-top, 0); width: 100%; height: var(--seen, 100dvh); padding-block: 10px; }
+.keyboard-open .loader.is-asking > :not(.sign-in), .keyboard-open .sign-in .sign-in-aside, .keyboard-open .sign-in .gate-foot { display: none; }
+.keyboard-open .loader.is-asking .start-choice { width: min(480px, 100%); margin: 0 auto; }
+.keyboard-open #loading-overlay:has(.loader.is-asking) .loader-frame::after { background: rgba(6, 6, 7, 0.84); }
+.keyboard-open dialog.guest-gate { inset: calc(var(--seen-top, 0px) + 10px) 0 auto 0; margin: 0 auto; max-height: calc(var(--seen, 100dvh) - 20px); padding-block: 14px; }
 
 /* The bar. Before the build starts it sweeps; then it fills by the clock (is-timed, js/main.js): the town is built on the
    main thread, which paints nothing meanwhile, so the bar runs as an animation on the compositor over the time the last

@@ -39,3 +39,23 @@ test('the gate cannot be closed and stops the game', () => {
   assert.match(src, /showModal\(\)/);
   assert.match(readFileSync(new URL('../js/main.js', import.meta.url), 'utf8'), /pause: \(\) => \{ renderer\.setAnimationLoop\(null\)/);
 });
+
+test('a code asked for is still waited for when the phone has loaded the page again, for half an hour', async () => {
+  const { pendingSignIn, PENDING_FOR } = await import('../js/account-email.js');
+  const { KEYS } = await import('../js/storage-keys.js');
+  const storage = memory(), at = 1e12;
+  assert.equal(pendingSignIn(at, storage), null);
+  storage.setItem(KEYS.loginPending, JSON.stringify({ email: 'anna@example.ch', at }));
+  assert.deepEqual(pendingSignIn(at + 60000, storage), { email: 'anna@example.ch', at });
+  assert.equal(pendingSignIn(at + PENDING_FOR, storage), null);
+  assert.equal(pendingSignIn(at - 5000, storage), null, 'a clock set back');
+  for (const odd of ['garbage', '{}', JSON.stringify({ email: 'nobody', at })]) { storage.setItem(KEYS.loginPending, odd); assert.equal(pendingSignIn(at, storage), null); }
+});
+
+test('a guest whose minutes are over is asked before the city is built', () => {
+  const start = readFileSync(new URL('../js/start.js', import.meta.url), 'utf8');
+  assert.match(start, new RegExp(`GUEST_LIMIT = ${GUEST_LIMIT_MS};`));
+  assert.ok(start.includes(`'${GUEST_TIME_KEY}'`));
+  assert.ok(start.includes("'slopdavos-login-pending'") && start.includes('age < 1800000'));
+  assert.ok(start.indexOf('askHowToPlay({ guestOver,') < start.indexOf("import('./main.js')"));
+});

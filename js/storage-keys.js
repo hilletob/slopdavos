@@ -31,6 +31,7 @@ export const STORAGE = {
   session: { key: 'slopdavos-session', cloud: null, what: 'the Supabase session (its SDK writes it, and `-code-verifier` during a sign-in; js/account.js)' },
   owner: { key: 'slopdavos-account-owner', cloud: null, what: 'the account the save on this device belongs to (js/account-merge.js)' },
   loginReturn: { key: 'slopdavos-login-return', cloud: null, what: 'the page a sign-in comes back to (js/account.js)' },
+  loginPending: { key: 'slopdavos-login-pending', cloud: null, what: 'a sign-in by email under way: { email, at } from the code sent until it is used, 30 minutes at most (js/account-email.js)' },
   startChoice: { key: 'slopdavos-start-choice', cloud: null, what: 'how a first visit chose to play: as a guest or signed in (js/start-choice.js)' },
   guestTime: { key: 'slopdavos-guest-ms', cloud: null, what: 'a guest\'s time played on this device, ms (js/guest-gate.js)' },
   aiText: { key: 'slopdavos-ai-text', cloud: null, what: '\'off\': the sentence on a run switched off (js/personal-text.js)' },
