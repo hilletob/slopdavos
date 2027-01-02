@@ -17,7 +17,7 @@ const value = (k) => { const i = args.indexOf(k); return i < 0 ? null : args.spl
 const ci = args.indexOf('--covers'), covering = ci >= 0 && !!args.splice(ci, 1);
 if (covering) globalThis.HOUSES_WITH_CUT_WINDOWS = true;
 // (walls that run on round a bend, their windows with them; bands; skins told apart by v, so no plain one for a cover)
-const WHOLE = new Set(['alpengold', 'landmark-buildings', 'hoehenweg', 'weissfluhjoch']);
+const WHOLE = new Set(['alpengold', 'landmark-buildings', 'hoehenweg', 'weissfluhjoch', 'schulen-platz']);
 const part = value('--part'), json = value('--json'), only = args, PARTS = 4;
 if (process.env.AS_SURVEYED) globalThis.HOUSES_AS_SURVEYED = true; // (before js/house-heights.js and js/house-settle.js)
 

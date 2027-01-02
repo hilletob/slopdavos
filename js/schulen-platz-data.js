@@ -1,30 +1,25 @@
-// The school buildings of Davos Platz on the Schulstrasse (js/schulen-platz.js): the Oberstufenschulhaus Davos
-// (w121860619) in the south, the school building between (w126271049), the Primarschule Davos Platz (w225912220) in the
-// north, and the glazed stair hall linking the last two (w1529537263). Their volumes, the floors' grids, the stair
-// towers on the lane, the bicycle shelter before the north one, the portico on the playground. Pure data and frame
-// maths, shared by the browser module and the tests.
+// The school centre of Davos Platz on the Schulstrasse (js/schulen-platz.js): the Oberstufenschulhaus Davos (w121860619) in
+// the south, the middle house (w126271049), the Primarschule Davos Platz (w225912220) in the north, and the roofs over the
+// ways between them (the northern one is w1529537263). Pure data and frame maths, shared by the browser module and the tests.
 //
-// Sources: swissBUILDINGS3D: the Oberstufenschulhaus is batch 6 of tile 11/1745/1009 (the block of 35 × 35 m to its
-// roof at 3.55, the clerestory over its middle to 5.77, the low annex on the north-east side to −7.08); the building
-// between is batch 4 of tile 11/1745/1010 (a slab of 9 × 44 m to 2.70 along the lane, two stair towers on its lane side
-// to 1.71); the Primarschule is batch 8 of the same tile (36 × 29 m to 0.04, the plant room on its roof to 2.59; its
-// south-west wall reaching down to −8.0 only, where the stair hall's roof meets it). Batches 11 (the stair hall's floor
-// at −16.4) and 12 (the forecourt's slab on the lane at −14.7) are flat slabs at or under the ground: left out, the
-// hall built here on OpenStreetMap's outline. Heights in the world frame (y = m a.s.l. − 1558, js/davos-frame.js). The
-// ground falls from the lane in the west (y −12 to −14.5) to the playground over the Turnhalle Tobelmühle in the east
-// (−17) and the valley's edge beyond it (−19).
+// Sources: swissBUILDINGS3D for the two old schools: the Oberstufenschulhaus is batch 6 of tile 11/1745/1009 (the block of
+// 35 × 35 m to its roof at 3.55, the clerestory over its middle to 5.77, the low annex on the north-east side to −7.08);
+// the Primarschule is batch 8 of tile 11/1745/1010 (36 × 29 m to 0.04, the plant room on its roof to 2.59); both stand some
+// 3 m lower (js/house-settle-data.js). Batches 4, 11 and 12 of that tile are the old middle house with its stair hall and
+// forecourt: gone since. Heights in the world frame (y = m a.s.l. − 1558, js/davos-frame.js). The ground falls from the lane
+// in the west (y −12 to −14.5) to the playground in the east (−14.5 to −17) and the valley's edge beyond it (−19).
 //
-// The look after Mapillary's street views of 2013-12-28 (winter), walking down the Schulstrasse from the north (camera
-// from z −131 to −77, looking 211°): the Primarschule's lane side in grey-brown exposed-aggregate concrete with its
-// window bands, every other bay closed by dark brown louvres; the stair hall's glazing between it and the building
-// between, with a poster in it; that building's north end in rubble stone over the hall's roof, its stair towers on
-// the lane in white plaster with glass-block windows, the low granite-grey bicycle shelter with its posts before the
-// north tower; at the lane's end the Oberstufenschulhaus' brown concrete with ribbon windows. The cream blocks over the
-// stone wall on the right of those views stand across the lane (w126271007, w123380401: not these). The views of
-// 2013-12-24 placed west of the lane show the playground over the Turnhalle with its parapet and the stair hall's east
-// side: red-framed glazing with the stair behind it under a portico on square posts (placed by that). Guessed: the
-// sides no view shows (the Oberstufenschulhaus but its north-east front, the building between's east side, the
-// Primarschule's east and north sides), the clerestory's glazing, the name over the portico (a plain one), the poster.
+// The middle house is the one opened in October 2024 (CURA Architekten: the slab of the 1960s wrapped and raised in
+// timber): its outline and the northern roof after the cadastral survey, its heights and openings after the architects'
+// published elevations and section, put to scale by that outline and by the neighbours' measured roofs, the look after
+// the published photographs and swisstopo's aerial picture of 2025: green-stained boarding, a band of battens with copper
+// edges under every row of windows, pale posts between the bays, timber frames with lattices beside them; towards the lane
+// a roof terrace behind a wall with openings, half a storey lower than the floors towards the playground; there an open
+// ground floor behind posts. Simplified: no seats and steps before the terrace, the playground as it was.
+//
+// The two others' look after Mapillary's street views of 2013-12-28: the Primarschule's lane side in grey-brown
+// exposed-aggregate concrete with its window bands, every other bay closed by dark brown louvres; the Oberstufenschulhaus'
+// brown concrete with ribbon windows. Guessed: the sides no view shows, the clerestory's glazing.
 import { outwardRing, ringArea2, wallFrame, onWall, pointInRing } from './spital-data.js';
 
 export const SCHULEN = {
@@ -53,12 +48,12 @@ export const SCHULEN = {
       ]
     },
     {
-      id: 'mid', osm: 'w126271049', name: 'Schulhaus', skin: 'mid', storey: 3.4,
+      id: 'mid', osm: 'w126271049', name: 'Mitteltrakt', skin: 'mid', storey: 3.28,
       parts: [
-        // the slab along the lane: four floors over it (−12.1 to −13.9), five towards the playground; its ends closed
-        { id: 'mid-block', top: 2.7, line: 2.0, minWindowed: 10, ring: [[-454.6, -73.0], [-462.8, -77.5], [-484.0, -39.0], [-475.9, -34.5]] },
-        { id: 'mid-tower-n', top: 1.71, tower: true, ring: [[-469.9, -73.7], [-474.0, -66.2], [-470.2, -64.0], [-466.0, -71.5]] },
-        { id: 'mid-tower-s', top: 1.71, tower: true, ring: [[-480.7, -45.0], [-484.5, -47.1], [-480.2, -54.9], [-476.4, -52.7]] }
+        // (a north-west, b south-west, c south-east, d north-east corner; `ground`: where its walls stand at the ground,
+        // the open ground floor towards the playground left out)
+        { id: 'mid-house', top: 0.8, timber: true, ring: [[-469.83, -82.15], [-491.48, -42.69], [-473.25, -32.7], [-451.63, -72.1]],
+          ground: [[-469.83, -82.15], [-491.48, -42.69], [-476.94, -34.73], [-455.29, -74.14]] }
       ]
     },
     {
@@ -70,28 +65,31 @@ export const SCHULEN = {
       ]
     }
   ],
-  // The stair hall between the Primarschule and the building between (OpenStreetMap's outline w1529537263, which its
-  // walls' colliders stay on; its north corners set on the Primarschule's surveyed wall, 0.1–0.3 m out of OSM's): two floors of glazing in red frames on the lane
-  // (west) and on the playground (east), its roof at −8.0 where the Primarschule's surveyed wall ends
-  hall: {
-    osm: 'w1529537263', top: -8.0,
-    ring: [[-455.4, -90.17], [-442.7, -83.17], [-449.8, -70.6], [-462.7, -78.0]],
-    west: { a: [-455.4, -90.17], b: [-462.7, -78.0] }, // a on the left seen from the lane
-    east: { a: [-449.8, -70.6], b: [-442.7, -83.17] }, // a on the left seen from the playground
-    mullion: 1.25, transom: 3.2,
-    poster: { s: 1.4, w: 1.5, y0: 0.7, y1: 2.8 }, // on the west front, from its foot
-    door: { s: 7.2, w: 2.0, h: 2.4 } // the doors in the east front (m along it, from its foot)
+  // The middle house (m; heights in the world): `bays` along its long sides; `east` and `west` the rows of windows towards
+  // the playground and the lane [foot, head], each over its band of battens; `part` how deep the lane's half is
+  timber: {
+    bays: 10, part: 8.5, post: 0.8,
+    east: { rows: [[-3.92, -1.98], [-7.2, -5.1], [-10.5, -8.4]], foot: -11.6 },
+    west: { rows: [[-5.7, -3.6], [-8.97, -6.95], [-12.2, -10.2]], foot: -12.9 },
+    // the roof terrace on the lane: its floor, the openings in its wall [foot, head], the wall's thickness, its depth
+    terrace: { floor: -2.95, open: [-1.73, 0.2], wall: 0.35, depth: 5.0 },
+    roof: 0.4, // the main roof behind its parapet
+    light: { from: 5.3, to: 8.3, s0: 15, s1: 29, y: 1.15 }, // the atrium's glass roof (m in from the lane's wall, along it from the north)
+    solar: [10.2, 12.8, 15.4], // the rows of panels (m in from the lane's wall)
+    // the windows of the ends, m in from the playground's side: of its half, of the lane's, the terrace's two openings
+    ends: { east: [[1.35, 2.7], [10.1, 11.8]], west: [[14.8, 16.1], [17.1, 19.6]] },
+    // the open ground floor: the deck before and under it, its posts along the bays, how far it reaches past the house
+    deck: { y: -13.85, out: 1.0, posts: [0, 2, 3, 5, 7, 8, 10], rail: 1.0, from: 3 },
+    awnings: [[1, 2], [2, 0], [7, 1]] // the bays with an orange blind down: [bay, row], the same on both sides
   },
-  // The portico before the stair hall's east front, out on the playground: a flat roof on square posts, a red beam
-  // under its edge with the name
-  portico: { from: 0.4, to: 14.2, out: 3.4, posts: [0.9, 5.2, 9.5, 13.7], post: 0.46, postOut: 3.0, height: 3.6, beam: 0.42, slab: 0.26,
-    name: { w: 7.2, h: 0.34 } },
-  // The bicycle shelter before the north stair tower, on the lane (granite-grey): along the slab's west wall from its
-  // north corner (`wall`, a on the left seen from the lane) to the tower, `out` m into the forecourt; its north side
-  // closed, open to the lane between posts
-  shelter: { wall: { a: [-462.8, -77.5], b: [-484.0, -39.0] }, s0: -0.3, s1: 6.75, out: 6.4, height: 3.2, posts: [0.0, 3.3, 6.6], post: 0.3 },
-  // The aerials on the north stair tower's roof (m along its west face, m in from it, height)
-  aerials: [[0.8, 1.0, 6.5], [2.0, 2.4, 5.5], [3.2, 1.2, 6.0]]
+  // The roofs over the ways between the houses: concrete slabs with a white edge (`rails`: the sides with a railing on them)
+  canopies: [
+    { id: 'north', osm: 'w1529537263', top: -11.2, thick: 0.65, ring: [[-462.35, -78.03], [-455.58, -90.36], [-443.76, -83.9], [-450.63, -71.38]], rails: [0, 2],
+      posts: [[-457.3, -85.6], [-460.7, -79.4], [-446.4, -80.4], [-449.6, -74.5]] },
+    { id: 'south', top: -9.5, thick: 0.35, ring: [[-491.48, -42.69], [-474.2, -33.25], [-475.15, -31.5], [-481.4, -34.9], [-483.9, -30.4], [-491.6, -34.6]], rails: [],
+      posts: [[-490.9, -36.6], [-484.2, -33.6]] }
+  ],
+  poster: { s: 0.9, w: 1.4, y0: 1.2, y1: 2.9 } // on the Oberstufenschulhaus' wall on the lane, by the way to the playground (from its north corner)
 };
 
 export const school = (id) => SCHULEN.schools.find((s) => s.id === id);
@@ -110,19 +108,18 @@ export function windowsFrom(line, storey, hiGround, lo) {
 /** The outlines registered for the player's walls, per OSM id: the volumes standing on the ground (not the roof heads) */
 export function groundOutlines(id) {
   const s = SCHULEN.schools.find((x) => x.osm === id);
-  return s.parts.filter((p) => p.foot === undefined).map((p) => p.ring);
+  return s.parts.filter((p) => p.foot === undefined).map((p) => p.ground ?? p.ring);
 }
 
-/** The shelter's outline (world x, z) */
-export function shelterRing() {
-  const S = SCHULEN.shelter, F = wallFrame(S.wall.a, S.wall.b);
-  return [onWall(F, S.s0, 0), onWall(F, S.s0, S.out), onWall(F, S.s1, S.out), onWall(F, S.s1, 0)];
+/** The middle house's long sides and ends, each seen from outside (js/spital-data.js wallFrame) */
+export function timberFrames() {
+  const p = partById('mid-house'), [a, b, c, d] = p.ring, [, , q, r] = p.ground;
+  return { west: wallFrame(a, b), south: wallFrame(b, c), east: wallFrame(c, d), north: wallFrame(d, a), ground: wallFrame(q, r) };
 }
-
-/** The portico's outline (world x, z) */
-export function porticoRing() {
-  const P = SCHULEN.portico, E = SCHULEN.hall.east, F = wallFrame(E.a, E.b);
-  return [onWall(F, P.from, 0), onWall(F, P.to, 0), onWall(F, P.to, P.out), onWall(F, P.from, P.out)];
+/** The deck of its open ground floor (world x, z) */
+export function deckRing() {
+  const { ground: G } = timberFrames(), E = timberFrames().east, o = SCHULEN.timber.deck.out;
+  return [onWall(G, 0), onWall(G, G.len), onWall(E, E.len, o), onWall(E, 0, o)];
 }
 
 /** The part a point lies on (the highest roof over it), or null */

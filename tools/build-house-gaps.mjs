@@ -303,7 +303,7 @@ export function patchesOf(house, ray) {
   return out;
 }
 
-const res = {}, mods = modules(only).filter(([s]) => !['hoehenweg', 'weissfluhjoch'].includes(s)); // (the funiculars' halls are open)
+const res = {}, mods = modules(only).filter(([s]) => !['hoehenweg', 'weissfluhjoch', 'schulen-platz'].includes(s)); // (the funiculars' halls are open, and the roof terrace of the school centre)
 const lies = (t) => Math.abs((t[3] - t[0]) * (t[8] - t[2]) - (t[6] - t[0]) * (t[5] - t[2])) > 0.012; // (a roof's face, some plan area)
 for (const [slug, fn] of mods.filter((_, i) => i % PARTS === part)) {
   const build = async () => { const scene = new THREE.Scene(); (await import(path.join(ROOT, 'js', `${slug}.js`)))[fn](scene, {}); return trianglesOf(scene); };

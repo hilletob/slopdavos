@@ -8,6 +8,14 @@ export const CHANGELOG = [
     date: '2027-01-02',
     models: [
       {
+        id: 'schulzentrum-platz', shots: ['schulzentrum-platz-hof'],
+        title: { de: 'Schulzentrum Davos Platz', en: 'Davos Platz school centre' },
+        text: {
+          de: 'Zwischen den beiden alten Schulhäusern steht jetzt der Mitteltrakt von 2024: grün lasiertes Holz mit Lattenbändern und Kupferkanten, Gitter neben den Fenstern, eine Dachterrasse zur Schulstrasse und ein offenes Erdgeschoss zum Pausenplatz. Links und rechts davon geht man unter den neuen Dächern durch. Gebaut nach den veröffentlichten Plänen und Fotos und dem Vermessungsplan.',
+          en: 'Between the two old schools now stands the middle wing of 2024: green-stained timber with bands of battens and copper edges, lattices beside the windows, a roof terrace towards the Schulstrasse and an open ground floor towards the playground. On either side one walks through under the new roofs. Built after the published plans and photographs and the cadastral survey.'
+        }
+      },
+      {
         id: 'arkadenplatz-hoehe', shots: ['arkadenplatz-hoehe-halle'],
         title: { de: 'Arkadenplatz und Aussenhalle', en: 'Arkadenplatz and the outer ice hall' },
         text: {

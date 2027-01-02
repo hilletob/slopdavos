@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DAVOS_DATA } from '../js/davos-geodata.js';
-import { SCHULEN, allParts, groundOutlines, onWall, outwardRing, partAt, pointInRing, porticoRing, ringArea2, shelterRing, wallFrame, windowsFrom } from '../js/schulen-platz-data.js';
+import { SCHULEN, allParts, groundOutlines, deckRing, onWall, outwardRing, partAt, pointInRing, ringArea2, timberFrames, wallFrame, windowsFrom } from '../js/schulen-platz-data.js';
 import { SAMD } from '../js/samd-data.js';
 import { HARD_ROCK_HOTEL } from '../js/hard-rock-hotel-data.js';
 import { groundHeight } from '../js/terrain.js';
 
 const osm = (id) => DAVOS_DATA.buildings.find((b) => b.id === id);
 const pairs = (flat) => { const out = []; for (let i = 0; i < flat.length; i += 2) out.push([flat[i], flat[i + 1]]); return out; };
+const canopies = () => SCHULEN.canopies.map((c) => c.ring);
 /** Do two outlines overlap (a corner of one inside the other, 0.3 m in)? */
 function overlap(a, b) {
   const inside = (ring, [x, z]) => {
@@ -35,7 +36,7 @@ test('the schools\' volumes: outlines of some size, the floors ending at their r
 });
 
 test('the walls face outwards: a step out of a wall leaves the outline', () => {
-  for (const ring of [...allParts().map((p) => p.ring), SCHULEN.hall.ring, shelterRing(), porticoRing()]) {
+  for (const ring of [...allParts().map((p) => p.ring), ...canopies()]) {
     const r = outwardRing(ring);
     for (let i = 0; i < r.length; i++) {
       const F = wallFrame(r[i], r[(i + 1) % r.length]);
@@ -44,11 +45,9 @@ test('the walls face outwards: a step out of a wall leaves the outline', () => {
       assert.ok(!pointInRing(ring, x, z) && pointInRing(ring, xi, zi));
     }
   }
-  // the fronts named in the data: their outside where it is said to be
-  const H = SCHULEN.hall;
-  assert.ok(wallFrame(H.west.a, H.west.b).n[0] < -0.8, 'the hall\'s west front faces the lane');
-  assert.ok(wallFrame(H.east.a, H.east.b).n[0] > 0.8, 'the hall\'s east front faces the playground');
-  assert.ok(wallFrame(SCHULEN.shelter.wall.a, SCHULEN.shelter.wall.b).n[0] < -0.8, 'the shelter on the lane side');
+  // the middle house's sides: where they are said to be
+  const F = timberFrames();
+  assert.ok(F.west.n[0] < -0.8 && F.east.n[0] > 0.8 && F.north.n[1] < -0.8 && F.south.n[1] > 0.8 && F.ground.n[0] > 0.8);
 });
 
 test('the windows begin over the ground: a plinth under them, the floors counted down from the line', () => {
@@ -91,19 +90,19 @@ test('the survey\'s batches left out, the outlines registered, nothing on the ne
     assert.ok(o && rings.every((r) => r.every(([x, z]) => Math.hypot(x - o.ring[0], z - o.ring[1]) < 80)));
   }
   // the neighbours built by hand and the kindergarten: not overlapped by anything built here
-  const built = [...allParts().map((p) => p.ring), SCHULEN.hall.ring, shelterRing(), porticoRing()];
+  const built = [...allParts().map((p) => p.ring), ...canopies()];
   const neighbours = [...SAMD.parts.map((p) => p.ring), ...HARD_ROCK_HOTEL.parts.map((p) => p.ring),
     ...['w124794977', 'w225913310', 'w225912216', 'w126271007', 'w123380401', 'w1390001583'].map(osm).filter(Boolean).map((b) => pairs(b.ring))];
   for (const a of built) for (const b of neighbours) assert.ok(!overlap(a, b), 'apart from a neighbour');
   // the schools apart from each other but where they meet the hall
   const parts = allParts().filter((p) => p.foot === undefined);
   for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) assert.ok(!overlap(parts[i].ring, parts[j].ring), `${parts[i].id} / ${parts[j].id}`);
-  for (const p of parts) for (const r of [SCHULEN.hall.ring, shelterRing(), porticoRing()]) assert.ok(!overlap(p.ring, r), `${p.id}`);
-  assert.ok(!overlap(SCHULEN.hall.ring, shelterRing()) && !overlap(SCHULEN.hall.ring, porticoRing()));
+  for (const p of parts) for (const r of [...canopies()]) assert.ok(!overlap(p.ring, r), `${p.id}`);
+  assert.ok(!overlap(canopies()[0], canopies()[1]));
 });
 
 test('the lane and the playground\'s court stay free', () => {
-  const free = [...allParts().map((p) => p.ring), SCHULEN.hall.ring, shelterRing(), porticoRing()];
+  const free = [...allParts().map((p) => p.ring), ...canopies()];
   // the Schulstrasse (6 m wide): its middle and both its edges
   for (const r of DAVOS_DATA.roads.filter((x) => x.name === 'Schulstrasse')) {
     for (let i = 0; i + 3 < r.pts.length; i += 2) {
@@ -125,36 +124,32 @@ test('the atlas, the decals inside their walls', async () => {
   const noop = () => {};
   const ctx = new Proxy({}, { get: (t, k) => (k === 'measureText' ? () => ({ width: 10 }) : k === 'createLinearGradient' ? () => ({ addColorStop: noop }) : k in t ? t[k] : noop), set: (t, k, v) => { t[k] = v; return true; } });
   globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => ctx, style: {} }) };
-  const { ATLAS, glassBlocks } = await import('../js/schulen-platz.js');
+  const { ATLAS } = await import('../js/schulen-platz.js');
   const cells = Object.values(ATLAS);
-  for (const [x, y, w, h] of cells) assert.ok(x >= 0 && y >= 0 && x + w <= 1024 && y + h <= 512);
+  for (const [x, y, w, h] of cells) assert.ok(x >= 0 && y >= 0 && x + w <= 512 && y + h <= 512);
   for (let i = 0; i < cells.length; i++) {
     for (let j = i + 1; j < cells.length; j++) {
       const [a, b] = [cells[i], cells[j]];
       assert.ok(a[0] + a[2] <= b[0] || b[0] + b[2] <= a[0] || a[1] + a[3] <= b[1] || b[1] + b[3] <= a[1], 'atlas cells apart');
     }
   }
-  // the poster in the hall's west front, the name on the portico's beam
-  const H = SCHULEN.hall, F = wallFrame(H.west.a, H.west.b);
-  assert.ok(H.poster.s > 0.3 && H.poster.s + H.poster.w < F.len - 0.3 && H.poster.y1 < -8 - -14.5);
-  const P = SCHULEN.portico;
-  assert.ok(P.name.w < P.to - P.from && P.name.h < P.beam);
-  assert.ok(H.door.s - H.door.w / 2 > 0 && H.door.s + H.door.w / 2 < wallFrame(H.east.a, H.east.b).len);
-  // the glass blocks: on the towers' lane faces, over the ground and under their roofs, inside the face
-  for (const t of SCHULEN.schools[1].parts.filter((p) => p.tower)) {
-    const r = outwardRing(t.ring);
-    let faces = 0;
-    for (let i = 0; i < r.length; i++) {
-      const W = wallFrame(r[i], r[(i + 1) % r.length]);
-      if (W.n[0] > -0.7) continue;
-      faces++;
-      const ground = groundHeight(...onWall(W, W.len / 2, 0.5));
-      const list = glassBlocks(W, SCHULEN.schools[1].parts[0].line, SCHULEN.schools[1].storey, t.top, ground);
-      assert.ok(list.length >= 3, `${t.id}: ${list.length} windows`);
-      for (const w of list) assert.ok(w.s0 > 0 && w.s1 < W.len && w.y0 > ground && w.y1 < t.top);
-    }
-    assert.equal(faces, 1, `${t.id}: one face on the lane`);
+  // the middle house: every row of windows over the next band and the ground, inside the house; the openings in its ends
+  const T = SCHULEN.timber, F = timberFrames(), top = SCHULEN.schools[1].parts[0].top;
+  assert.ok(Math.abs(F.west.len - F.east.len) < 0.3 && Math.abs(F.west.len - 45) < 0.3 && Math.abs(F.north.len - 20.8) < 0.3);
+  for (const side of [T.east, T.west]) {
+    let last = top;
+    for (const [lo, hi] of side.rows) { assert.ok(hi < last - 0.9 && hi - lo > 1.8 && hi - lo < 2.3); last = lo; }
+    assert.ok(side.foot < last - 0.5);
   }
+  for (let t = 0.5; t < F.west.len; t += 1) assert.ok(groundHeight(...onWall(F.west, t, 0.5)) < T.west.rows[2][0] + 0.2, 'the lane under the lowest windows');
+  for (const [a, b] of [...T.ends.east, ...T.ends.west]) assert.ok(a > 1 && b < F.north.len - 1 && b - a > 1);
+  assert.ok(T.terrace.open[0] - T.terrace.floor > 1 && T.terrace.open[1] < top);
+  // the deck: a hand to a metre and a half over the playground, room under the ceiling
+  for (const [x, z] of deckRing()) { const d = T.deck.y - groundHeight(x, z); assert.ok(d > -0.2 && d < 1.8, `the deck ${d.toFixed(2)} over the ground`); }
+  assert.ok(T.east.foot - T.deck.y > 2.2);
+  // one walks under the roofs over the ways
+  for (const c of SCHULEN.canopies) for (const [x, z] of [...c.ring, ...c.posts]) assert.ok(c.top - c.thick - groundHeight(x, z) > 1.9, `${c.id}: ${(c.top - c.thick - groundHeight(x, z)).toFixed(2)}`);
+  for (const c of SCHULEN.canopies) for (const [x, z] of c.posts) assert.ok(pointInRing(c.ring, x, z));
 });
 
 test('the schools in Node: every vertex finite, seven meshes, the posts\' colliders; the phone\'s plain skins', async () => {
@@ -190,14 +185,14 @@ test('the schools in Node: every vertex finite, seven meshes, the posts\' collid
       }
     }
     // the walls carry their windows' half lengths
-    for (const k of ['oss', 'mid', 'prim']) assert.ok(group.children.find((m) => m.name.endsWith(k)).geometry.attributes.aHalf);
-    // the portico's posts and the shelter's: thin boxes at world heights, outside every school's outline and the hall's
-    assert.equal(colliders.length, SCHULEN.portico.posts.length + SCHULEN.shelter.posts.length + 1);
+    for (const k of ['oss', 'prim']) assert.ok(group.children.find((m) => m.name.endsWith(k)).geometry.attributes.aHalf);
+    // the posts and the railing: thin boxes at world heights, outside every school's walls
+    assert.equal(colliders.length, SCHULEN.timber.deck.posts.length + 1 + SCHULEN.canopies.reduce((n, c) => n + c.posts.length, 0));
     for (const c of colliders) {
       for (const k of ['minX', 'maxX', 'minZ', 'maxZ', 'baseY', 'minY', 'maxY']) assert.ok(Number.isFinite(c[k]), k);
-      assert.ok(c.maxY > c.baseY + 2.5 && Math.min(c.obb.hx, c.obb.hz) < 0.3);
-      assert.ok(Math.abs(c.baseY - groundHeight(c.obb.cx, c.obb.cz)) < 1.5, 'standing on the ground');
-      assert.ok(!allParts().some((p) => pointInRing(p.ring, c.obb.cx, c.obb.cz)) && !pointInRing(SCHULEN.hall.ring, c.obb.cx, c.obb.cz));
+      assert.ok(c.maxY > c.baseY + 0.9 && Math.min(c.obb.hx, c.obb.hz) < 0.3);
+      assert.ok(Math.abs(c.baseY - groundHeight(c.obb.cx, c.obb.cz)) < 1.8, 'standing on the ground');
+      assert.ok(!SCHULEN.schools.some((q) => groundOutlines(q.osm).some((r) => pointInRing(r, c.obb.cx, c.obb.cz))));
     }
   }
 });
