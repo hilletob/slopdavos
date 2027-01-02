@@ -17,7 +17,7 @@ const IDS = ['w128029410', 'w125418211', 'w128856426', 'w128856446', 'w128029415
   'w965237029', 'w117138577', 'w128029411', 'w117138584', 'w128029520', 'w128029442', 'w128029479', 'w128029477',
   'w128029545', 'w128029539', 'w128029512', 'w331003306', 'w128029488', 'w121588120', 'w121588168', 'w1237902142',
   'w1530749992', 'w1237902143', 'w121588098', 'w1237902145', 'w1237902144', 'w1530749995', 'w121588178', 'w121588136',
-  'w328675087', 'w121588146', 'w121588112', 'w121588127', 'w121588110', 'w121588116', 'w121588125', 'w121588135',
+  'w328675087', 'w121588112', 'w121588127', 'w121588110', 'w121588116', 'w121588125', 'w121588135',
   'w121588157', 'w121588119', 'w121588174', 'w121575228', 'w121588101', 'w532042375', 'w117138601', 'w1530838204',
   'w121588159', 'w328675088'];
 const NO_LIST = ['w532042375', 'w117138601', 'w1530838204', 'w121588159', 'w328675088'];
@@ -30,12 +30,12 @@ const BURIED_IDS = ['w128856487'];
 // two sheds and the Casa Clavado's west end in no other module)
 const ALSO_LISTED = ['w1530755031', 'w1530752016', 'w1530749993', 'w1530749994', 'w1530749996'];
 const ALSO = [...ALSO_LISTED, 'w1530752002', 'w1530752017', 'w1530749997'];
-// (the round's fifty-eight, fg-a … fg-yf)
-const BRIEF = 58;
+// (the round's fifty-eight, fg-a … fg-yf, without the house beside the Casa Clavado, pulled down)
+const BRIEF = 57;
 // (the streamed batches round the houses without an OpenStreetMap building of their own, which would stand as blank boxes:
-// the round silo west of the farm at Islen, the small house east of Landwasserstrasse 27 and the block by the house
-// north-east of the Casa Clavado, built; the garage's slab before Clavadelerstrasse 27, taken out)
-const LEFTOVERS = [[-2327.5, 3298.5], [-2227.2, 3273.1], [-984.9, 3134.3], [-887.2, 3160.9]];
+// the round silo west of the farm at Islen, the small house east of Landwasserstrasse 27, built;
+// the garage's slab before Clavadelerstrasse 27, taken out)
+const LEFTOVERS = [[-2327.5, 3298.5], [-2227.2, 3273.1], [-887.2, 3160.9]];
 const SHARED = [];
 // (the distance from a point to a ring's edges)
 // (in any ring of a house's outline; the distance to the nearest)
@@ -62,7 +62,7 @@ const box = (h) => {
   return [Math.min(...xs) - 40, Math.max(...xs) + 40, Math.min(...zs) - 40, Math.max(...zs) + 40];
 };
 
-test('the quarter: its fifty-seven buildings and the slab at the ground, each excluding its surveyed batches, none excluded twice', () => {
+test('the quarter: its fifty-six buildings and the slab at the ground, each excluding its surveyed batches, none excluded twice', () => {
   assert.deepEqual(HOUSES.filter((h) => h.id).map((h) => h.id).sort(), [...IDS].sort());
   assert.equal(HOUSES.filter((h) => !h.id).length, 0);
   assert.deepEqual(BURIED.map((b) => b.id).sort(), [...BURIED_IDS].sort());

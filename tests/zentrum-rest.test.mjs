@@ -82,7 +82,7 @@ test('the walls face outwards, the eaves reach past them, the parts on a roof st
 test('no wall longer than 6 m and higher than 4 m over the ground stands without a window', () => {
   let walls = 0;
   for (const h of H) for (const p of h.parts) {
-    if (p.up) continue;
+    if (p.up || p.lawn) continue; // (a garage under a lawn has none)
     for (const F of partWalls(p)) {
       const L = wallLayout(h, p, F, groundHeight);
       if (L.lo >= p.top - 0.3) continue; // (buried: not drawn)

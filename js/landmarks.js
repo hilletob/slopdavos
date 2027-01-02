@@ -13,6 +13,10 @@ export const LANDMARK_EXCLUSIONS = [];
 // colliders of all its walls itself.
 export const SURVEYED_FOOTPRINTS = new Map();
 
+// OSM ids of what stands nowhere over the ground: garages under a lawn, houses pulled down. No walls, and their outline is
+// no room a player would be set out of (js/buildings.js).
+export const NO_BUILDING = new Set();
+
 export function buildLandmarks(scene) {
   const group = new THREE.Group();
   group.name = 'Landmarks';

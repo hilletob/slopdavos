@@ -155,6 +155,18 @@ export const BLOCK_SITES = {
   platz: {
     name: 'Neubauten Platz', roof: [0.27, 0.27, 0.26],
     houses: [
+      // Skistrasse 10, of 2025 (the register: five storeys): five sides under a roof with its lift and stair in the middle,
+      // a terrace to the north-west a storey lower, a low wing to the east. No photograph: looks as below
+      { ids: ['w124795041'], exclude: [{ x: -284.2, z: 301.7, r: 3 }, { x: -292.2, z: 307.4, r: 3 }, { x: -282.5, z: 300.3, r: 3 }], style: { colour: [0.56, 0.55, 0.51], win: win(1.5, 3.1) },
+        outlines: [[[-282.8, 287.8], [-276, 292.4], [-272.4, 287.8], [-259, 301.1], [-268.3, 314.9], [-271.1, 313], [-274.6, 317.3], [-278.5, 315.8], [-280.8, 318.3], [-292.9, 310.2], [-290.3, 304.7], [-295.1, 300.3]]],
+        parts: [
+          { ring: [[-281.5, 291.7], [-276.2, 293.3], [-265.6, 304.3], [-271.1, 313], [-274.6, 317.3], [-278.5, 315.8], [-280.8, 318.3], [-292.9, 310.2], [-290.3, 304.7]], top: -2.4, floor: -17.2, storey: 2.9, below: 1, roof: { out: 0.25, thick: 0.35 }, walls: { 6: { loggia: along(0.6, -0.6, { bay: 3.4, win: 2.6, posts: 6.5, depth: 1.9 }) }, 2: { loggia: along(0.6, -0.6, { bay: 3.4, win: 2.6, posts: 5, depth: 1.9 }) } } },
+          { ring: [[-282.8, 287.8], [-276, 292.4], [-276.2, 293.3], [-281.5, 291.7], [-290.3, 304.7], [-295.1, 300.3]], top: -5.3, floor: -17.2, storey: 2.9, below: 1 },
+          { ring: [[-276.2, 293.3], [-276, 292.4], [-272.4, 287.8], [-259, 301.1], [-268.3, 314.9], [-271.1, 313], [-265.6, 304.3]], top: -13.9, floor: -17.2, storey: 3.1, below: 1, style: { win: win(2.2, 3.4, DARK, 0.5, 2.4) } },
+          { above: true, ring: [[-280.7, 295.8], [-275.4, 299], [-279.4, 307.1], [-285, 304.7]], top: -0.6, floor: -2.4, storey: 2.9, style: { win: null } }
+        ] },
+      // the hall in the contractor's yard on the Brüchweg: grey sheet metal, its gates to the yard
+      { ids: ['w1528454919'], exclude: [{ x: -1268.1, z: 2273.4, r: 3 }], style: { colour: [0.34, 0.36, 0.37], plinth: [0.9, CONCRETE], win: win(1.8, 4.4, GREY, 3.9, 4.8) }, parts: [{ ring: [[-1275.5, 2267], [-1260.4, 2267.2], [-1260.6, 2280.6], [-1275.6, 2280.3]], top: -20.9, floor: -27.3, storey: 6.2, roof: { out: 0.3, edge: [0.25, 0.26, 0.27] }, walls: { 2: { win: null, doors: [{ s: 4, w: 4.4, h: 4.4, colour: [0.28, 0.29, 0.29] }, { s: 11, w: 4.4, h: 4.4, colour: [0.28, 0.29, 0.29] }] } } }] },
       // Edenstrasse 5: pale panels, loggias of larch, the east half a storey lower with its terrace
       { ids: ['w1518651861'], style: { colour: [0.5, 0.48, 0.44], win: win(1.2, 3.2, DARK, 0.3, 2.35) }, parts: [
         { ring: [[-887.7, 164.5], [-873.5, 168.8], [-878.6, 185.4], [-892.8, 181.1]], top: 38.8, floor: 26.9, storey: 2.9, roof: { out: 0.7, thick: 0.25, edge: LARCH, solar: true }, walls: { 2: { loggia: { ...bars, s0: 0.4, s1: -0.4, bay: 3.4, win: 2.6, depth: 2, back: LARCH, slab: LARCH, post: LARCH, thick: 0.14, posts: 6.5 } } } },
@@ -169,6 +181,14 @@ export const BLOCK_SITES = {
   dorf: {
     name: 'Neubauten Dorf', roof: [0.4, 0.41, 0.42],
     houses: [
+      // Mattawaldstrasse 2, rising in the aerial picture of 2025: two wings in concrete and timber, the eastern one a storey
+      // lower under a terrace. No photograph of it finished: looks as below
+      { ids: ['w127034491'], exclude: [{ x: 1143.5, z: -1073.8, r: 3 }, { x: 1152.5, z: -1076.3, r: 3 }], style: { colour: WHITE, win: win(1.4, 3.1) },
+        outlines: [[[1148.4, -1086.3], [1163.1, -1072.6], [1156.5, -1065.5], [1152.8, -1069], [1143.7, -1059.4], [1131.1, -1071.2], [1136.4, -1076.9], [1135, -1078.2], [1141, -1084.7], [1144.2, -1081.7]]],
+        parts: [
+          { ring: [[1141, -1084.7], [1154.2, -1070.4], [1143.7, -1059.4], [1131.1, -1071.2], [1136.4, -1076.9], [1135, -1078.2]], top: 5.4, floor: -3.7, storey: 2.9, roof: { out: 0.4, thick: 0.3 }, walls: { 2: { loggia: along(0.5, -0.5, { bay: 3.4, win: 2.6, posts: 5.6, depth: 2, slab: LARCH, post: LARCH }) } } },
+          { ring: [[1148.4, -1086.3], [1163.1, -1072.6], [1156.5, -1065.5], [1152.8, -1069], [1154.2, -1070.4], [1144.2, -1081.7]], top: 2.5, floor: -3.7, storey: 2.9 }
+        ] },
       { ids: ['w1528038100'], style: { colour: WHITE, win: win(1.4, 3.1) }, parts: [{ ring: [[1067.4, -786.8], [1092.3, -784.9], [1092.6, -787.9], [1096.3, -787.6], [1097.3, -799.7], [1087.3, -800.5], [1087.4, -802.5], [1079.9, -803], [1079.7, -801.1], [1068.5, -801.9]], top: 4.4, floor: -4.7, storey: 2.9, roof: { out: 0.7, thick: 0.25 }, walls: { 0: { loggia: along(0.6, -0.6, { bay: 3.4, win: 2.6, posts: 6, depth: 2.2, slab: LARCH, post: LARCH }) } } }] },
       { ids: ['w1528038099'], style: { colour: WHITE, win: win(1.4, 3.1) }, parts: [{ ring: [[1097.3, -799.7], [1104.9, -799.2], [1105.1, -801.4], [1112.4, -800.8], [1112.3, -798.5], [1123.7, -797.7], [1122.6, -782.8], [1096.8, -784.7], [1096.3, -787.6]], top: 4.6, floor: -4.5, storey: 2.9, roof: { out: 0.7, thick: 0.25 }, walls: { 6: { loggia: along(0.6, -0.6, { bay: 3.4, win: 2.6, posts: 6, depth: 2.2, slab: LARCH, post: LARCH }) } } }] },
       { ids: ['w1527524883'], style: { colour: [0.5, 0.49, 0.46], win: win(1.3, 3) }, parts: [{ ring: [[1351.1, -776], [1358.3, -778.2], [1367, -776], [1362.9, -760.5], [1357.1, -758], [1351.2, -756.5], [1346.6, -768.1], [1346.2, -774.7]], top: 34.9, floor: 20.2, storey: 2.9, roof: { out: 0.5 }, walls: { 5: { loggia: along(0.4, -0.4, { bay: 3, win: 2.2 }) }, 3: { loggia: along(0.4, -0.4, { bay: 3, win: 2.2 }) } } }] },
@@ -186,15 +206,28 @@ export const BLOCK_SITES = {
       { ids: ['w1528041297'], style: { colour: [0.34, 0.35, 0.35], win: win(1.4, 3.6, GREY, 1.6, 2.6) }, parts: [{ ring: [[1678.4, -288.5], [1685, -298.3], [1692.8, -294.5], [1697.1, -290.3], [1690.5, -280.4]], top: 16.7, floor: 12.7, storey: 3.6, roof: { green: true }, walls: { 4: { win: null, doors: [{ s: 3.4, w: 3.6, h: 3, colour: [0.25, 0.26, 0.27] }, { s: 9.6, w: 3.6, h: 3, colour: [0.25, 0.26, 0.27] }] } } }] },
       { ids: ['w1528041298'], style: { colour: [0.3, 0.32, 0.3] }, parts: [{ ring: [[1710.6, -275.4], [1717, -263.8], [1711.2, -260.6], [1704.8, -272.2]], top: 14.9, floor: 11.9, storey: 2.8, walls: { 2: { doors: [{ s: 4, w: 3.4, h: 2.5, colour: [0.25, 0.26, 0.27] }] } } }] }
     ]
+  },
+  werk: {
+    name: 'Werkplatz Islen', roof: [0.19, 0.036, 0.03],
+    houses: [
+      // two sheds of boards under red sheet metal round a yard (the survey has neither; heights after their shadows in the
+      // aerial picture)
+      { ids: ['w1528454928'], exclude: [{ x: -1524.9, z: 2486, r: 3 }, { x: -1541.6, z: 2483.6, r: 3 }], style: { colour: TIMBER, plinth: [0.5, CONCRETE], win: null }, parts: [{ ring: [[-1528.3, 2476.2], [-1514.7, 2483.2], [-1520.6, 2494.5], [-1534.2, 2487.5]], top: -23.4, floor: -27.4, storey: 3.9, gable: 1.7, walls: { 2: { doors: [{ s: 4.2, w: 4, h: 3.5, colour: [0.11, 0.06, 0.035] }, { s: 11, w: 4, h: 3.5, colour: [0.11, 0.06, 0.035] }] } } }] },
+      { ids: ['w1528454927'], exclude: [{ x: -1540.2, z: 2505.1, r: 3 }, { x: -1528.4, z: 2510.9, r: 3 }], style: { colour: TIMBER, plinth: [0.5, CONCRETE], win: null }, parts: [
+        { ring: [[-1546.3, 2498], [-1530.5, 2505], [-1533.9, 2512.7], [-1549.7, 2505.6]], top: -23.3, floor: -27.3, storey: 3.9, roof: { out: 0.5, thick: 0.18, edge: [0.2, 0.05, 0.04] }, walls: { 0: { doors: [3, 8.6, 14.2].map((s) => ({ s, w: 4.4, h: 3.4, colour: [0.11, 0.06, 0.035] })) } } },
+        { ring: [[-1531, 2506.2], [-1522.7, 2509.9], [-1526.2, 2517.7], [-1534.6, 2514]], top: -23.0, floor: -27.0, storey: 3.9, roof: { out: 0.5, thick: 0.18, edge: [0.2, 0.05, 0.04] }, walls: { 0: { doors: [{ s: 4.6, w: 4.4, h: 3.4, colour: [0.11, 0.06, 0.035] }] } } }] }
+    ]
   }
 };
 
 /** Footprints of OpenStreetMap with nothing standing over them (underground garages; a barn, a shed and a terrace gone or
  *  never a house by the aerial picture): no walls, no box */
-export const NOTHING_THERE = ['w116881232', 'w1530312551', 'w127671958', 'w122816767', 'w110590699', 'w329953523'];
+export const NOTHING_THERE = ['w116881232', 'w1530312551', 'w127671958', 'w122816767', 'w110590699', 'w329953523',
+  // (a house north-east of the Casa Clavado, pulled down, a garden today; a slab in a clearing of the woods above Islen)
+  'w121588146', 'w1416927608'];
 /** Pulled down since the survey: the house and its shed opposite Promenade 138 (the user, December 2026; SWISSIMAGE shows the
  *  bare plot) */
-export const DEMOLISHED = [{ x: 569, z: -1228, r: 10 }, { x: 550.6, z: -1228, r: 6 }];
+export const DEMOLISHED = [{ x: 569, z: -1228, r: 10 }, { x: 550.6, z: -1228, r: 6 }, { x: -990.3, z: 3140.7, r: 3 }, { x: -984.9, z: 3134.3, r: 3 }];
 /** Footprints whose house another module already builds: their walls stay, the grey box over them goes */
 export const BUILT_ELSEWHERE = ['w1526297381', 'w1527419587', 'w1526378516', 'w1528041324', 'w1528682845', 'w1528045595', 'w1528038076'];
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { groundHeight } from './terrain.js';
-import { SURVEYED_FOOTPRINTS } from './landmarks.js';
+import { NO_BUILDING, SURVEYED_FOOTPRINTS } from './landmarks.js';
 import { excludeBuildings } from './swissbuildings3d.js';
 import { NEWER_THAN_SWISSBUILDINGS } from './buildings.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
@@ -21,7 +21,7 @@ for (const site of Object.values(BLOCK_SITES)) {
   }
 }
 excludeBuildings(DEMOLISHED);
-for (const id of NOTHING_THERE) { SURVEYED_FOOTPRINTS.set(id, []); NEWER_THAN_SWISSBUILDINGS.delete(id); }
+for (const id of NOTHING_THERE) { NO_BUILDING.add(id); SURVEYED_FOOTPRINTS.set(id, []); NEWER_THAN_SWISSBUILDINGS.delete(id); }
 for (const id of BUILT_ELSEWHERE) NEWER_THAN_SWISSBUILDINGS.delete(id);
 
 const at = (F, s, o, y) => { const [x, z] = onWall(F, s, o); return [x, y, z]; };
@@ -213,3 +213,4 @@ export const buildCasaAlberti = (scene) => buildBlocks('alberti', scene);
 export const buildNeubautenPlatz = (scene) => buildBlocks('platz', scene);
 export const buildNeubautenDorf = (scene) => buildBlocks('dorf', scene);
 export const buildNeubautenOst = (scene) => buildBlocks('ost', scene);
+export const buildWerkhoefe = (scene) => buildBlocks('werk', scene);

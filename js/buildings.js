@@ -31,7 +31,7 @@ import {
   WALL_KINDS
 } from './tsl-materials.js';
 import { mappedPoints, mappedBounds, mappedPolygonGeometry, nearestMappedRoad, mappedSpatialGroups, mappedGeometryGroups } from './mapped-geometry.js';
-import { LANDMARK_EXCLUSIONS, LANDMARK_SOURCE_EXCLUSIONS, SURVEYED_FOOTPRINTS } from './landmarks.js';
+import { LANDMARK_EXCLUSIONS, LANDMARK_SOURCE_EXCLUSIONS, NO_BUILDING, SURVEYED_FOOTPRINTS } from './landmarks.js';
 import { UNSURVEYED_BUILDINGS } from './unsurveyed-buildings-data.js';
 import { surfaceHeight } from './terrain.js';
 import { QUALITY } from './quality.js';
@@ -265,6 +265,7 @@ function buildCityBlocks(scene, { bag = false, covered } = {}) {
     }, 0) / 2;
     let built = 0;
     for (const source of TOWN_DATA.buildings || []) {
+      if (NO_BUILDING.has(source.id)) continue;
       if ((LANDMARK_SOURCE_EXCLUSIONS.has(source.id) || LANDMARK_SOURCE_EXCLUSIONS.has(source.osmId))) continue;
       if (!source.ring || source.ring.length < 6) continue;
       const poly = mappedPoints(source.ring), holes = (source.holes || []).map(mappedPoints);

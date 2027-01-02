@@ -8,16 +8,16 @@ import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { groundHeight } from '../js/terrain.js';
 import { distanceToLines, inAnyPart, osmRing } from './helpers/house-geometry.mjs';
 
-// (the brief's fifty-eight buildings, fc-a … fc-yf, by their OpenStreetMap ids)
+// (fifty-seven of the brief's fifty-eight buildings, fc-a … fc-yf without the sewage works' basins, js/solar-roof.js, by their OpenStreetMap ids)
 const BRIEF_IDS = ['w326970933', 'w307584615', 'w307584623', 'w128856427', 'w128856394', 'w128856485', 'w128856391',
   'w128856457', 'w128856497', 'w128856503', 'w128856494', 'w128856441', 'w128856395', 'w128856495', 'w128856498',
   'w128856411', 'w213210197', 'w128856518', 'w213210182', 'w213210168', 'w128856536', 'w213210189', 'w213210171',
   'w128856523', 'w128856409', 'w128856527', 'w128856509', 'w128856516', 'w128856401', 'w128856430', 'w128856436',
   'w128856521', 'w128856506', 'w128856496', 'w128856465', 'w128856380', 'w128856423', 'w1530838216', 'w128856400',
-  'w128856420', 'w128856469', 'w128856504', 'w128856481', 'w128856415', 'w1531317226', 'w128856489', 'w128856517',
+  'w128856420', 'w128856469', 'w128856504', 'w128856481', 'w128856415', 'w128856489', 'w128856517',
   'w128856384', 'w128856508', 'w128856502', 'w128856417', 'w128856510', 'w128856439', 'w128856383', 'w128856382',
   'w128856473', 'w1530844611', 'w128856378'];
-const BRIEF = 58;
+const BRIEF = 57;
 // (the buildings OpenStreetMap draws apart that a house's batch or outline holds, in no other module: the alp hut's annex at
 // Chummeralpstrasse 41, the barn-end of the farmhouse at Lengmattastrasse 22, the small building inside the house of flats at
 // Lengmattastrasse 24; the cellar by the barn at Lengmattastrasse 23.4,
@@ -25,8 +25,8 @@ const BRIEF = 58;
 const EXTRA = ['w1530833909', 'w128856499', 'w1530838205', 'w1530838208', 'w128856385'];
 const IDS = HOUSES.filter((h) => h.id).map((h) => h.id);
 const ALSO = HOUSES.flatMap((h) => h.also || []);
-// (the roofs the survey has at the ground without walls: the sewage works' basins, the cellar by the barn)
-const BURIED_IDS = ['w1531317226', 'w1530838208'];
+// (the roof the survey has at the ground without walls: the cellar by the barn)
+const BURIED_IDS = ['w1530838208'];
 // (the streamed batch round the houses that no other module excluded and that stood as a blank box: the shed north-east of
 // Chuchiweg 1, lacking in OpenStreetMap)
 const LEFTOVERS = [[-3141.8, 4183.2]];
@@ -58,7 +58,7 @@ const box = (h) => {
   return [Math.min(...xs) - 40, Math.max(...xs) + 40, Math.min(...zs) - 40, Math.max(...zs) + 40];
 };
 
-test('the quarter: the brief\'s fifty-eight buildings and the neighbours their batches hold, each excluding its surveyed batches, none excluded twice', () => {
+test('the quarter: fifty-seven of the brief\'s buildings and the neighbours their batches hold, each excluding its surveyed batches, none excluded twice', () => {
   // (every building of the brief a house of its own or held by one, and nothing else)
   assert.equal(BRIEF_IDS.length, BRIEF);
   assert.deepEqual([...IDS, ...ALSO, ...BURIED_IDS].sort(), [...BRIEF_IDS, ...EXTRA].sort());

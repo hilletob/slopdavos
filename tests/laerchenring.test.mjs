@@ -10,7 +10,7 @@ import { distanceToLines, inAnyPart, osmRing } from './helpers/house-geometry.mj
 
 const IDS = ['w116881140', 'w124794950', 'w97447416', 'w124794952', 'w97447405', 'w97447418', 'w1529628190', 'w116881150',
   'w124794969', 'w124795000', 'w116881251', 'w124795030', 'w124794998', 'w116881158', 'w124795055', 'w117012187',
-  'w116881276', 'w117012339', 'w117012167', 'w117012248', 'w124795041', 'w124794961', 'w124794962', 'w124795033',
+  'w116881276', 'w117012339', 'w117012167', 'w117012248', 'w124794961', 'w124794962', 'w124795033',
   'w124795056', 'w124795061', 'w1159013598', 'w124795059', 'w313792702', 'w124794940', 'w124795012', 'w124795050',
   'w124795053', 'w124794997'];
 // (the neighbours a house's batch holds, which OpenStreetMap draws apart: the small house by the old stable, the
@@ -41,7 +41,7 @@ const box = (h) => {
   return [Math.min(...xs) - 40, Math.max(...xs) + 40, Math.min(...zs) - 40, Math.max(...zs) + 40];
 };
 
-test('the quarter: its thirty-four houses OpenStreetMap has and four it does not, each excluding its surveyed batches, none excluded twice', () => {
+test('the quarter: its thirty-three houses OpenStreetMap has and four it does not, each excluding its surveyed batches, none excluded twice', () => {
   assert.deepEqual(HOUSES.map((h) => h.id).filter(Boolean).sort(), [...IDS].sort());
   assert.equal(HOUSES.filter((h) => !h.id).length, 4);
   assert.deepEqual(HOUSES.flatMap((h) => h.also || []).sort(), [...ALSO].sort());

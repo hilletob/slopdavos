@@ -2001,9 +2001,7 @@ lowerHouses('bruechweg', HOUSES, STOREY); // (to their measured heights: js/hous
  * The buildings the survey has under today's ground (the terrain model runs over them): their batches taken out, their
  * OpenStreetMap footprints given no walls (js/landmarks.js), nothing drawn
  */
-export const BURIED = [
-  { id: 'w1528454919', name: 'the slab south of the stables at Brüchweg 7 (the cover of a manure pit or a yard, its roof at the ground in the survey, 0.3 m high)', exclude: [{ x: -1268.1, z: 2273.4, r: 3 }] }
-];
+export const BURIED = [];
 
 // --- Storeys ---------------------------------------------------------------------------------------------------------------
 /** A house's storey height */

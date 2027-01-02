@@ -114,10 +114,12 @@ import { buildHofmaenner } from './hofmaenner.js';
 import { buildEuropeBlock } from './europe-block.js';
 import { buildPromenadeMansard } from './promenade-mansard.js';
 import { buildClubHotelTower } from './club-hotel-tower.js';
-import { buildKlinikTsh, buildValbella, buildGkb, buildDavoserhof, buildCasaAlberti, buildNeubautenPlatz, buildNeubautenDorf, buildNeubautenOst } from './photo-blocks.js';
+import { buildKlinikTsh, buildValbella, buildGkb, buildDavoserhof, buildCasaAlberti, buildNeubautenPlatz, buildNeubautenDorf, buildNeubautenOst, buildWerkhoefe } from './photo-blocks.js';
 import { buildDischmaRowA } from './dischma-row-a.js';
 import { buildDischmaRowB } from './dischma-row-b.js';
 import { buildSchulenPlatz } from './schulen-platz.js';
+import { buildGreenRoofs } from './green-roofs.js';
+import { buildSolarRoof } from './solar-roof.js';
 import { buildPromenadePlatz } from './promenade-platz.js';
 import { buildPromenadeDorf } from './promenade-dorf.js';
 import { buildPromenadeNord } from './promenade-nord.js';
@@ -744,10 +746,12 @@ async function initApp() {
   // the large flat-roofed houses after photographs: the sanatoria Grüeni and Valbella, the cantonal bank's seat, the Hotel
   // Davoserhof, Casa Alberti and the blocks built since 2021 (js/photo-blocks.js; the walls are js/landmarks.js')
   for (const [key, build] of [['klinikTsh', buildKlinikTsh], ['valbella', buildValbella], ['gkb', buildGkb], ['davoserhof', buildDavoserhof], ['casaAlberti', buildCasaAlberti],
-    ['neubautenPlatz', buildNeubautenPlatz], ['neubautenDorf', buildNeubautenDorf], ['neubautenOst', buildNeubautenOst]]) model(key, build);
+    ['neubautenPlatz', buildNeubautenPlatz], ['neubautenDorf', buildNeubautenDorf], ['neubautenOst', buildNeubautenOst], ['werkhoefe', buildWerkhoefe]]) model(key, build);
+  model('solarRoof', buildSolarRoof); // the folding solar roof over the sewage works' basins (js/solar-roof.js)
   const dischmaRowA = model('dischmaRowA', buildDischmaRowA); // the houses along the Dischmastrasse, first row, by hand (js/dischma-row-a.js)
   const dischmaRowB = model('dischmaRowB', buildDischmaRowB); // the houses along the Dischmastrasse, outer row, by hand (js/dischma-row-b.js)
   const schulenPlatz = model('schulenPlatz', buildSchulenPlatz); // the school buildings of Davos Platz by hand (js/schulen-platz.js)
+  if (!skipped('greenRoofs')) buildGreenRoofs(scene); // the lawns on garages and low wings (js/green-roofs.js)
   const promenadePlatz = model('promenadePlatz', buildPromenadePlatz); // the houses along the Promenade in Davos Platz by hand (js/promenade-platz.js)
   const promenadeDorf = model('promenadeDorf', buildPromenadeDorf); // the houses along the Promenade in Davos Dorf by hand (js/promenade-dorf.js)
   const promenadeNord = model('promenadeNord', buildPromenadeNord); // the houses along the Promenade between the Bristol and the Seehof by hand (js/promenade-nord.js)

@@ -2162,7 +2162,6 @@ lowerHouses('laerchenweg', HOUSES, STOREY); // (to their measured heights: js/ho
  * OpenStreetMap footprints given no walls (js/landmarks.js), nothing drawn
  */
 export const BURIED = [
-  { id: 'w1531317226', name: 'the basins of the sewage works at the Höfjistrasse (their roof at the ground in the survey, 2159 m², the solar panels over them left out)', exclude: [{ x: -3032.2, z: 4383.5, r: 3 }] },
   { id: 'w1530838208', name: 'the cellar north-east of the barn at Lengmattastrasse 23.4 (its roof at the ground)', exclude: [{ x: -3110.5, z: 4200.9, r: 3 }] }
 ];
 

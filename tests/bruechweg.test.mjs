@@ -10,24 +10,23 @@ import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { groundHeight } from '../js/terrain.js';
 import { distanceToLines, inAnyPart, osmRing } from './helpers/house-geometry.mjs';
 
-// (the brief's fifty-eight buildings, ff-a … ff-yf, by their OpenStreetMap ids; OpenStreetMap draws ten of the Brüchweg's
+// (fifty-seven of the brief's fifty-eight buildings, ff-a … ff-yf without the yard's hall, js/photo-blocks.js, by their OpenStreetMap ids; OpenStreetMap draws ten of the Brüchweg's
 // farm buildings twice)
 const BRIEF_IDS = ['w127946970', 'w127947048', 'w127947034', 'w127946958', 'w127946995', 'w1528476323', 'w127946876',
   'w1528476327', 'w1528454920', 'w1528476322', 'w127947071', 'w1528454921', 'w1528476318', 'w127946857', 'w1528476320',
-  'w313792717', 'w1528476325', 'w1528454919', 'w313792719', 'w313792718', 'w1528476321', 'w1528454923', 'w1528476319',
+  'w313792717', 'w1528476325', 'w313792719', 'w313792718', 'w1528476321', 'w1528454923', 'w1528476319',
   'w1416927607', 'w1528476326', 'w127946997', 'w121588142', 'w121653246', 'w121653258', 'w121653252', 'w121588177',
   'w121588132', 'w121653260', 'w121588184', 'w121588188', 'w121588183', 'w121653264', 'w121653243', 'w1571087813',
   'w965237031', 'w965237030', 'w121653241', 'w99438620', 'w99438717', 'w1530580535', 'w1303220070', 'w99438757',
   'w99438709', 'w99438708', 'w724269444', 'w99438742', 'w337414024', 'w967370233', 'w967370232', 'w967370231',
   'w967370229', 'w967370228', 'w328492027'];
-const BRIEF = 58;
+const BRIEF = 57;
 // (the buildings OpenStreetMap draws apart that a house's batch or outline holds, in no other module and under 50 m²: the
 // lean-to on the east of the stable at Brüchweg 7, drawn twice, and the carport under a lean-to by Haus Bellevue)
 const EXTRA = ['w1528454922', 'w1528476324', 'w1530749983'];
 const IDS = HOUSES.filter((h) => h.id).map((h) => h.id);
 const ALSO = HOUSES.flatMap((h) => h.also || []);
-// (the roof the survey has at the ground without walls: the slab south of the stables at Brüchweg 7)
-const BURIED_IDS = ['w1528454919'];
+const BURIED_IDS = [];
 // (the streamed batches round the houses that no other module excluded and that stood as blank boxes, lacking in
 // OpenStreetMap: the shed between Wildbodenstrasse 8 and 10.1, the shed east of Brüchweg 7.1, the shed north of the clinic's
 // yellow block, the garage between Braunschweg 1 and 3)
@@ -60,7 +59,7 @@ const box = (h) => {
   return [Math.min(...xs) - 40, Math.max(...xs) + 40, Math.min(...zs) - 40, Math.max(...zs) + 40];
 };
 
-test('the quarter: the brief\'s fifty-eight buildings and the neighbours their batches hold, each excluding its surveyed batches, none excluded twice', () => {
+test('the quarter: fifty-seven of the brief\'s buildings and the neighbours their batches hold, each excluding its surveyed batches, none excluded twice', () => {
   // (every building of the brief a house of its own or held by one, and nothing else)
   assert.equal(BRIEF_IDS.length, BRIEF);
   assert.deepEqual([...IDS, ...ALSO, ...BURIED_IDS].sort(), [...BRIEF_IDS, ...EXTRA].sort());

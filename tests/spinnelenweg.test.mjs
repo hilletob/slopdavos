@@ -12,7 +12,7 @@ const IDS = ['w118240670', 'w126895448', 'w126895480', 'w126895469', 'w152744179
   'w117012142', 'w126895449', 'w127025149', 'w127025151', 'w127025173', 'w126895499', 'w965239525', 'w126895367',
   'w126895324', 'w116881167', 'w126895420', 'w126895405', 'w126895376', 'w116881179', 'w116881200', 'w1302199053',
   'w126895409', 'w1528038105', 'w126895418', 'w126895428', 'w116881207', 'w126895492', 'w126895459', 'w116881262',
-  'w126895325', 'w126895467', 'w126895339', 'w126895413', 'w127034491', 'w127034451'];
+  'w126895325', 'w126895467', 'w126895339', 'w126895413', 'w127034451'];
 // (the neighbours a house's batch holds, which OpenStreetMap draws apart: the Carlina's store, the three buildings west of
 // the garage at Solaria 7.1, the Bünda-Mühle's east half, the wing of Spinnelenweg 8)
 const ALSO = ['w1527742203', 'w126895503', 'w126895320', 'w126895439', 'w1527437011', 'w1528038104'];
@@ -45,7 +45,7 @@ const box = (h) => {
   return [Math.min(...xs) - 40, Math.max(...xs) + 40, Math.min(...zs) - 40, Math.max(...zs) + 40];
 };
 
-test('the quarter: its thirty-seven houses and the two small buildings OpenStreetMap lacks, each excluding its surveyed batches, none excluded twice, the leftovers taken in', () => {
+test('the quarter: its thirty-six houses and the two small buildings OpenStreetMap lacks, each excluding its surveyed batches, none excluded twice, the leftovers taken in', () => {
   assert.deepEqual(HOUSES.map((h) => h.id).filter(Boolean).sort(), [...IDS].sort());
   assert.equal(HOUSES.filter((h) => !h.id).length, 2);
   for (const [x, z] of LEFTOVERS) assert.ok(HOUSES.some((h) => h.exclude.some((e) => Math.hypot(e.x - x, e.z - z) < 0.2)), `the batch at ${x}, ${z} left`);

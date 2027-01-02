@@ -8,16 +8,16 @@ import { DAVOS_DATA } from '../js/davos-geodata.js';
 import { groundHeight } from '../js/terrain.js';
 import { distanceToLines, inAnyPart, osmRing } from './helpers/house-geometry.mjs';
 
-// (the brief's fifty-eight buildings, fe-a … fe-yf, by their OpenStreetMap ids)
+// (fifty-six of the brief's fifty-eight buildings, fe-a … fe-yf without the sheds at Islen, js/photo-blocks.js, by their OpenStreetMap ids)
 const BRIEF_IDS = ['w128029407', 'w128029401', 'w327143879', 'w127947078', 'w128029514', 'w128029521', 'w127946908',
   'w128029559', 'w128029536', 'w127946934', 'w1530752010', 'w128029558', 'w128029404', 'w128029562', 'w1530752014',
   'w128029540', 'w327143877', 'w327143878', 'w128029513', 'w128029495', 'w128029527', 'w127946946', 'w128029542',
   'w965237028', 'w127947026', 'w127947000', 'w128029443', 'w561224957', 'w128029446', 'w128029523', 'w128029544',
   'w128029554', 'w561224959', 'w128029543', 'w128029414', 'w128029426', 'w1530749985', 'w128029541', 'w128029515',
-  'w128029420', 'w128029408', 'w128029525', 'w127947020', 'w1528454927', 'w128029478', 'w1528454928', 'w128029451',
+  'w128029420', 'w128029408', 'w128029525', 'w127947020', 'w128029478', 'w128029451',
   'w127947056', 'w128029486', 'w127946951', 'w1528454926', 'w127947076', 'w127946898', 'w127946949', 'w127946920',
   'w127946885', 'w127947052', 'w127946873'];
-const BRIEF = 58;
+const BRIEF = 56;
 // (the buildings OpenStreetMap draws apart that a house's batch holds, in no other module: the flat-roofed annex of the
 // house at Landwasserstrasse 19, the west wing of the house at Gadenstattweg 2, the lean-to west of the hall by the gravel
 // works)
@@ -26,7 +26,7 @@ const IDS = HOUSES.filter((h) => h.id).map((h) => h.id);
 const ALSO = HOUSES.flatMap((h) => h.also || []);
 // (the roofs the survey has at the ground without walls: an underground building by the Landwasserstrasse, the underground
 // garage at Sertigerstrasse 1b, the reservoir's two chambers west of Islen)
-const BURIED_IDS = ['w327143877', 'w128029544', 'w1528454927', 'w1528454928'];
+const BURIED_IDS = ['w327143877', 'w128029544'];
 // (the streamed batches round the houses that no other module excluded and that stood as blank boxes: the garage by the Hotel
 // Post, the silo by the Landwasser, the shed and the two small towers north of the works at Sertigerstrasse 1d, the silo by
 // the stable at the Sertigerstrasse, all lacking in OpenStreetMap)
@@ -63,7 +63,7 @@ const box = (h) => {
   return [Math.min(...xs) - 40, Math.max(...xs) + 40, Math.min(...zs) - 40, Math.max(...zs) + 40];
 };
 
-test('the quarter: the brief\'s fifty-eight buildings and the neighbours their batches hold, each excluding its surveyed batches, none excluded twice', () => {
+test('the quarter: fifty-six of the brief\'s buildings and the neighbours their batches hold, each excluding its surveyed batches, none excluded twice', () => {
   // (every building of the brief a house of its own or held by one, and nothing else)
   assert.equal(BRIEF_IDS.length, BRIEF);
   assert.deepEqual([...IDS, ...ALSO, ...BURIED_IDS].sort(), [...BRIEF_IDS, ...EXTRA].sort());

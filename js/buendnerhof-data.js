@@ -32,8 +32,9 @@ export const BUENDNERHOF = {
     { id: 'main', top: 1.59, line: 0.9, from: -17.1,
       ring: [[-361.9, -281.9], [-362.5, -280.9], [-364.9, -282.7], [-366.0, -281.2], [-384.1, -294.0], [-374.7, -307.3], [-363.6, -299.6],
         [-366.3, -295.7], [-357.9, -289.8], [-356.0, -292.4], [-338.7, -280.3], [-345.7, -270.5]] },
-    // the hall round the west end: one tall glazed floor (the restaurant), its roof a terrace under the balconies
-    { id: 'hall', top: -8.24, line: -8.84, from: -12.84, glazed: true,
+    // the terrace round the west end: a lawn over one floor in the slope, glazed where the ground leaves it free (the hall
+    // of 2014 over it is gone in the surface model of 2020 and in the aerial picture of 2025)
+    { id: 'hall', top: -13.55, line: -13.9, from: -17.5, glazed: true,
       ring: [[-380.7, -297.4], [-383.9, -299.6], [-396.0, -282.3], [-382.4, -272.8], [-372.5, -286.8], [-372.7, -286.9], [-383.0, -294.2], [-380.9, -297.2]] },
     // the two low wings before the east half of the south-south-west face: two floors each
     { id: 'wing-east', top: -10.62, line: -11.3, from: -17.3,

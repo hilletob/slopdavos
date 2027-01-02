@@ -8,6 +8,30 @@ export const CHANGELOG = [
     date: '2027-01-02',
     models: [
       {
+        id: 'rasendaecher', shots: ['rasendaecher-west'],
+        title: { de: 'Rasen auf Garagen und Anbauten', en: 'Lawns on garages and low wings' },
+        text: {
+          de: '54 flache Dächer, die in Wirklichkeit begrünt sind, tragen jetzt Rasen statt grauem Belag, im Winter Schnee. 14 davon standen bis zu fünf Meter zu hoch und liegen nun nahe der vermessenen Höhe. Beim Bündnerhof ist die verglaste Halle von 2014 weg, dort liegt heute eine Rasenterrasse. Nach dem Luftbild von 2025 und dem Oberflächenmodell von swisstopo.',
+          en: '54 flat roofs that are green in reality now carry grass instead of grey roofing, and snow in winter. 14 of them stood up to five metres too high and now lie close to their surveyed height. At the Bündnerhof the glazed hall of 2014 is gone; a lawn terrace lies there today. After the aerial picture of 2025 and the surface model by swisstopo.'
+        }
+      },
+      {
+        id: 'solardach-ara', shots: ['solardach-ara-unten'],
+        title: { de: 'Solardach der Kläranlage', en: 'The solar roof of the sewage works' },
+        text: {
+          de: 'Über den Becken der Kläranlage liegt jetzt das grosse Solarfaltdach: vier Felder mit Modulen auf Stahlstützen und die beiden hellen Gehäuse, in die es sich zusammenfaltet. Man kann darunter durchgehen. Lage und Felder nach dem Luftbild von 2025, die Höhe ist geschätzt.',
+          en: 'The large folding solar roof now lies over the basins of the sewage works: four fields of panels on steel posts and the two pale housings they fold into. One can walk under it. Position and fields after the aerial picture of 2025, the height is estimated.'
+        }
+      },
+      {
+        id: 'neubauten-2025', shots: ['neubauten-2025-islen', 'neubauten-2025-mattawald'],
+        title: { de: 'Neubauten und Abgerissenes', en: 'New buildings and demolished ones' },
+        text: {
+          de: 'An der Skistrasse 10 und an der Mattawaldstrasse 2 stehen jetzt die Neubauten statt der alten Häuser, dazu kommen zwei Schuppen westlich von Islen und die Halle im Werkhof am Brüchweg. Ein abgerissenes Haus bei der Casa Clavado und eine Halle im Wald, die es nie gab, sind weg. Grundrisse nach dem Luftbild von 2025 und OpenStreetMap, Fassaden und Höhen sind geschätzt.',
+          en: 'The new buildings now stand at Skistrasse 10 and Mattawaldstrasse 2 in place of the old houses, along with two sheds west of Islen and the hall in the yard on the Brüchweg. A demolished house near the Casa Clavado and a hall in the woods that never existed are gone. Outlines after the aerial picture of 2025 and OpenStreetMap; the fronts and heights are estimated.'
+        }
+      },
+      {
         id: 'parsennhuette-terrasse', shots: ['parsennhuette-terrasse-west'],
         title: { de: 'Berggasthaus Parsennhütte', en: 'Berggasthaus Parsennhütte' },
         text: {

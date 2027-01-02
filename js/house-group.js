@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { abs, attribute, float, floor, fract, hash, mix, normalWorldGeometry, normalize, sign, smoothstep, step, uv, vec3 } from 'three/tsl';
 import { groundHeight } from './terrain.js';
-import { SURVEYED_FOOTPRINTS } from './landmarks.js';
+import { NO_BUILDING, SURVEYED_FOOTPRINTS } from './landmarks.js';
 import { excludeBuildings } from './swissbuildings3d.js';
 import { QUALITY } from './quality.js';
 import { SIMPLE_SKINS } from './landmark-buildings.js';
@@ -69,6 +69,7 @@ export function houseGroup(D, { name, nodeTrim = false, atlas = null, hand = nul
   for (const h of HOUSES) if (h.id) for (const [id, rings] of groundOutlines(h)) SURVEYED_FOOTPRINTS.set(id, rings);
   // (a building the survey has under today's ground: its batches out, no walls on its footprint, nothing drawn)
   for (const b of BURIED) { excludeBuildings(b.exclude); SURVEYED_FOOTPRINTS.set(b.id, []); }
+  for (const b of D.BURIED || []) NO_BUILDING.add(b.id);
 
   const S = STOREY;
   // v of a wall: nominal metres up its house's storeys' grid (a house's storey drawn as S; the ground floor's foot at 40

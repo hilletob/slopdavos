@@ -551,39 +551,6 @@ export const HOUSES = [
     ]
   },
   {
-    // A house at Skistrasse 10 (the register: new, 2025, five storeys) as the survey has it: a house under a saddle
-    // roof (ridge −6.8; batch 13 of 11/1746/1006) with two flat-roofed wings (−11.8, −12.0; batches 21 and 1). No
-    // photograph found: white render, larch on the top storey, dark frames are guessed.
-    id: 'w124795041', name: 'the house at Skistrasse 10',
-    exclude: [{ x: -284.2, z: 301.7, r: 3 }, { x: -292.2, z: 307.4, r: 3 }, { x: -282.5, z: 300.3, r: 3 }],
-    floor: -21.27, storey: 3, base: -22.32, colour: C.white, shutters: SHUTTERS.dark, bay: 1.1, plinth: 0.35,
-    timber: { from: -12.27, colour: C.freshLarch },
-    modern: true,
-    parts: [
-      { ring: [[-287.64, 299.4], [-282.18, 305.25], [-281.76, 304.85], [-287.22, 299]], top: -11.79 },
-      { ring: [[-282.1, 305.34], [-295.01, 317.28], [-302.31, 309.46], [-289.44, 297.46]], roof: 0 },
-      { ring: [[-277.64, 302], [-283.87, 295.33], [-287.49, 298.71], [-286.32, 298.17], [-280.86, 304.02], [-281.26, 305.38]], top: -12 },
-      { ring: [[-280.87, 304.02], [-286.33, 298.17], [-287.49, 298.71], [-281.26, 305.38]], top: -11.68 }
-    ],
-    roofs: [{
-      skin: 'slate',
-      tris: [
-        [-289.4, -9.31, 296.05, -285.73, -6.8, 301.44, -285, -6.8, 300.76],
-        [-285, -6.8, 300.76, -285.73, -6.8, 301.44, -280.68, -9.19, 305.38],
-        [-280.68, -9.19, 305.38, -285.73, -6.8, 301.44, -295.01, -9.19, 318.75],
-        [-285.73, -6.8, 301.44, -298.59, -6.8, 313.44, -295.01, -9.19, 318.75],
-        [-295.01, -9.19, 318.75, -298.59, -6.8, 313.44, -299.33, -6.8, 314.12],
-        [-299.33, -6.8, 314.12, -298.59, -6.8, 313.44, -303.72, -9.31, 309.42],
-        [-298.59, -6.8, 313.44, -285.73, -6.8, 301.44, -303.72, -9.31, 309.42],
-        [-285.73, -6.8, 301.44, -289.4, -9.31, 296.05, -303.72, -9.31, 309.42]
-      ]
-    }],
-    outline: [[-289.44, 297.46], [-302.31, 309.46], [-295.01, 317.28], [-282.1, 305.34], [-282.18, 305.25], [-281.76, 304.85], [-281.26, 305.38], [-277.64, 302], [-283.87, 295.33], [-287.49, 298.71], [-287.22, 299], [-287.64, 299.4]],
-    doors: [
-      { on: [[-302.31, 309.46], [-295.01, 317.28]], s: 5.35, w: 1.4, colour: [0.08, 0.085, 0.09] }
-    ]
-  },
-  {
     // A block of flats (Skistrasse 9a, five storeys and two more down the slope) under a flat roof (−1.2; batch 15 of
     // 11/1746/1007), beside the twins at Skistrasse 9 and 11 (js/skistrasse.js). No photograph found: broken white
     // render, plain windows and balconies with brown boards on white slabs are guessed.

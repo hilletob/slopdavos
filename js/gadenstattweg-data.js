@@ -2357,9 +2357,7 @@ lowerHouses('gadenstattweg', HOUSES, STOREY); // (to their measured heights: js/
  */
 export const BURIED = [
   { id: 'w327143877', name: 'the underground building by the Landwasserstrasse (its roof at the ground in the survey)', exclude: [{ x: -2136.3, z: 2754.9, r: 3 }] },
-  { id: 'w128029544', name: 'the underground garage at Sertigerstrasse 1b (its roof at the ground in the survey)', exclude: [{ x: -2000.9, z: 2943.4, r: 3 }, { x: -2005.1, z: 2943.2, r: 3 }] },
-  { id: 'w1528454927', name: 'the reservoir west of Islen (its roof at the ground in the survey)', exclude: [{ x: -1540.2, z: 2505.1, r: 3 }, { x: -1528.4, z: 2510.9, r: 3 }] },
-  { id: 'w1528454928', name: 'the second chamber of the reservoir west of Islen (its roof at the ground in the survey)', exclude: [{ x: -1524.9, z: 2486, r: 3 }, { x: -1541.6, z: 2483.6, r: 3 }] }
+  { id: 'w128029544', name: 'the underground garage at Sertigerstrasse 1b (its roof at the ground in the survey)', exclude: [{ x: -2000.9, z: 2943.4, r: 3 }, { x: -2005.1, z: 2943.2, r: 3 }] }
 ];
 
 // --- Storeys ---------------------------------------------------------------------------------------------------------------

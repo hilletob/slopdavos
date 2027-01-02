@@ -1712,30 +1712,6 @@ export const HOUSES = [
     ]
   },
   {
-    // A house without an address in the register on the Clavadelerstrasse under a flat roof (117.7; batch 11 of
-    // 11/1742/980, 187 m²) and the small block north-east of it (batch 7, without an OpenStreetMap footprint of its own).
-    // No photograph shows it (Mapillary has no views here; no web search for an unnamed building): built like the new
-    // houses beside it.
-    id: 'w121588146', name: 'the house north-east of the Casa Clavado',
-    exclude: [{ x: -990.3, z: 3140.7, r: 3 }, { x: -984.9, z: 3134.3, r: 3 }],
-    floor: 106.55, storey: 2.71, base: 105.5, colour: C.white, shutters: SHUTTERS.dark, bay: 1, plinth: 0.35,
-    modern: true,
-    parts: [
-      { ring: [[-982.19, 3135.05], [-993.28, 3131.31], [-998.38, 3146.45], [-987.3, 3150.19]], top: 117.67 },
-      { ring: [[-983.51, 3136.76], [-983.79, 3136.66], [-983.46, 3135.68], [-987.53, 3134.31], [-986.69, 3131.83], [-982.34, 3133.29]], top: 114.76 }
-    ],
-    roofs: [],
-    outline: [[-982.19, 3135.05], [-982.86, 3134.82], [-982.34, 3133.29], [-986.69, 3131.83], [-987.21, 3133.36], [-993.28, 3131.31], [-998.38, 3146.45], [-987.3, 3150.19]],
-    cornice: { out: 0.25, thick: 0.3, colour: [0.55, 0.55, 0.52] },
-    balconies: [
-      { on: [[-998.38, 3146.45], [-987.3, 3150.19]], s0: 0.5, s1: 11, floors: [109.26, 111.97, 114.68], depth: 1.8, rail: 'glass' },
-      { on: [[-987.3, 3150.19], [-982.19, 3135.05]], s0: 0.5, s1: 15.25, floors: [109.26, 111.97, 114.68], depth: 1.8, rail: 'glass' }
-    ],
-    doors: [
-      { on: [[-982.19, 3135.05], [-993.28, 3131.31]], s: 5.85, w: 1.4, colour: [0.08, 0.085, 0.09] }
-    ]
-  },
-  {
     // A house of flats of 1900 at Clavadelerstrasse 19 (two storeys; the register names 19.1 too) that the survey has as
     // two blocks to 116.6 and 117.3 (batch 5 of 11/1742/980, 134 m²; the notch in its north-west corner filled), each
     // built under a saddle roof with its ridge at the block's top. No photograph shows it (Mapillary has no views here; no

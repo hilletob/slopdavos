@@ -28,12 +28,12 @@ test('the Bündnerhof\'s volumes: outlines of some size, the floors adding up to
     assert.ok(p.from > BUENDNERHOF.base, `${p.id}: its floors over the base`);
   }
   // the main block: a ground floor and five floors (20.8 m from its lowest foot to the roof); the wings two floors each;
-  // the hall one tall floor
+  // the terrace's one tall floor
   const n = (p) => (p.line - p.from) / S;
   assert.ok(Math.abs(n(part('main')) - 6) < 1e-9);
   assert.ok(Math.abs(n(part('wing-east')) - 2) < 1e-9 && Math.abs(n(part('wing-south')) - 2) < 1e-9);
   assert.ok(part('hall').glazed && part('hall').line - part('hall').from > 3.5);
-  assert.ok(part('main').top > part('hall').top && part('hall').top > part('wing-east').top);
+  assert.ok(part('main').top > part('wing-east').top && part('wing-east').top > part('hall').top);
   assert.equal(BUENDNERHOF.exclude.length, 4);
   for (const e of BUENDNERHOF.exclude) assert.ok(partAt(e.x, e.z), 'each streamed volume left out lies under the rebuilt one');
   // (the outlines the player's walls stand on: every part)
